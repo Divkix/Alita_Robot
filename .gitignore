@@ -48,3 +48,4 @@ specs/.current-spec
 
 # Lean build cache
 formal/antiflood/lean/.lake/
+formal/membership/lean/.lake/

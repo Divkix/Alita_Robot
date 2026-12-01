@@ -209,6 +209,16 @@ func TestGetMessageLinkFromMessageId(t *testing.T) {
 			t.Fatalf("expected link starting with 'https://t.me/c/', got %q", link)
 		}
 	})
+
+	// Callers skip the link on "": a private chat's messages have none.
+	t.Run("private chat has no link", func(t *testing.T) {
+		t.Parallel()
+		for _, chat := range []*gotgbot.Chat{nil, {Id: 1234567890, Username: "someone"}} {
+			if link := GetMessageLinkFromMessageId(chat, 42); link != "" {
+				t.Fatalf("GetMessageLinkFromMessageId(%+v) = %q, want no link", chat, link)
+			}
+		}
+	})
 }
 
 func TestExtractJoinLeftStatusChange(t *testing.T) {
@@ -259,6 +269,28 @@ func TestExtractJoinLeftStatusChange(t *testing.T) {
 		}
 	})
 
+	// A held member keeps the "restricted" status across a leave and a
+	// rejoin; only is_member tells the events apart.
+	for _, tc := range []struct {
+		name                     string
+		old, new                 gotgbot.ChatMember
+		wantWasMember, wantIsMem bool
+	}{
+		{"restricted member leaves", gotgbot.ChatMemberRestricted{IsMember: true}, gotgbot.ChatMemberRestricted{IsMember: false}, true, false},
+		{"restricted user rejoins", gotgbot.ChatMemberRestricted{IsMember: false}, gotgbot.ChatMemberRestricted{IsMember: true}, false, true},
+		{"restriction changes in the chat", gotgbot.ChatMemberRestricted{IsMember: true}, gotgbot.ChatMemberRestricted{IsMember: true}, true, true},
+		{"member is restricted", gotgbot.ChatMemberMember{}, gotgbot.ChatMemberRestricted{IsMember: true}, true, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			u := &gotgbot.ChatMemberUpdated{Chat: gotgbot.Chat{Type: "supergroup"}, OldChatMember: tc.old, NewChatMember: tc.new}
+			wasMember, isMember := ExtractJoinLeftStatusChange(u)
+			if wasMember != tc.wantWasMember || isMember != tc.wantIsMem {
+				t.Fatalf("ExtractJoinLeftStatusChange() = (%v, %v), want (%v, %v)", wasMember, isMember, tc.wantWasMember, tc.wantIsMem)
+			}
+		})
+	}
+
 	t.Run("no status change — same status", func(t *testing.T) {
 		t.Parallel()
 		u := &gotgbot.ChatMemberUpdated{
@@ -267,8 +299,8 @@ func TestExtractJoinLeftStatusChange(t *testing.T) {
 			NewChatMember: gotgbot.ChatMemberMember{},
 		}
 		wasMember, isMember := ExtractJoinLeftStatusChange(u)
-		if wasMember || isMember {
-			t.Fatal("expected (false,false) when status does not change")
+		if wasMember != isMember {
+			t.Fatalf("member -> member = (%v, %v), want neither a join nor a leave", wasMember, isMember)
 		}
 	})
 }

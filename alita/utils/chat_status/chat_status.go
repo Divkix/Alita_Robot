@@ -711,31 +711,32 @@ func GetMessageLinkFromMessageId(chat *gotgbot.Chat, messageId int64) (messageLi
 	return
 }
 
+// IsMember reports whether m is in the chat: an owner, administrator or
+// member, or a restricted user whose is_member is set. A restricted user
+// keeps that status after leaving, with is_member false.
+func IsMember(m gotgbot.ChatMember) bool {
+	merged := m.MergeChatMember()
+	switch merged.Status {
+	case "creator", "administrator", "member":
+		return true
+	case "restricted":
+		return merged.IsMember
+	default:
+		return false
+	}
+}
+
+// ExtractJoinLeftStatusChange returns (wasMember, isMember) for u: a join is
+// !wasMember && isMember, a leave the reverse. Membership is IsMember, not the
+// status: a held member who leaves stays "restricted", with is_member going
+// from true to false. formal/membership/lean proves that the classification
+// matches this and that it adds exactly those transitions to the old
+// status-change rule.
 func ExtractJoinLeftStatusChange(u *gotgbot.ChatMemberUpdated) (bool, bool) {
 	if u.Chat.Type == "channel" {
 		return false, false
 	}
-
-	oldMemberStatus := u.OldChatMember.MergeChatMember().Status
-	newMemberStatus := u.NewChatMember.MergeChatMember().Status
-	oldIsMember := u.OldChatMember.MergeChatMember().IsMember
-	newIsMember := u.NewChatMember.MergeChatMember().IsMember
-
-	if oldMemberStatus == newMemberStatus {
-		return false, false
-	}
-
-	wasMember := slices.Contains(
-		[]string{"member", "administrator", "creator"},
-		oldMemberStatus,
-	) || (oldMemberStatus == "restricted" && oldIsMember)
-
-	isMember := slices.Contains(
-		[]string{"member", "administrator", "creator"},
-		newMemberStatus,
-	) || (newMemberStatus == "restricted" && newIsMember)
-
-	return wasMember, isMember
+	return IsMember(u.OldChatMember), IsMember(u.NewChatMember)
 }
 
 func ExtractAdminUpdateStatusChange(u *gotgbot.ChatMemberUpdated) bool {

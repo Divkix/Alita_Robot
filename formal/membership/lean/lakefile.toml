@@ -1,0 +1,6 @@
+name = "membership"
+version = "0.1.0"
+defaultTargets = ["Membership"]
+
+[[lean_lib]]
+name = "Membership"
