@@ -32,11 +32,15 @@ DB_USER="${PSQL_DB_USER:-}"
 DB_PASSWORD="${PSQL_DB_PASSWORD:-}"
 DB_SSLMODE="${PSQL_DB_SSLMODE:-prefer}"
 
-# Migration directory resolution
+# Migration source resolution
 # Priority:
 # 1) Respect MIGRATIONS_DIR if provided
 # 2) Use local migrations directory relative to this script (rare)
-# 3) Auto-clean from migrations/ into a temp dir
+# 3) Use the repository's migrations/
+# The source is always cleaned into a temp dir, and checksums are taken from
+# the source files: the bot does the same with MIGRATIONS_PATH, so a stored
+# checksum is the same whichever tool applied the file. Point MIGRATIONS_DIR
+# at uncleaned migrations, the directory the bot reads.
 
 DEFAULT_MIGRATIONS_DIR="$SCRIPT_DIR/migrations"
 SRC_MIGRATIONS_DIR="$SCRIPT_DIR/../migrations"
@@ -82,20 +86,24 @@ prepare_clean_migrations_from_supabase() {
 if [[ -n "${MIGRATIONS_DIR:-}" ]]; then
   SOURCE_MIGRATIONS_DIR="$MIGRATIONS_DIR"
 elif [[ -d "$DEFAULT_MIGRATIONS_DIR" ]]; then
-  MIGRATIONS_DIR="$DEFAULT_MIGRATIONS_DIR"
   SOURCE_MIGRATIONS_DIR="$DEFAULT_MIGRATIONS_DIR"
 elif [[ -d "$SRC_MIGRATIONS_DIR" ]]; then
-  AUTO_TEMP_DIR=$(mktemp -d "${TMPDIR:-/tmp}/alita-migrations.XXXXXX")
-  trap cleanup_temp_dir EXIT
-  echo -e "${BLUE}No local migrations found. Auto-preparing from migrations/...${NC}"
-  prepare_clean_migrations_from_supabase "$SRC_MIGRATIONS_DIR" "$AUTO_TEMP_DIR"
-  MIGRATIONS_DIR="$AUTO_TEMP_DIR"
   SOURCE_MIGRATIONS_DIR="$SRC_MIGRATIONS_DIR"
 else
   echo -e "${RED}Error: Could not locate migrations.${NC}"
   echo -e "${YELLOW}Ensure migrations/ exists, or set MIGRATIONS_DIR to a directory with .sql files.${NC}"
   exit 1
 fi
+if [[ ! -d "$SOURCE_MIGRATIONS_DIR" ]]; then
+  echo -e "${RED}Error: Migrations directory not found: $SOURCE_MIGRATIONS_DIR${NC}"
+  echo -e "${YELLOW}Ensure migrations/ exists, or set MIGRATIONS_DIR to a directory with .sql files${NC}"
+  exit 1
+fi
+AUTO_TEMP_DIR=$(mktemp -d "${TMPDIR:-/tmp}/alita-migrations.XXXXXX")
+trap cleanup_temp_dir EXIT
+echo -e "${BLUE}Preparing migrations from ${SOURCE_MIGRATIONS_DIR}...${NC}"
+prepare_clean_migrations_from_supabase "$SOURCE_MIGRATIONS_DIR" "$AUTO_TEMP_DIR"
+MIGRATIONS_DIR="$AUTO_TEMP_DIR"
 
 print_color() {
   local color=$1; shift
@@ -227,12 +235,6 @@ main() {
     exit 1
   fi
 
-  if [[ ! -d "$MIGRATIONS_DIR" ]]; then
-    print_color "$RED" "Error: Migrations directory not found: $MIGRATIONS_DIR"
-    print_color "$YELLOW" "Ensure migrations/ exists, or set MIGRATIONS_DIR to a directory with .sql files"
-    exit 1
-  fi
-
   print_color "$BLUE" "Testing database connection..."
   if ! execute_sql -c "SELECT 1;" > /dev/null; then
     print_color "$RED" "Error: Cannot connect to database"
@@ -263,7 +265,7 @@ EOF
     [[ -f "$f" && "$(basename "$f")" != *.rollback.sql ]] && migration_files+=("$f")
   done
   if [[ ${#migration_files[@]} -eq 0 ]]; then
-    print_color "$YELLOW" "No migration files found in $MIGRATIONS_DIR"
+    print_color "$YELLOW" "No migration files found in $SOURCE_MIGRATIONS_DIR"
     exit 0
   fi
   print_color "$GREEN" "Found ${#migration_files[@]} migration files"

@@ -2,6 +2,8 @@ package migrations
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -9,6 +11,8 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/divkix/Alita_Robot/alita/config"
 )
 
 // TestMigrateScriptConcurrentRunsApplyEachFileOnce starts two runs of
@@ -52,6 +56,42 @@ INSERT INTO script_lock_items (id) VALUES (1);
 	}
 	if items != 1 {
 		t.Fatalf("script_lock_items rows = %d, want 1", items)
+	}
+}
+
+// TestMigrateScriptStoresTheBotsChecksum points scripts/migrate_psql.sh's
+// MIGRATIONS_DIR at a migrations directory the bot would read as
+// MIGRATIONS_PATH. Its file only applies on plain PostgreSQL once cleaned, and
+// cleaning changes its bytes; the bot must then accept what the script
+// recorded, so the stored checksum must be the source file's.
+func TestMigrateScriptStoresTheBotsChecksum(t *testing.T) {
+	skipIfNoDb(t)
+	previousConfig := config.AppConfig
+	t.Cleanup(func() { config.AppConfig = previousConfig })
+	config.AppConfig = &config.Config{AutoMigrateSilentFail: false}
+
+	schema := newMigrationLockSchema(t)
+	source := []byte(`create table script_parity_items (id integer primary key);
+grant select on script_parity_items to anon;
+`)
+	dir := newMigrationLockDir(t, string(source))
+
+	if output, err := migrateScriptCmd(t, schema, dir).CombinedOutput(); err != nil {
+		t.Fatalf("migration script error = %v\n%s", err, output)
+	}
+
+	database := openMigrationLockPool(t, schema)
+	var records []SchemaMigration
+	if err := database.Find(&records).Error; err != nil {
+		t.Fatalf("load applied migrations: %v", err)
+	}
+	sum := sha256.Sum256(source)
+	if want := hex.EncodeToString(sum[:]); len(records) != 1 || records[0].Checksum != want {
+		t.Fatalf("applied migrations = %+v, want one with the source checksum %s", records, want)
+	}
+	runner := &MigrationRunner{db: database, migrationsPath: dir}
+	if err := runner.RunMigrations(); err != nil {
+		t.Fatalf("bot RunMigrations() after the script error = %v", err)
 	}
 }
 
