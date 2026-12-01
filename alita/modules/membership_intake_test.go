@@ -231,9 +231,15 @@ func TestMembershipIntakeGivesEveryJoinOneVerdict(t *testing.T) {
 		}, check: func(t *testing.T, j intakeJoin) {
 			require.Zero(t, j.sent(localeText(t, "locks_bot_only_admins")), "a failed ban posts no bots-lock notice")
 		}},
-		{name: "Redis failing, newcomer", want: want{}, setup: func(t *testing.T, j intakeJoin) {
+		{name: "Redis failing, newcomer, captcha on", want: want{challenges: 1}, setup: func(t *testing.T, j intakeJoin) {
 			require.NoError(t, captcha.SetCaptchaEnabled(j.chat.Id, j.chat.Title, true))
 			withUnreachableRedis(t)
+		}},
+		{name: "Redis failing, newcomer, probation on", want: want{}, setup: func(t *testing.T, j intakeJoin) {
+			require.NoError(t, probation.SetEnabled(j.chat.Id, true))
+			withUnreachableRedis(t)
+		}, check: func(t *testing.T, j intakeJoin) {
+			require.True(t, onProbation(t, j.chat.Id, j.member.Id), "a newcomer starts probation during an outage")
 		}},
 		{name: "Redis failing, bot added by a member, bots locked", bot: true, want: want{bans: 1}, setup: func(t *testing.T, j intakeJoin) {
 			lockBots(t, j.chat.Id)
@@ -266,11 +272,10 @@ func TestMembershipIntakeGivesEveryJoinOneVerdict(t *testing.T) {
 	}
 }
 
-// A join claimed while Redis was failing runs only the guards. Once Redis
-// answers again, the join's other update wins the claim and runs the
-// challenge the degraded one skipped, so the outage lets no newcomer in
-// unchallenged.
-func TestMembershipIntakeChallengesAJoinAfterRedisRecovers(t *testing.T) {
+// A join claimed while Redis was failing is challenged then. Once Redis
+// answers again, the join's other update still finds it claimed on this
+// replica and does not challenge the newcomer a second time.
+func TestMembershipIntakeChallengesAnOutageJoinOnce(t *testing.T) {
 	for _, way := range joinWays[2:] {
 		t.Run(strings.Join(way, " then "), func(t *testing.T) {
 			j := newIntakeJoin(t, false)
@@ -279,11 +284,11 @@ func TestMembershipIntakeChallengesAJoinAfterRedisRecovers(t *testing.T) {
 			updates := j.updates()
 
 			dispatchJoinGuards(t, j.bot, updates[way[0]])
-			require.Zero(t, j.challenges(t), "a join claimed during the outage sends no challenge")
+			require.Equal(t, 1, j.challenges(t), "a join claimed during the outage is challenged")
 
 			require.NoError(t, redisServer.Restart())
 			dispatchJoinGuards(t, j.bot, updates[way[1]])
-			require.Equal(t, 1, j.challenges(t))
+			require.Equal(t, 1, j.challenges(t), "the update after the outage challenged the newcomer again")
 			require.Zero(t, j.welcomes())
 		})
 	}

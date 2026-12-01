@@ -56,7 +56,9 @@ const (
 	// ClaimShared: this update holds the claim every replica sees.
 	ClaimShared
 	// ClaimLocal: the shared claim failed, so this replica claimed the join
-	// for itself. Guards still run; nothing that could be sent twice is.
+	// for itself. Everything but the welcome runs: another replica may hold
+	// the same join, and a member let in unchecked is worse than a second
+	// challenge, which replaces the first; a second welcome is only noise.
 	ClaimLocal
 )
 
@@ -144,9 +146,6 @@ func ProcessSingleJoin(chatID, botID int64, user gotgbot.User, captchaEnabled bo
 		case StageNotApplicable, StageFailed:
 		}
 	}
-	if claim == ClaimLocal {
-		return JoinIgnore, nil
-	}
 	// Both join updates (the new_chat_members service message and the
 	// ChatMemberUpdated) funnel through this claim and only the winner gets
 	// past it, so counting here records exactly one join per membership
@@ -172,6 +171,9 @@ func ProcessSingleJoin(chatID, botID int64, user gotgbot.User, captchaEnabled bo
 		}
 		return JoinChallenge, nil
 	default:
+	}
+	if claim == ClaimLocal {
+		return JoinIgnore, nil
 	}
 	if deps.Welcome != nil {
 		if err := deps.Welcome(user); err != nil {
@@ -205,11 +207,10 @@ func joinClaimKey(chatID, userID int64) string {
 }
 
 // claimJoin is membership intake's claim on the join dated date. A Redis
-// error degrades to a claim local to this replica, which lets the guard
-// stages run but not the challenge or welcome, so an outage neither lets a
-// banned user in nor greets anyone twice. Once Redis answers, the join's
-// other update wins the claim there and runs the challenge or welcome; when
-// the outage covers both updates, neither runs.
+// error degrades to a claim local to this replica, under which the guards,
+// probation and the challenge run but not the welcome, so an outage lets no
+// newcomer in unchecked and greets no one twice. The local claim excludes the
+// join's other update on this replica also once Redis answers again.
 func claimJoin(chatID, userID, date int64) JoinClaim {
 	switch opstate.ClaimAt(joinClaimKey(chatID, userID), date, recentJoinProcessTTL) {
 	case opstate.ClaimShared:
