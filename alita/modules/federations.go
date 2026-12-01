@@ -648,9 +648,10 @@ func startFedWalk(walk func(context.Context)) {
 
 // DrainFederationWalksContext cancels the federation walks and waits for them
 // to return, so none writes after the database closes. A walk waiting on a
-// flood backoff wakes on the cancellation instead of sleeping it out. The
-// draining flag is deliberately left set: a walk requested during shutdown
-// would enforce state the process is about to discard.
+// flood backoff wakes on the cancellation instead of sleeping it out. When ctx
+// ends first, the drain still waits for the walks and then reports ctx's
+// error. The draining flag is deliberately left set: a walk requested during
+// shutdown would enforce state the process is about to discard.
 func DrainFederationWalksContext(ctx context.Context) error {
 	fedWalksDraining.Store(true)
 	fedWalkCancel()
@@ -665,9 +666,12 @@ func DrainFederationWalksContext(ctx context.Context) error {
 	case <-done:
 		return nil
 	case <-ctx.Done():
-		log.Warn("[Federations] shutdown drain interrupted with walks still in flight")
-		return ctx.Err()
 	}
+	// The walks are cancelled already; one still running is inside a
+	// Telegram or database call, which its own timeout ends.
+	log.Warn("[Federations] shutdown drain deadline passed; waiting for the walks still in flight")
+	<-done
+	return ctx.Err()
 }
 
 type fedWalkKey struct {

@@ -63,11 +63,11 @@ func resetAISpamRuntime() {
 
 // reopenAISpamQueue reopens the queue after a drain, which deliberately leaves
 // it shedding for the rest of a shutdown. Tests that send again in the same
-// process need this; a shutting-down process never does. A timed-out drain may
-// still have a waiter parked on the in-flight Cond; reopening is safe because
-// the counter admits later increments and waiters, unlike a WaitGroup.
+// process need this; a shutting-down process never does. It also renews the
+// context a drain past its deadline cancelled.
 func reopenAISpamQueue() {
 	aispamDraining.Store(false)
+	aispamCtx, aispamCancel = context.WithCancel(context.Background())
 }
 
 // aispamMessageUpdate builds the update shape the watcher sees for a plain
@@ -565,10 +565,12 @@ func TestCheckAISpamFailsOpenOnProviderErrors(t *testing.T) {
 	}
 }
 
-// TestAISpamDrainContextHonoursCancellation pins the shutdown contract: the
-// drain returns the context's error while a worker is still in flight, leaves
-// the queue shedding, and a later drain still waits for that worker.
-func TestAISpamDrainContextHonoursCancellation(t *testing.T) {
+// TestAISpamDrainContextCancelsAndWaitsAtDeadline pins the shutdown contract:
+// at its deadline the drain cancels the provider call still in flight and
+// returns only once that check has ended, so no later phase runs under it. The
+// cancelled check counts as shed, not as a provider failure, and the queue
+// stays shedding.
+func TestAISpamDrainContextCancelsAndWaitsAtDeadline(t *testing.T) {
 	resetAISpamRuntime()
 	t.Cleanup(resetAISpamRuntime)
 	withAISpamTestConfig(t, "typesafe-test-key", true, 0)
@@ -607,16 +609,13 @@ func TestAISpamDrainContextHonoursCancellation(t *testing.T) {
 	if err := DrainAISpamChecksContext(ctx); !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("DrainAISpamChecksContext() error = %v, want context deadline exceeded", err)
 	}
+	// The stats are written when the check ends, so they are final here
+	// only if the drain waited for it.
+	if checked, _, _, shed, failed := GetAISpamStats(); checked != 0 || shed != 1 || failed != 0 {
+		t.Fatalf("stats when the drain returned = checked:%d shed:%d failed:%d, want 0/1/0", checked, shed, failed)
+	}
 	if !aispamDraining.Load() {
 		t.Fatal("the drain reopened the queue: a check enqueued after it would not be waited for")
-	}
-
-	releaseCheck()
-	if err := DrainAISpamChecksContext(context.Background()); err != nil {
-		t.Fatalf("DrainAISpamChecksContext() after the worker finished error = %v", err)
-	}
-	if checked, _, _, shed, _ := GetAISpamStats(); checked != 1 || shed != 0 {
-		t.Fatalf("stats = checked:%d shed:%d, want 1/0", checked, shed)
 	}
 }
 

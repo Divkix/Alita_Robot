@@ -548,3 +548,24 @@ func TestFederationDrainCancelsFloodBackoffWalk(t *testing.T) {
 	require.Len(t, client.callsFor("banChatMember"), 1,
 		"a cancelled walk must not make the retried punishment call")
 }
+
+// TestFederationDrainWaitsPastItsDeadline pins the shutdown contract: a walk
+// still running when the drain's context ends is waited for, so no later
+// phase, the database close included, runs under it.
+func TestFederationDrainWaitsPastItsDeadline(t *testing.T) {
+	resetFedWalkLifecycle(t)
+
+	var finished atomic.Bool
+	startFedWalk(func(ctx context.Context) {
+		<-ctx.Done()
+		// A Telegram or database call already in flight outlives the
+		// cancellation until its own timeout.
+		time.Sleep(200 * time.Millisecond)
+		finished.Store(true)
+	})
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Millisecond)
+	defer cancel()
+	require.ErrorIs(t, DrainFederationWalksContext(ctx), context.DeadlineExceeded)
+	require.True(t, finished.Load(), "the drain returned while a walk was still running")
+}

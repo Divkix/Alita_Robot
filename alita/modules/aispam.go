@@ -275,7 +275,13 @@ func processAISpam(task aispamTask) {
 		return
 	}
 
-	verdict, err := aispamJevDecide(context.Background(), config.AppConfig.TypeSafeAPIKey, task.state(recent, lastHour))
+	verdict, err := aispamJevDecide(aispamCtx, config.AppConfig.TypeSafeAPIKey, task.state(recent, lastHour))
+	if aispamCtx.Err() != nil {
+		// Shutdown cancelled the check: it was not made, and the provider is
+		// not to blame, so the chat's breaker is untouched.
+		aispamShed.Add(1)
+		return
+	}
 	if err != nil {
 		aispamFailed.Add(1)
 		log.WithFields(log.Fields{
@@ -405,6 +411,11 @@ var (
 	// never cleared: after a drain, a check would only start behind the database
 	// close.
 	aispamDraining atomic.Bool
+
+	// aispamCtx is cancelled by DrainAISpamChecksContext when its deadline
+	// passes: a check waiting on the provider then ends instead of running
+	// past the drain.
+	aispamCtx, aispamCancel = context.WithCancel(context.Background())
 )
 
 // aispamInFlightBegin counts a check. It runs before the drain flag is read,
@@ -483,10 +494,11 @@ func aispamEnqueue(task aispamTask) bool {
 }
 
 // DrainAISpamChecksContext stops accepting new checks and waits for the
-// enqueued ones to finish, so no check writes after the database closes. The
-// shutdown context bounds the wait: when it is done the drain returns its error
-// with checks still running, and the draining flag stays set so a late check is
-// shed rather than started behind the close.
+// enqueued ones to finish, so no check writes after the database closes. When
+// ctx ends first, the drain cancels the provider calls still in flight and
+// keeps waiting until every check has returned, then reports ctx's error. The
+// draining flag stays set so a late check is shed rather than started behind
+// the close.
 func DrainAISpamChecksContext(ctx context.Context) error {
 	aispamDraining.Store(true)
 
@@ -507,9 +519,11 @@ func DrainAISpamChecksContext(ctx context.Context) error {
 	case <-done:
 		return nil
 	case <-ctx.Done():
-		log.Warn("[AISpam] shutdown drain interrupted with checks still in flight")
-		return ctx.Err()
 	}
+	log.Warn("[AISpam] shutdown drain deadline passed; cancelling the checks in flight")
+	aispamCancel()
+	<-done
+	return ctx.Err()
 }
 
 // DrainAISpamChecks is DrainAISpamChecksContext with a background context, for
