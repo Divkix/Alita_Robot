@@ -40,6 +40,8 @@ type intakeJoin struct {
 	chat   gotgbot.Chat
 	member gotgbot.User
 	adder  gotgbot.User
+	// date is the Unix date of the join's updates; the leave is dated 2.
+	date int64
 }
 
 func newIntakeJoin(t *testing.T, memberIsBot bool) intakeJoin {
@@ -50,6 +52,7 @@ func newIntakeJoin(t *testing.T, memberIsBot bool) intakeJoin {
 		bot:    newModuleTestBot(client),
 		chat:   gotgbot.Chat{Id: uniqueModuleChatID(), Type: "supergroup", Title: "Intake Chat"},
 		member: gotgbot.User{Id: uniquePositiveUserID(), FirstName: "Newcomer", IsBot: memberIsBot},
+		date:   1,
 	}
 	j.adder = j.member
 	if memberIsBot {
@@ -64,12 +67,12 @@ func newIntakeJoin(t *testing.T, memberIsBot bool) intakeJoin {
 func (j intakeJoin) updates() map[string]*gotgbot.Update {
 	return map[string]*gotgbot.Update{
 		viaMessage: {UpdateId: 1, Message: &gotgbot.Message{
-			MessageId: 11, Date: 1, Chat: j.chat, From: &j.adder, NewChatMembers: []gotgbot.User{j.member},
+			MessageId: 11, Date: j.date, Chat: j.chat, From: &j.adder, NewChatMembers: []gotgbot.User{j.member},
 		}},
 		viaUpdate: {UpdateId: 2, ChatMember: &gotgbot.ChatMemberUpdated{
 			Chat:          j.chat,
 			From:          j.adder,
-			Date:          1,
+			Date:          j.date,
 			OldChatMember: gotgbot.ChatMemberLeft{User: j.member},
 			NewChatMember: gotgbot.ChatMemberMember{User: j.member},
 		}},
@@ -271,9 +274,45 @@ func TestMembershipIntakeProcessesARejoin(t *testing.T) {
 
 			j.deliver(t, way)
 			j.leave(t, gotgbot.ChatMemberLeft{User: j.member}, j.member)
+			j.date = 3
 			j.deliver(t, way)
 
 			require.Equal(t, 2, j.welcomes())
+		})
+	}
+}
+
+// The updates of one member are handled in any order: a copy of a join can
+// come after the leave that ended it, and a leave after the rejoin that
+// followed it. Either is a copy of a join already processed.
+func TestMembershipIntakeLeaveEndsOnlyTheJoinBeforeIt(t *testing.T) {
+	// The leave (dated 2) is handled before or between the updates of the
+	// join (dated 1) it ends.
+	for _, way := range joinWays {
+		for before := range way {
+			t.Run(fmt.Sprintf("%s, leave after %d", strings.Join(way, " then "), before), func(t *testing.T) {
+				j := newIntakeJoin(t, false)
+
+				j.deliver(t, way[:before])
+				j.leave(t, gotgbot.ChatMemberLeft{User: j.member}, j.member)
+				j.deliver(t, way[before:])
+
+				require.Equal(t, 1, j.welcomes())
+			})
+		}
+	}
+	// The leave is handled between the updates of the rejoin (dated 3) that
+	// followed it.
+	for _, way := range joinWays[2:] {
+		t.Run(strings.Join(way, " then ")+" of the rejoin, leave between", func(t *testing.T) {
+			j := newIntakeJoin(t, false)
+			j.date = 3
+
+			j.deliver(t, way[:1])
+			j.leave(t, gotgbot.ChatMemberLeft{User: j.member}, j.member)
+			j.deliver(t, way[1:])
+
+			require.Equal(t, 1, j.welcomes())
 		})
 	}
 }

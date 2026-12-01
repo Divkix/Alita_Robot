@@ -404,7 +404,7 @@ func TestProcessSingleNewMemberSkipsDuplicatesAndFallsBackWhenCaptchaMuteFails(t
 	}
 
 	clearJoinClaim(chat.Id, member.Id)
-	markJoinHandled(chat.Id, member.Id)
+	markJoinHandled(chat.Id, member.Id, 1)
 	if err := processSingleNewMember(bot, ctx, member, false); err != nil {
 		t.Fatalf("processSingleNewMember() error = %v", err)
 	}

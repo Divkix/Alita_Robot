@@ -8,7 +8,14 @@ import (
 	"time"
 
 	"github.com/divkix/Alita_Robot/alita/utils/cache"
+	"github.com/divkix/Alita_Robot/alita/utils/opstate"
 )
+
+// clearJoinClaim resets the member's join claim, as if it had expired, so a
+// test's join is not a copy of an earlier test's.
+func clearJoinClaim(chatID, userID int64) {
+	opstate.Clear(joinClaimKey(chatID, userID))
+}
 
 func TestJoinClaimNoCacheFallback(t *testing.T) {
 	withNilCacheMarshal(t)
@@ -16,15 +23,15 @@ func TestJoinClaimNoCacheFallback(t *testing.T) {
 		clearJoinClaim(-100123, 456)
 	})
 
-	if got := claimJoin(-100123, 456); got != ClaimShared {
+	if got := claimJoin(-100123, 456, 1); got != ClaimShared {
 		t.Fatalf("first claimJoin() = %v, want ClaimShared", got)
 	}
-	if got := claimJoin(-100123, 456); got != ClaimLost {
+	if got := claimJoin(-100123, 456, 1); got != ClaimLost {
 		t.Fatalf("second claimJoin() = %v, want ClaimLost duplicate", got)
 	}
 
 	clearJoinClaim(-100123, 456)
-	if got := claimJoin(-100123, 456); got != ClaimShared {
+	if got := claimJoin(-100123, 456, 1); got != ClaimShared {
 		t.Fatalf("claim after clear = %v, want ClaimShared", got)
 	}
 }
@@ -40,10 +47,10 @@ func TestJoinClaimIsAtomic(t *testing.T) {
 		clearJoinClaim(chatID, userID)
 	})
 
-	if got := claimJoin(chatID, userID); got != ClaimShared {
+	if got := claimJoin(chatID, userID, 1); got != ClaimShared {
 		t.Fatalf("first claimJoin() = %v, want ClaimShared", got)
 	}
-	if got := claimJoin(chatID, userID); got != ClaimLost {
+	if got := claimJoin(chatID, userID, 1); got != ClaimLost {
 		t.Fatalf("second claimJoin() = %v, want ClaimLost (duplicate)", got)
 	}
 
@@ -57,7 +64,7 @@ func TestJoinClaimIsAtomic(t *testing.T) {
 	for range N {
 		go func() {
 			defer wg.Done()
-			if claimJoin(chatID, userID) == ClaimShared {
+			if claimJoin(chatID, userID, 1) == ClaimShared {
 				wins.Add(1)
 			}
 		}()

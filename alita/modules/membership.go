@@ -182,11 +182,18 @@ func ProcessSingleJoin(chatID, botID int64, user gotgbot.User, captchaEnabled bo
 }
 
 // The join claim: one per chat and member, so one update on one replica
-// processes a join. Only membership intake takes, keeps or resets it — its
+// processes a join. Only membership intake takes, keeps or ends it — its
 // handlers in greetings.go and ProcessSingleJoin through deps.Claim. A guard
 // never touches it; the federation watcher reports a ban through
 // markJoinHandled. opstate owns the key, the Redis-absent fallback and the
 // error policy.
+//
+// The claim is stamped with the join's date, and a leave fences it with its
+// own date instead of dropping it (opstate.ClaimAt, opstate.FenceAt): the
+// updates of one member run concurrently and in any order, so a copy of a
+// join can be handled after the leave that ended it, and a leave after the
+// rejoin that followed it. Either is a copy of a join already claimed; a
+// join dated at or after the leave is the member's next join.
 //
 // The TTL must exceed the update processing budget (30s): a claim that
 // expires while its update is still working lets the duplicate update
@@ -194,16 +201,15 @@ func ProcessSingleJoin(chatID, botID int64, user gotgbot.User, captchaEnabled bo
 const recentJoinProcessTTL = 60 * time.Second
 
 func joinClaimKey(chatID, userID int64) string {
-	return opstate.Key("recentJoinProcessing", chatID, userID)
+	return opstate.Key("joinClaim", chatID, userID)
 }
 
-// claimJoin is membership intake's join claim. A Redis error degrades to a
-// claim local to this replica, which lets the guard stages run but not the
-// challenge or welcome, so an outage neither lets a banned user in nor greets
-// anyone twice. Nothing releases this claim conditionally — the only reset is
-// a leave, through clearJoinClaim — so it takes the fire-and-forget Claim.
-func claimJoin(chatID, userID int64) JoinClaim {
-	switch opstate.Claim(joinClaimKey(chatID, userID), recentJoinProcessTTL) {
+// claimJoin is membership intake's claim on the join dated date. A Redis
+// error degrades to a claim local to this replica, which lets the guard
+// stages run but not the challenge or welcome, so an outage neither lets a
+// banned user in nor greets anyone twice.
+func claimJoin(chatID, userID, date int64) JoinClaim {
+	switch opstate.ClaimAt(joinClaimKey(chatID, userID), date, recentJoinProcessTTL) {
 	case opstate.ClaimShared:
 		return ClaimShared
 	case opstate.ClaimLocal:
@@ -215,13 +221,26 @@ func claimJoin(chatID, userID int64) JoinClaim {
 }
 
 // markJoinHandled claims userID's join for a guard that removed them on
-// another update, so a later update of that join does nothing.
-func markJoinHandled(chatID, userID int64) {
-	claimJoin(chatID, userID)
+// another update dated date, so a later update of that join does nothing.
+func markJoinHandled(chatID, userID, date int64) {
+	claimJoin(chatID, userID, date)
 }
 
-// clearJoinClaim resets the join claim whatever owner holds it: a leave is a
-// deliberate reset, not an owner's conditional release.
-func clearJoinClaim(chatID, userID int64) {
-	opstate.Clear(joinClaimKey(chatID, userID))
+// endJoinClaim fences the join claim at the date of the leave: a copy of
+// the join before it still finds the join claimed, and the member's next
+// join claims anew.
+func endJoinClaim(chatID, userID, date int64) {
+	opstate.FenceAt(joinClaimKey(chatID, userID), date, recentJoinProcessTTL)
+}
+
+// joinDate is the date of the join ctx reports: its ChatMemberUpdated's, or
+// its new_chat_members message's.
+func joinDate(ctx *ext.Context) int64 {
+	if ctx.Update != nil && ctx.ChatMember != nil {
+		return ctx.ChatMember.Date
+	}
+	if ctx.EffectiveMessage != nil {
+		return ctx.EffectiveMessage.Date
+	}
+	return 0
 }

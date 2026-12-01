@@ -136,7 +136,7 @@ func TestProbationStartsOnJoinOnlyWhenOnAndForTheClaimWinner(t *testing.T) {
 	// A guard already removed this member on another update.
 	taken := gotgbot.User{Id: uniquePositiveUserID(), FirstName: "Taken"}
 	clearJoinClaim(f.chat.Id, taken.Id)
-	markJoinHandled(f.chat.Id, taken.Id)
+	markJoinHandled(f.chat.Id, taken.Id, time.Now().Unix())
 	joinChat(t, f, taken)
 
 	for _, user := range []gotgbot.User{approved, bot, taken} {

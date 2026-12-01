@@ -1269,7 +1269,7 @@ func (moduleStruct) enforceFedBan(b *gotgbot.Bot, ctx *ext.Context) error {
 	if fedBanMember(b, ctx, chat, membership, sender.Id(), sender.Name()) == StageRemoved {
 		// The sender may have joined unseen; that join's update, if it comes
 		// later, is handled.
-		markJoinHandled(chat.Id, sender.Id())
+		markJoinHandled(chat.Id, sender.Id(), msg.Date)
 	}
 	return ext.ContinueGroups
 }

@@ -459,7 +459,7 @@ func (moduleStruct) leftMember(bot *gotgbot.Bot, ctx *ext.Context) error {
 	// update of the join must not see the join again on the other.
 	banned := ctx.ChatMember.NewChatMember.GetStatus() == "kicked"
 	if !banned {
-		clearJoinClaim(chat.Id, leftMember.Id)
+		endJoinClaim(chat.Id, leftMember.Id, ctx.ChatMember.Date)
 	}
 
 	if err := endCaptchaOnLeave(bot, chat.Id, leftMember.Id, time.Unix(ctx.ChatMember.Date, 0), banned); err != nil {
@@ -498,7 +498,9 @@ func (moduleStruct) leftMember(bot *gotgbot.Bot, ctx *ext.Context) error {
 // effective sender is the member who added the newcomer.
 func membershipDepsForJoin(bot *gotgbot.Bot, ctx *ext.Context) MembershipDeps {
 	return MembershipDeps{
-		Claim: claimJoin,
+		Claim: func(chatID, userID int64) JoinClaim {
+			return claimJoin(chatID, userID, joinDate(ctx))
+		},
 		IsApproved: func(chatID, userID int64) bool {
 			return chat_status.IsApproved(bot, chatID, userID)
 		},

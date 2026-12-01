@@ -25,6 +25,10 @@
 //     Stash/Consume/Peek return the error to the caller, which owns the
 //     user-visible degrade.
 //
+// ClaimAt and FenceAt are claims stamped with an event's date, for events
+// that arrive as copies in episodes a fence ends (a join's updates and the
+// leave after it): one Lua script each, the store's mutex without Redis.
+//
 // Counter, Window, Members and Swap cover the remaining operational shapes:
 // an incrementing count with a lifetime, a sorted-set sliding window, a
 // set of distinct members with a lifetime, and a compare-and-set on a
@@ -81,11 +85,13 @@ const (
 
 // localStore is the in-process fallback for every primitive that declares
 // one: claimLocal holds the owner token and expiry of this replica's claims;
-// payloadLocal holds msgpack'd values for Stash/Consume/Peek/Swap.
+// payloadLocal holds msgpack'd values for Stash/Consume/Peek/Swap; stamps
+// holds the state of ClaimAt and FenceAt.
 type localStore struct {
 	mu       sync.Mutex
 	claims   map[string]localClaim
 	payloads map[string]localPayload
+	stamps   map[string]localStamp
 }
 
 type localClaim struct {
@@ -101,9 +107,17 @@ type localPayload struct {
 	exp  time.Time
 }
 
+type localStamp struct {
+	state stampState
+	exp   time.Time
+	// localOnly: this replica claimed without Redis, which never saw it.
+	localOnly bool
+}
+
 var local = &localStore{
 	claims:   make(map[string]localClaim),
 	payloads: make(map[string]localPayload),
+	stamps:   make(map[string]localStamp),
 }
 
 // localSweepJob drops the local entries that expired. A read drops only the
@@ -132,6 +146,11 @@ func (s *localStore) sweep(now time.Time) {
 	for key, p := range s.payloads {
 		if now.After(p.exp) {
 			delete(s.payloads, key)
+		}
+	}
+	for key, st := range s.stamps {
+		if !now.Before(st.exp) {
+			delete(s.stamps, key)
 		}
 	}
 }
@@ -176,6 +195,59 @@ func (s *localStore) clear(key string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	delete(s.claims, key)
+	delete(s.stamps, key)
+}
+
+// liveStamp returns the state at key, empty when absent or expired.
+func (s *localStore) liveStamp(key string, now time.Time) localStamp {
+	if st, ok := s.stamps[key]; ok && now.Before(st.exp) {
+		return st
+	}
+	return localStamp{}
+}
+
+// claimAt applies ClaimAt to this replica's state alone. localOnly marks a
+// win Redis did not see.
+func (s *localStore) claimAt(key string, at int64, ttl time.Duration, localOnly bool) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now := time.Now()
+	st := s.liveStamp(key, now)
+	if !st.state.claimAt(at) {
+		return false
+	}
+	st.exp, st.localOnly = now.Add(ttl), localOnly
+	s.stamps[key] = st
+	return true
+}
+
+// mirrorAt records a ClaimAt Redis just let win. While this replica holds a
+// live claim Redis never saw, that state decides instead, and false means
+// the call duplicates it.
+func (s *localStore) mirrorAt(key string, at int64, ttl time.Duration) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now := time.Now()
+	st := s.liveStamp(key, now)
+	if !st.state.claimAt(at) {
+		if st.localOnly {
+			return false
+		}
+		st.state.claim = at
+	}
+	st.exp, st.localOnly = now.Add(ttl), false
+	s.stamps[key] = st
+	return true
+}
+
+func (s *localStore) fenceAt(key string, at int64, ttl time.Duration) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now := time.Now()
+	st := s.liveStamp(key, now)
+	st.state.fenceAt(at)
+	st.exp = now.Add(ttl)
+	s.stamps[key] = st
 }
 
 func (s *localStore) held(key string) bool {
@@ -343,9 +415,9 @@ func Claim(key string, ttl time.Duration) ClaimResult {
 }
 
 // Clear drops the claim at key unconditionally, whoever owns it, and clears
-// this replica's mirror: a deliberate reset (a leave), not an owner's
-// conditional release. A Redis error is logged and the local claim is still
-// dropped.
+// this replica's mirror: a deliberate reset, not an owner's conditional
+// release. It drops a ClaimAt claim and its fence too. A Redis error is
+// logged and the local claim is still dropped.
 func Clear(key string) {
 	if rdb := cache.GetRedisClient(); rdb != nil {
 		if err := rdb.Del(cache.Context, key).Err(); err != nil {
@@ -369,6 +441,106 @@ func Held(key string) bool {
 	}
 	return false
 }
+
+// stampState is what ClaimAt and FenceAt keep at a key: the stamp of the
+// claimed event and of the latest fence, each when present. claimAtScript
+// and fenceAtScript are the same rules against a Redis hash (fields c, f).
+type stampState struct {
+	claim, fence    int64
+	claimed, fenced bool
+}
+
+// claimAt reports whether an event stamped at wins, and records it if so.
+// It wins when nothing is claimed, or when a fence stamped at or after the
+// claim and at or before at separates them. The fence it passes is spent.
+func (s *stampState) claimAt(at int64) bool {
+	if s.claimed && (!s.fenced || s.fence < s.claim || s.fence > at) {
+		return false
+	}
+	s.claim, s.claimed = at, true
+	if s.fenced && s.fence <= at {
+		s.fenced = false
+	}
+	return true
+}
+
+// fenceAt keeps the latest fence.
+func (s *stampState) fenceAt(at int64) {
+	if !s.fenced || at > s.fence {
+		s.fence, s.fenced = at, true
+	}
+}
+
+// ClaimAt claims key for an event stamped at (a Unix date), for events that
+// come as copies and in episodes a fence ends: the updates of one join and
+// the leave after it. It wins when key holds no claim, or when a FenceAt
+// stamped at or after the claimed event and at or before at separates them,
+// which starts a new episode and spends the fence. Every other call loses:
+// a copy of the claimed event, or of an event before the fence. Stamps of
+// one second do not order events, so at a tie the fence lets a claim win,
+// risking a duplicate rather than losing a new episode. Each win sets ttl
+// on key.
+//
+// Redis and the local store follow Acquire's policies: a Redis error claims
+// on this replica and reports ClaimLocal, and that claim keeps deciding
+// until it expires even once Redis answers again.
+func ClaimAt(key string, at int64, ttl time.Duration) ClaimResult {
+	if rdb := cache.GetRedisClient(); rdb != nil {
+		won, err := claimAtScript.Run(cache.Context, rdb, []string{key}, at, int64(ttl/time.Millisecond)).Int()
+		if err != nil {
+			log.WithError(err).Debugf("[opstate] claim %s failed, claiming locally", key)
+			if local.claimAt(key, at, ttl, true) {
+				return ClaimLocal
+			}
+			return ClaimLost
+		}
+		if won == 1 && local.mirrorAt(key, at, ttl) {
+			return ClaimShared
+		}
+		return ClaimLost
+	}
+	if local.claimAt(key, at, ttl, false) {
+		return ClaimShared
+	}
+	return ClaimLost
+}
+
+// FenceAt ends the episode at key at the stamp at (a leave), keeping the
+// latest fence: a later ClaimAt stamped at or after it wins past the claim,
+// and one before it still loses. It drops no claim. Each call sets ttl on
+// key. A Redis error is logged and the fence is still recorded locally.
+func FenceAt(key string, at int64, ttl time.Duration) {
+	if rdb := cache.GetRedisClient(); rdb != nil {
+		if err := fenceAtScript.Run(cache.Context, rdb, []string{key}, at, int64(ttl/time.Millisecond)).Err(); err != nil {
+			log.WithError(err).Debugf("[opstate] fence %s failed", key)
+		}
+	}
+	local.fenceAt(key, at, ttl)
+}
+
+var claimAtScript = redis.NewScript(`
+local at = tonumber(ARGV[1])
+local c = tonumber(redis.call('HGET', KEYS[1], 'c'))
+local f = tonumber(redis.call('HGET', KEYS[1], 'f'))
+if c and (not f or f < c or f > at) then
+	return 0
+end
+redis.call('HSET', KEYS[1], 'c', ARGV[1])
+if f and f <= at then
+	redis.call('HDEL', KEYS[1], 'f')
+end
+redis.call('PEXPIRE', KEYS[1], ARGV[2])
+return 1
+`)
+
+var fenceAtScript = redis.NewScript(`
+local f = tonumber(redis.call('HGET', KEYS[1], 'f'))
+if not f or tonumber(ARGV[1]) > f then
+	redis.call('HSET', KEYS[1], 'f', ARGV[1])
+end
+redis.call('PEXPIRE', KEYS[1], ARGV[2])
+return 1
+`)
 
 // Stash stores v behind key for ttl. Without Redis the payload lives in
 // this replica's local store.

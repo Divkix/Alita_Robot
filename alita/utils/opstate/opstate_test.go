@@ -126,6 +126,63 @@ func TestClaimLocalStillExcludesAfterRedisRecovers(t *testing.T) {
 	}
 }
 
+// ClaimAt and FenceAt give the same answers through Redis and without it.
+// Dates: the first episode's event at 10, its fence at 20, the next
+// episode's event at 30.
+func TestClaimAtFencesEpisodes(t *testing.T) {
+	type step struct {
+		fence bool
+		at    int64
+		want  ClaimResult
+	}
+	cases := map[string][]step{
+		"copies of one event": {{at: 10, want: ClaimShared}, {at: 10, want: ClaimLost}},
+		"copy after the fence": {
+			{at: 10, want: ClaimShared}, {fence: true, at: 20}, {at: 10, want: ClaimLost},
+		},
+		"next episode after the fence, once": {
+			{at: 10, want: ClaimShared}, {fence: true, at: 20},
+			{at: 30, want: ClaimShared}, {at: 30, want: ClaimLost}, {at: 10, want: ClaimLost},
+		},
+		"next episode before its fence is seen": {
+			{at: 10, want: ClaimShared}, {at: 30, want: ClaimLost},
+			{fence: true, at: 20}, {at: 30, want: ClaimShared},
+		},
+		"late fence of the previous episode": {
+			{at: 30, want: ClaimShared}, {fence: true, at: 20}, {at: 30, want: ClaimLost},
+		},
+		"fence seen before its episode": {
+			{fence: true, at: 20}, {at: 10, want: ClaimShared}, {at: 10, want: ClaimLost},
+			{at: 30, want: ClaimShared},
+		},
+		"one second for all": {
+			{at: 10, want: ClaimShared}, {fence: true, at: 10},
+			{at: 10, want: ClaimShared}, {at: 10, want: ClaimLost},
+		},
+	}
+	for _, mode := range []string{"redis", "local"} {
+		for name, steps := range cases {
+			t.Run(mode+"/"+name, func(t *testing.T) {
+				if mode == "redis" {
+					withRedis(t)
+				} else {
+					cache.DisableRedisForTest()
+				}
+				key := Key("test", "claim-at", t.Name())
+				for i, s := range steps {
+					if s.fence {
+						FenceAt(key, s.at, time.Minute)
+						continue
+					}
+					if got := ClaimAt(key, s.at, time.Minute); got != s.want {
+						t.Fatalf("step %d: ClaimAt(%d) = %v, want %v", i, s.at, got, s.want)
+					}
+				}
+			})
+		}
+	}
+}
+
 func TestAcquireIsAtomicUnderRace(t *testing.T) {
 	withRedis(t)
 	key := Key("test", "claim-race", t.Name())
