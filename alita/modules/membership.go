@@ -207,7 +207,9 @@ func joinClaimKey(chatID, userID int64) string {
 // claimJoin is membership intake's claim on the join dated date. A Redis
 // error degrades to a claim local to this replica, which lets the guard
 // stages run but not the challenge or welcome, so an outage neither lets a
-// banned user in nor greets anyone twice.
+// banned user in nor greets anyone twice. Once Redis answers, the join's
+// other update wins the claim there and runs the challenge or welcome; when
+// the outage covers both updates, neither runs.
 func claimJoin(chatID, userID, date int64) JoinClaim {
 	switch opstate.ClaimAt(joinClaimKey(chatID, userID), date, recentJoinProcessTTL) {
 	case opstate.ClaimShared:

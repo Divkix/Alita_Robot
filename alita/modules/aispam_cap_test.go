@@ -111,7 +111,7 @@ func TestAISpamDailyLimitStopsChecksUntilTheNextUTCDay(t *testing.T) {
 	}{
 		{name: "redis", redis: withMiniredis},
 		{name: "no redis", redis: withoutRedis},
-		{name: "redis unreachable", redis: withUnreachableRedis},
+		{name: "redis unreachable", redis: func(t *testing.T) { withUnreachableRedis(t) }},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			tt.redis(t)

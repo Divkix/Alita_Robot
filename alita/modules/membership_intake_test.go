@@ -266,6 +266,29 @@ func TestMembershipIntakeGivesEveryJoinOneVerdict(t *testing.T) {
 	}
 }
 
+// A join claimed while Redis was failing runs only the guards. Once Redis
+// answers again, the join's other update wins the claim and runs the
+// challenge the degraded one skipped, so the outage lets no newcomer in
+// unchallenged.
+func TestMembershipIntakeChallengesAJoinAfterRedisRecovers(t *testing.T) {
+	for _, way := range joinWays[2:] {
+		t.Run(strings.Join(way, " then "), func(t *testing.T) {
+			j := newIntakeJoin(t, false)
+			require.NoError(t, captcha.SetCaptchaEnabled(j.chat.Id, j.chat.Title, true))
+			redisServer := withUnreachableRedis(t)
+			updates := j.updates()
+
+			dispatchJoinGuards(t, j.bot, updates[way[0]])
+			require.Zero(t, j.challenges(t), "a join claimed during the outage sends no challenge")
+
+			require.NoError(t, redisServer.Restart())
+			dispatchJoinGuards(t, j.bot, updates[way[1]])
+			require.Equal(t, 1, j.challenges(t))
+			require.Zero(t, j.welcomes())
+		})
+	}
+}
+
 // A member who leaves and joins again is a new join.
 func TestMembershipIntakeProcessesARejoin(t *testing.T) {
 	for _, way := range joinWays {

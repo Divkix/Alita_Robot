@@ -44,7 +44,7 @@ func withMiniredis(t *testing.T) {
 
 // withUnreachableRedis points the cache and the raw Redis client at a Redis
 // server that has gone away, so every Redis call fails with a network error.
-func withUnreachableRedis(t *testing.T) {
+func withUnreachableRedis(t *testing.T) *miniredis.Miniredis {
 	t.Helper()
 
 	mr, err := miniredis.Run()
@@ -59,6 +59,7 @@ func withUnreachableRedis(t *testing.T) {
 	})
 	t.Cleanup(func() { _ = client.Close() })
 	mr.Close()
+	t.Cleanup(mr.Close)
 
 	previousMarshal, previousManager, previousClient := cache.GetCacheState()
 	manager := gocache.New[any](gocache_store.NewRedis(client))
@@ -66,4 +67,5 @@ func withUnreachableRedis(t *testing.T) {
 	t.Cleanup(func() {
 		cache.SetCacheState(previousMarshal, previousManager, previousClient)
 	})
+	return mr
 }

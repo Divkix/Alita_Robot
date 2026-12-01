@@ -110,8 +110,6 @@ type localPayload struct {
 type localStamp struct {
 	state stampState
 	exp   time.Time
-	// localOnly: this replica claimed without Redis, which never saw it.
-	localOnly bool
 }
 
 var local = &localStore{
@@ -206,9 +204,8 @@ func (s *localStore) liveStamp(key string, now time.Time) localStamp {
 	return localStamp{}
 }
 
-// claimAt applies ClaimAt to this replica's state alone. localOnly marks a
-// win Redis did not see.
-func (s *localStore) claimAt(key string, at int64, ttl time.Duration, localOnly bool) bool {
+// claimAt applies ClaimAt to this replica's state alone.
+func (s *localStore) claimAt(key string, at int64, ttl time.Duration) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now := time.Now()
@@ -216,28 +213,24 @@ func (s *localStore) claimAt(key string, at int64, ttl time.Duration, localOnly 
 	if !st.state.claimAt(at) {
 		return false
 	}
-	st.exp, st.localOnly = now.Add(ttl), localOnly
+	st.exp = now.Add(ttl)
 	s.stamps[key] = st
 	return true
 }
 
-// mirrorAt records a ClaimAt Redis just let win. While this replica holds a
-// live claim Redis never saw, that state decides instead, and false means
-// the call duplicates it.
-func (s *localStore) mirrorAt(key string, at int64, ttl time.Duration) bool {
+// mirrorAt records a ClaimAt Redis just let win, over whatever this replica
+// held: Redis decides while it answers, also over a claim this replica took
+// while Redis was failing, which Redis never saw.
+func (s *localStore) mirrorAt(key string, at int64, ttl time.Duration) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now := time.Now()
 	st := s.liveStamp(key, now)
 	if !st.state.claimAt(at) {
-		if st.localOnly {
-			return false
-		}
 		st.state.claim = at
 	}
-	st.exp, st.localOnly = now.Add(ttl), false
+	st.exp = now.Add(ttl)
 	s.stamps[key] = st
-	return true
 }
 
 func (s *localStore) fenceAt(key string, at int64, ttl time.Duration) {
@@ -481,25 +474,30 @@ func (s *stampState) fenceAt(at int64) {
 // risking a duplicate rather than losing a new episode. Each win sets ttl
 // on key.
 //
-// Redis and the local store follow Acquire's policies: a Redis error claims
-// on this replica and reports ClaimLocal, and that claim keeps deciding
-// until it expires even once Redis answers again.
+// A Redis error claims on this replica and reports ClaimLocal; that claim
+// decides on this replica while Redis keeps failing. Unlike Acquire's, it
+// stops deciding once Redis answers: Redis never saw it, so a copy of the
+// event then wins there and reports ClaimShared. The caller of ClaimAt (the
+// join claim) does only what is safe to repeat under ClaimLocal, so the copy
+// that wins after the outage does what the degraded one skipped. Without
+// Redis the local store alone decides, as for Acquire.
 func ClaimAt(key string, at int64, ttl time.Duration) ClaimResult {
 	if rdb := cache.GetRedisClient(); rdb != nil {
 		won, err := claimAtScript.Run(cache.Context, rdb, []string{key}, at, int64(ttl/time.Millisecond)).Int()
 		if err != nil {
 			log.WithError(err).Debugf("[opstate] claim %s failed, claiming locally", key)
-			if local.claimAt(key, at, ttl, true) {
+			if local.claimAt(key, at, ttl) {
 				return ClaimLocal
 			}
 			return ClaimLost
 		}
-		if won == 1 && local.mirrorAt(key, at, ttl) {
-			return ClaimShared
+		if won != 1 {
+			return ClaimLost
 		}
-		return ClaimLost
+		local.mirrorAt(key, at, ttl)
+		return ClaimShared
 	}
-	if local.claimAt(key, at, ttl, false) {
+	if local.claimAt(key, at, ttl) {
 		return ClaimShared
 	}
 	return ClaimLost
