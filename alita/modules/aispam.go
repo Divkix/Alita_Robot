@@ -612,9 +612,10 @@ func aispamBreakerRecordSuccess(chatID int64) {
 // Losing Redis costs the window and not the check: the message is still judged,
 // with no history and a count of one.
 //
-// ponytail: the count saturates at aispamHistoryMaxTimestamps, so a 200+/hour
-// poster reads as 200. It is a profile hint, and antiflood is what punishes
-// volume.
+// ponytail: the count saturates at aispamHistoryMaxTimestamps+1, so a
+// 201+/hour poster reads as 201: the window keeps the 200 newest earlier
+// messages, and this one counts on top. It is a profile hint, and antiflood
+// is what punishes volume.
 func observeAISpamSender(chatID, userID, messageID int64, text string, now time.Time) ([]string, int) {
 	if cache.GetRedisClient() == nil {
 		return nil, 1
