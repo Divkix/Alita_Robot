@@ -138,3 +138,22 @@ func TestCaptchaJoinWhenMuteLacksRightSendsWelcome(t *testing.T) {
 		t.Fatalf("messages sent = %q, want the welcome and one missing-right notice", texts)
 	}
 }
+
+// A Redis error sends no notice and keeps none back: the notice comes on the
+// first join after Redis recovers, not a cooldown later.
+func TestCaptchaRightsNoticeComesBackAfterRedisRecovers(t *testing.T) {
+	chatID := uniqueModuleChatID()
+	redisServer := withUnreachableRedis(t)
+	if claimCaptchaRightsNotice(chatID) {
+		t.Fatal("claimCaptchaRightsNotice() = true while Redis fails, want false")
+	}
+	if err := redisServer.Restart(); err != nil {
+		t.Fatalf("miniredis Restart() error = %v", err)
+	}
+	if !claimCaptchaRightsNotice(chatID) {
+		t.Fatal("claimCaptchaRightsNotice() after Redis recovered = false, want true")
+	}
+	if claimCaptchaRightsNotice(chatID) {
+		t.Fatal("second claimCaptchaRightsNotice() = true, want one notice per cooldown")
+	}
+}

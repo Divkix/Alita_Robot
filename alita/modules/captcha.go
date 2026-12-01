@@ -157,8 +157,14 @@ func captchaRightsNoticeKey(chatID int64) string {
 // join, a repeated one is noise.
 func claimCaptchaRightsNotice(chatID int64) bool {
 	// ClaimShared covers the Redis win and the Redis-absent local claim;
-	// ClaimLocal means Redis errored, which this notice treats as lost.
-	return opstate.Claim(captchaRightsNoticeKey(chatID), captchaRightsNoticeCooldown) == opstate.ClaimShared
+	// ClaimLocal means Redis errored, which this notice treats as lost. Its
+	// local claim is dropped: kept, it would hold the notice back on this
+	// replica for the whole cooldown after Redis recovers.
+	handle, result := opstate.Acquire(captchaRightsNoticeKey(chatID), captchaRightsNoticeCooldown)
+	if result == opstate.ClaimLocal {
+		handle.Release()
+	}
+	return result == opstate.ClaimShared
 }
 
 // captchaBotCanRestrict reports whether the bot holds the right to mute
