@@ -153,10 +153,13 @@ verify_migration_checksum() {
   fi
 }
 
+# apply_migration returns 0 when it applied the file, 2 when a concurrent
+# runner recorded it first (nothing was run), and 1 on failure.
 apply_migration() {
   local migration_file=$1
   local version
   local execution_file
+  local applied_marker
   local escaped_version
   local checksum
   version=$(basename "$migration_file")
@@ -169,29 +172,44 @@ apply_migration() {
     print_color "$RED" "    ✗ Top-level ROLLBACK is not allowed in a migration"
     return 1
   fi
+  applied_marker=$(mktemp) || { rm -f "$execution_file"; return 1; }
 
   # The script owns the transaction. Remove only top-level transaction
   # boundaries embedded in legacy files; PL/pgSQL BEGIN/END blocks do not end
   # with a semicolon on their own line and remain untouched.
   # The advisory lock is transaction-scoped and shares the bot's lock key, so
   # concurrent bot and script runners serialize; it releases on commit/rollback.
-  if ! printf "SELECT pg_advisory_xact_lock(hashtextextended('alita:schema_migrations', 0));\n" > "$execution_file" ||
+  # The version is re-read under the lock, in its own statement so its snapshot
+  # postdates the wait. If a concurrent runner recorded it meanwhile, nothing
+  # runs and psql writes to applied_marker instead.
+  if ! printf "%s\n" \
+    "SELECT pg_advisory_xact_lock(hashtextextended('alita:schema_migrations', 0));" \
+    "SELECT EXISTS (SELECT 1 FROM schema_migrations WHERE version = '${escaped_version}') AS alita_migration_applied \\gset" \
+    "\\if :alita_migration_applied" \
+    "\\o '${applied_marker}'" \
+    "\\qecho applied" \
+    "\\o" \
+    "\\else" > "$execution_file" ||
     ! perl -ne 'print unless /^\s*(?:BEGIN|COMMIT)(?:\s+(?:WORK|TRANSACTION))?\s*;\s*(?:--.*)?$/i' \
       "$migration_file" >> "$execution_file"; then
-    rm -f "$execution_file"
+    rm -f "$execution_file" "$applied_marker"
     print_color "$RED" "    ✗ Failed to prepare migration"
     return 1
   fi
-  printf "\nINSERT INTO schema_migrations (version, checksum) VALUES ('%s', '%s');\n" \
+  printf "\nINSERT INTO schema_migrations (version, checksum) VALUES ('%s', '%s');\n\\\\endif\n" \
     "$escaped_version" "$checksum" >> "$execution_file" || return 1
 
   print_color "$BLUE" "  → Applying ${version}..."
   if execute_sql --single-transaction -f "$execution_file"; then
-    rm -f "$execution_file"
+    if [[ -s "$applied_marker" ]]; then
+      rm -f "$execution_file" "$applied_marker"
+      return 2
+    fi
+    rm -f "$execution_file" "$applied_marker"
     print_color "$GREEN" "    ✓ Applied successfully"
     return 0
   else
-    rm -f "$execution_file"
+    rm -f "$execution_file" "$applied_marker"
     print_color "$RED" "    ✗ Failed to apply migration"
     return 1
   fi
@@ -225,7 +243,10 @@ main() {
   echo
 
   print_color "$BLUE" "Ensuring migrations table exists..."
-  execute_sql <<EOF
+  # Under the migration lock: concurrent CREATE TABLE IF NOT EXISTS calls can
+  # still collide in the catalog.
+  execute_sql --single-transaction -f - <<EOF
+SELECT pg_advisory_xact_lock(hashtextextended('alita:schema_migrations', 0));
 CREATE TABLE IF NOT EXISTS schema_migrations (
     version VARCHAR(255) PRIMARY KEY,
     executed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -262,8 +283,17 @@ EOF
       print_color "$YELLOW" "  ○ Skipping ${version} (already applied)"
       skipped_count=$((skipped_count + 1))
     else
-      if apply_migration "$migration_file"; then
+      apply_status=0
+      apply_migration "$migration_file" || apply_status=$?
+      if [[ $apply_status -eq 0 ]]; then
         applied_count=$((applied_count + 1))
+      elif [[ $apply_status -eq 2 ]]; then
+        if ! verify_migration_checksum "$version"; then
+          print_color "$RED" "Migration checksum verification failed. Stopping execution."
+          exit 1
+        fi
+        print_color "$YELLOW" "    ○ Skipped (a concurrent run applied it)"
+        skipped_count=$((skipped_count + 1))
       else
         failed_count=$((failed_count + 1))
         print_color "$RED" "Migration failed. Stopping execution."
