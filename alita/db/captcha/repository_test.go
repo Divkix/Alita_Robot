@@ -661,42 +661,66 @@ func TestCaptchaAttemptClaimsSchedulePermissionRestore(t *testing.T) {
 	}
 }
 
-func TestDeleteMutedUserIfUnchangedPreservesNewerSchedule(t *testing.T) {
+// A new challenge waits for the member lock, so a mute or unmute decided under
+// it reaches Telegram before the challenge's own mute, and the challenge
+// supersedes the hold the lock holder scheduled.
+func TestCaptchaAttemptCreationWaitsForTheMemberLock(t *testing.T) {
 	skipIfNoDb(t)
+	if db.DB.Name() != "postgres" {
+		t.Skip("advisory locks need Postgres")
+	}
 
 	base := time.Now().UnixNano()
 	userID, chatID := base+40, base+41
 	ensureCaptchaParents(t, userID, chatID)
-	first := time.Now().UTC().Add(time.Minute)
-	second := first.Add(time.Hour)
 	t.Cleanup(func() {
+		_ = DeleteCaptchaAttempt(userID, chatID)
 		_ = DeleteMutedUser(userID, chatID)
 	})
 
-	if err := CreateMutedUser(userID, chatID, first); err != nil {
-		t.Fatalf("CreateMutedUser(first) error = %v", err)
-	}
-	stale, err := GetMutedUser(userID, chatID)
-	if err != nil || stale == nil {
-		t.Fatalf("GetMutedUser(first) = (%+v, %v)", stale, err)
-	}
-	if err := CreateMutedUser(userID, chatID, second); err != nil {
-		t.Fatalf("CreateMutedUser(second) error = %v", err)
+	locked, release := make(chan struct{}), make(chan struct{})
+	held := make(chan error, 1)
+	go func() {
+		held <- WithMemberLock(userID, chatID, func(member MemberLock) error {
+			if err := member.ScheduleUnmute(time.Now().Add(24 * time.Hour)); err != nil {
+				return err
+			}
+			close(locked)
+			<-release
+			return nil
+		})
+	}()
+	select {
+	case <-locked:
+	case err := <-held:
+		t.Fatalf("WithMemberLock() returned %v before taking the lock", err)
 	}
 
-	deleted, err := DeleteMutedUserIfUnchanged(stale.ID, stale.UnmuteAt)
-	if err != nil {
-		t.Fatalf("DeleteMutedUserIfUnchanged(stale) error = %v", err)
+	created := make(chan error, 1)
+	go func() {
+		_, err := CreateCaptchaAttemptPreMessage(userID, chatID, "answer", 2)
+		created <- err
+	}()
+	select {
+	case err := <-created:
+		close(release)
+		t.Fatalf("CreateCaptchaAttemptPreMessage() returned (%v) while the member lock was held", err)
+	case <-time.After(300 * time.Millisecond):
 	}
-	if deleted {
-		t.Fatal("stale worker deleted a newer unmute schedule")
+	close(release)
+	if err := <-held; err != nil {
+		t.Fatalf("WithMemberLock() error = %v", err)
 	}
-	current, err := GetMutedUser(userID, chatID)
-	if err != nil || current == nil {
-		t.Fatalf("GetMutedUser(current) = (%+v, %v)", current, err)
+	select {
+	case err := <-created:
+		if err != nil {
+			t.Fatalf("CreateCaptchaAttemptPreMessage() error = %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("CreateCaptchaAttemptPreMessage() did not finish after the member lock was released")
 	}
-	if !current.UnmuteAt.After(stale.UnmuteAt) {
-		t.Fatalf("current UnmuteAt = %v, want after stale %v", current.UnmuteAt, stale.UnmuteAt)
+	if row, err := GetMutedUser(userID, chatID); err != nil || row != nil {
+		t.Fatalf("GetMutedUser() after the new challenge = (%+v, %v), want the 24-hour hold gone", row, err)
 	}
 }
 

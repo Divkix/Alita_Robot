@@ -204,11 +204,8 @@ func createCaptchaAttemptPreMessage(userID, chatID int64, answer string, timeout
 	}
 
 	err := db.DB.Transaction(func(tx *gorm.DB) error {
-		if tx.Name() == "postgres" {
-			lockKey := fmt.Sprintf("%d:%d", chatID, userID)
-			if err := tx.Exec("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", lockKey).Error; err != nil {
-				return err
-			}
+		if err := lockMember(tx, userID, chatID); err != nil {
+			return err
 		}
 		if requireEnabled {
 			var settings models.CaptchaSettings
@@ -241,6 +238,11 @@ func createCaptchaAttemptPreMessage(userID, chatID int64, answer string, timeout
 			return err
 		}
 		if err := tx.Where("user_id = ? AND chat_id = ?", userID, chatID).Delete(&models.CaptchaAttempts{}).Error; err != nil {
+			return err
+		}
+		// The new challenge supersedes every older hold, such as a 24-hour
+		// failure mute from before a leave: its ending lifts the mute.
+		if err := tx.Where("user_id = ? AND chat_id = ?", userID, chatID).Delete(&models.CaptchaMutedUsers{}).Error; err != nil {
 			return err
 		}
 
@@ -729,6 +731,73 @@ func createMutedUser(database *gorm.DB, userID, chatID int64, unmuteAt time.Time
 	}).Create(mutedUser).Error
 }
 
+// lockMember takes the member lock of userID in chatID for the rest of tx. On
+// PostgreSQL it is a transaction-scoped advisory lock; SQLite serialises
+// writers already and has no equivalent.
+func lockMember(tx *gorm.DB, userID, chatID int64) error {
+	if tx.Name() != "postgres" {
+		return nil
+	}
+	return tx.Exec("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", fmt.Sprintf("%d:%d", chatID, userID)).Error
+}
+
+// MemberLock is a member's captcha state while their member lock is held. A
+// mute or unmute decided from that state is applied inside WithMemberLock, so
+// it reaches Telegram before any other locked decision for the member: a new
+// attempt and the 24-hour failure mute take the lock too. formal/captcha
+// model-checks the protocol.
+type MemberLock struct {
+	tx             *gorm.DB
+	userID, chatID int64
+}
+
+// WithMemberLock runs fn under the member lock of userID in chatID and
+// commits what fn wrote even when fn returns an error, which it returns.
+// fn must do its database work through the MemberLock: with one pooled
+// connection, any other query would wait on the lock's transaction forever.
+func WithMemberLock(userID, chatID int64, fn func(MemberLock) error) error {
+	var fnErr error
+	err := db.DB.Transaction(func(tx *gorm.DB) error {
+		if err := lockMember(tx, userID, chatID); err != nil {
+			return err
+		}
+		fnErr = fn(MemberLock{tx: tx, userID: userID, chatID: chatID})
+		return nil
+	})
+	if err != nil {
+		return errors.Join(err, fnErr)
+	}
+	return fnErr
+}
+
+// HoldOwed reports whether the member must stay muted: a challenge is
+// pending (expired or not, until an ending claims it), or a 24-hour failure
+// mute is not due yet.
+func (m MemberLock) HoldOwed() (bool, error) {
+	var attempts int64
+	if err := m.tx.Model(&models.CaptchaAttempts{}).
+		Where("user_id = ? AND chat_id = ?", m.userID, m.chatID).Count(&attempts).Error; err != nil {
+		return false, err
+	}
+	if attempts > 0 {
+		return true, nil
+	}
+	var holds int64
+	err := m.tx.Model(&models.CaptchaMutedUsers{}).
+		Where("user_id = ? AND chat_id = ? AND unmute_at > ?", m.userID, m.chatID, time.Now()).Count(&holds).Error
+	return holds > 0, err
+}
+
+// ScheduleUnmute sets the member's scheduled unmute to unmuteAt.
+func (m MemberLock) ScheduleUnmute(unmuteAt time.Time) error {
+	return createMutedUser(m.tx, m.userID, m.chatID, unmuteAt)
+}
+
+// ClearUnmutes deletes the member's scheduled unmute.
+func (m MemberLock) ClearUnmutes() error {
+	return m.tx.Where("user_id = ? AND chat_id = ?", m.userID, m.chatID).Delete(&models.CaptchaMutedUsers{}).Error
+}
+
 func GetUsersToUnmute() ([]*models.CaptchaMutedUsers, error) {
 	var users []*models.CaptchaMutedUsers
 	err := db.DB.Where("unmute_at < ?", time.Now()).Find(&users).Error
@@ -748,11 +817,6 @@ func GetMutedUser(userID, chatID int64) (*models.CaptchaMutedUsers, error) {
 		return nil, nil
 	}
 	return &user, err
-}
-
-func DeleteMutedUserIfUnchanged(id uint, unmuteAt time.Time) (bool, error) {
-	result := db.DB.Where("id = ? AND unmute_at = ?", id, unmuteAt).Delete(&models.CaptchaMutedUsers{})
-	return result.RowsAffected == 1, result.Error
 }
 
 func DeleteMutedUser(userID, chatID int64) error {

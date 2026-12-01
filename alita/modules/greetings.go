@@ -457,11 +457,12 @@ func (moduleStruct) leftMember(bot *gotgbot.Bot, ctx *ext.Context) error {
 
 	// A ban keeps the join claim: a guard that banned the newcomer on one
 	// update of the join must not see the join again on the other.
-	if ctx.ChatMember.NewChatMember.GetStatus() != "kicked" {
+	banned := ctx.ChatMember.NewChatMember.GetStatus() == "kicked"
+	if !banned {
 		clearJoinClaim(chat.Id, leftMember.Id)
 	}
 
-	if err := settleMemberCaptcha(bot, chat.Id, leftMember.Id, captchaLeft); err != nil {
+	if err := endCaptchaOnLeave(bot, chat.Id, leftMember.Id, time.Unix(ctx.ChatMember.Date, 0), banned); err != nil {
 		log.WithContext(tracing.UpdateContext(ctx)).Errorf("Failed to end the captcha of leaving user %d: %v", leftMember.Id, err)
 	}
 	endProbationOnLeave(tracing.UpdateContext(ctx), chat.Id, leftMember.Id)

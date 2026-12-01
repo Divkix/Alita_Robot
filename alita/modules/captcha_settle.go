@@ -19,6 +19,7 @@ import (
 	"github.com/divkix/Alita_Robot/alita/enforce"
 	"github.com/divkix/Alita_Robot/alita/i18n"
 	"github.com/divkix/Alita_Robot/alita/utils/actionlog"
+	"github.com/divkix/Alita_Robot/alita/utils/chat_status"
 	"github.com/divkix/Alita_Robot/alita/utils/error_handling"
 	"github.com/divkix/Alita_Robot/alita/utils/formatting"
 	"github.com/divkix/Alita_Robot/alita/utils/helpers"
@@ -67,20 +68,45 @@ func captchaFailed(cause, action string) captchaOutcome {
 	return captchaOutcome{ending: captchaEndFailed, cause: cause, action: action}
 }
 
-// captchaLeft is the member leaving: the pending challenge, if any, ends with
-// nobody to unmute, and every scheduled unmute of theirs is cleared, so an old
-// one cannot lift the mute of a challenge they get on joining again.
+// captchaLeft is the member being banned: the pending challenge ends with no
+// unmute, since lifting a mute could undo the ban, and every scheduled unmute
+// of theirs is cleared for the same reason.
 var captchaLeft = captchaOutcome{ending: captchaEndLeft}
 
 // settleMemberCaptcha ends the pending challenge of userID in chatID, if any,
-// with outcome; err is a failed lookup or settleCaptchaAttempt's err. A leave
-// clears the scheduled unmute even with no challenge pending.
+// with outcome; err is a failed lookup or settleCaptchaAttempt's err.
 func settleMemberCaptcha(bot *gotgbot.Bot, chatID, userID int64, outcome captchaOutcome) error {
 	attempt, err := captcha.GetCaptchaAttemptIncludingExpired(userID, chatID)
 	if err == nil && attempt != nil {
 		_, _, err = settleCaptchaAttempt(bot, attempt, outcome)
 	}
-	if outcome.ending == captchaEndLeft {
+	return err
+}
+
+// endCaptchaOnLeave ends userID's challenge in chatID when they leave at
+// leftAt; banned is a leave by ban. err is a failed lookup or
+// settleCaptchaAttempt's err.
+//
+// Only a challenge created before leftAt is ended. Updates are handled
+// concurrently, so the leave can be handled after a rejoin has started a new
+// challenge, which this leave must not end. A challenge created in the same
+// second as the leave is left to its deadline, whose failure finds the member
+// gone.
+//
+// Any other leave releases the challenge and lifts its mute. Telegram keeps a
+// restriction after a leave, and the challenge's restrict can even land after
+// the member left, so "nobody to unmute" does not hold. The member's other
+// scheduled unmutes stay for the unmute worker.
+func endCaptchaOnLeave(bot *gotgbot.Bot, chatID, userID int64, leftAt time.Time, banned bool) error {
+	attempt, err := captcha.GetCaptchaAttemptIncludingExpired(userID, chatID)
+	if err == nil && attempt != nil && attempt.CreatedAt.Before(leftAt) {
+		outcome := captchaReleased
+		if banned {
+			outcome = captchaLeft
+		}
+		_, _, err = settleCaptchaAttempt(bot, attempt, outcome)
+	}
+	if banned {
 		err = errors.Join(err, captcha.DeleteMutedUser(userID, chatID))
 	}
 	return err
@@ -95,8 +121,8 @@ func settleMemberCaptcha(bot *gotgbot.Bot, chatID, userID int64, outcome captcha
 // Telegram refused is logged here, not returned, since nothing retries it.
 func settleCaptchaAttempt(bot *gotgbot.Bot, attempt *db.CaptchaAttempts, outcome captchaOutcome) (settled, applied bool, err error) {
 	// The claim deletes the attempt with its stored messages and, unless the
-	// member left, schedules a fallback unmute in one transaction, so a crash
-	// right after it cannot leave the member muted. Reports read the stored
+	// member was banned, schedules a fallback unmute in one transaction, so a
+	// crash right after it cannot leave the member muted. Reports read the stored
 	// messages before.
 	var stored []*models.StoredMessages
 	var storedCount int64
@@ -124,7 +150,7 @@ func settleCaptchaAttempt(bot *gotgbot.Bot, attempt *db.CaptchaAttempts, outcome
 	case captchaEndFailed:
 		name, applied, err = failCaptchaMember(bot, attempt, outcome)
 	case captchaEndLeft:
-		// Nobody to unmute, and the claim scheduled nothing.
+		// Banned: an unmute could undo the ban, and the claim scheduled nothing.
 	default:
 		err = liftCaptchaMute(bot, attempt.ChatID, attempt.UserID)
 	}
@@ -145,14 +171,19 @@ func settleCaptchaAttempt(bot *gotgbot.Bot, attempt *db.CaptchaAttempts, outcome
 // attempt's member and clears or keeps the scheduled unmute: a 24-hour mute
 // keeps it as its timer, a kick or ban clears it, and an action that fails
 // lifts the mute as for a release. A member who is gone, or whom someone else
-// banned, gets nothing: a kick would lift that ban. name is the member's
-// first name for the report.
+// banned, gets nothing: a kick would lift that ban. A member who left while
+// held ("restricted", not a member) keeps the restriction in Telegram, so
+// their mute is lifted. name is the member's first name for the report.
 func failCaptchaMember(bot *gotgbot.Bot, attempt *db.CaptchaAttempts, outcome captchaOutcome) (name string, applied bool, err error) {
 	chatID, userID := attempt.ChatID, attempt.UserID
 	name = "User"
 	member, memberErr := bot.GetChatMember(chatID, userID, nil)
 	if memberErr == nil && member.GetUser().FirstName != "" {
 		name = member.GetUser().FirstName
+	}
+	if memberErr == nil && member.GetStatus() == "restricted" && !chat_status.IsMember(member) {
+		log.Debugf("[Captcha] User %d left chat %d while held; skipping %s", userID, chatID, outcome.action)
+		return name, false, liftCaptchaMute(bot, chatID, userID)
 	}
 	if error_handling.IsMissingChatMemberError(memberErr) || (memberErr == nil && (member.GetStatus() == "left" || member.GetStatus() == "kicked")) {
 		log.Debugf("[Captcha] User %d is no longer a member of chat %d; skipping %s", userID, chatID, outcome.action)
@@ -209,13 +240,25 @@ func reportCaptchaPass(bot *gotgbot.Bot, attempt *db.CaptchaAttempts, outcome ca
 }
 
 // liftCaptchaMute lifts userID's captcha mute in chatID by the one failure
-// rule. Once lifted, or on a permanent Telegram error (member gone, chat gone,
+// rule, under the member lock and only when no hold is owed: a pending
+// challenge or a 24-hour failure mute keeps the member muted, and its own
+// ending lifts it. Deciding and unmuting under the lock keeps a stale lift
+// (the worker's, a leave's, a rollback's) from landing after a newer mute.
+// Once lifted, or on a permanent Telegram error (member gone, chat gone,
 // member now an admin) that leaves nothing to unmute, the scheduled unmute is
-// cleared and it is no failure. Any other error keeps the scheduled unmute for
-// the unmute worker and is returned.
+// cleared and it is no failure. Any other error keeps a due scheduled unmute
+// for the unmute worker and is returned.
 func liftCaptchaMute(bot *gotgbot.Bot, chatID, userID int64) error {
-	if unmuteErr := unmuteCaptchaUser(bot, chatID, userID); unmuteErr != nil && !isPermanentUnmuteError(unmuteErr) {
-		return unmuteErr
-	}
-	return captcha.DeleteMutedUser(userID, chatID)
+	return captcha.WithMemberLock(userID, chatID, func(member captcha.MemberLock) error {
+		if owed, err := member.HoldOwed(); err != nil || owed {
+			return err
+		}
+		if unmuteErr := unmuteCaptchaUser(bot, chatID, userID); unmuteErr != nil && !isPermanentUnmuteError(unmuteErr) {
+			if err := member.ScheduleUnmute(time.Now()); err != nil {
+				return errors.Join(unmuteErr, err)
+			}
+			return unmuteErr
+		}
+		return member.ClearUnmutes()
+	})
 }

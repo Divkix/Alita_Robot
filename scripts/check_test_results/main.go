@@ -71,6 +71,8 @@ func postgresSkip(event testEvent) bool {
 			event.Test == "TestChatMembersBackfillFromLegacyJSONB"
 	case "github.com/divkix/Alita_Robot/alita/db/backup":
 		return event.Test == "TestWarnsImportAndClearWaitForTheChatLock"
+	case "github.com/divkix/Alita_Robot/alita/db/captcha":
+		return event.Test == "TestCaptchaAttemptCreationWaitsForTheMemberLock"
 	case "github.com/divkix/Alita_Robot/alita/db/warns":
 		return event.Test == "TestResetsWaitForTheChatLock"
 	}

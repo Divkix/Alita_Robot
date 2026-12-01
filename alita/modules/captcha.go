@@ -650,7 +650,13 @@ func disableCaptchaForChat(bot *gotgbot.Bot, chatID int64) error {
 		if _, ok := settled[user.UserID]; ok {
 			continue
 		}
-		if err := liftCaptchaMute(bot, chatID, user.UserID); err != nil {
+		// A 24-hour failure mute is a hold liftCaptchaMute keeps; with
+		// captcha off it ends now.
+		err := captcha.CreateMutedUser(user.UserID, chatID, time.Now())
+		if err == nil {
+			err = liftCaptchaMute(bot, chatID, user.UserID)
+		}
+		if err != nil {
 			releaseErr = errors.Join(releaseErr, err)
 		}
 	}
@@ -1153,7 +1159,7 @@ func SendCaptcha(bot *gotgbot.Bot, ctx *ext.Context, userID int64, userName stri
 			if preAttempt != nil {
 				var rbErr error
 				if muted {
-					_, _, rbErr = settleCaptchaAttempt(bot, preAttempt, captchaReleased)
+					rbErr = rollBackMutedCaptcha(bot, preAttempt)
 				} else {
 					_, rbErr = captcha.DeleteCaptchaAttemptByIDAtomic(preAttempt.ID, userID, preAttempt.ChatID)
 				}
@@ -1263,7 +1269,7 @@ func SendCaptcha(bot *gotgbot.Bot, ctx *ext.Context, userID int64, userName stri
 	keyboard, keyboardOK := buildCaptchaKeyboard(preAttempt.ID, preAttempt.RefreshCount, answer, options, includeRefresh, refreshBtnText)
 	if !keyboardOK {
 		log.Errorf("[Captcha] Could not build a winnable keyboard for attempt %d", preAttempt.ID)
-		_, _, rollbackErr := settleCaptchaAttempt(bot, preAttempt, captchaReleased)
+		rollbackErr := rollBackMutedCaptcha(bot, preAttempt)
 		return errors.Join(errors.New("captcha keyboard could not encode the answer"), rollbackErr)
 	}
 
@@ -1312,7 +1318,7 @@ func SendCaptcha(bot *gotgbot.Bot, ctx *ext.Context, userID int64, userName stri
 			err = errors.New("telegram returned no captcha message")
 		}
 		sendErr := fmt.Errorf("deliver captcha to user %d in chat %d: %w", userID, chat.Id, err)
-		if _, _, rollbackErr := settleCaptchaAttempt(bot, preAttempt, captchaReleased); rollbackErr != nil {
+		if rollbackErr := rollBackMutedCaptcha(bot, preAttempt); rollbackErr != nil {
 			return errors.Join(sendErr, fmt.Errorf("roll back captcha for user %d in chat %d: %w", userID, chat.Id, rollbackErr))
 		}
 		log.WithContext(tracing.UpdateContext(ctx)).WithFields(log.Fields{
@@ -1327,8 +1333,7 @@ func SendCaptcha(bot *gotgbot.Bot, ctx *ext.Context, userID int64, userName stri
 	if err != nil {
 		log.Errorf("Failed to set captcha attempt message ID: %v", err)
 		_ = helpers.DeleteMessageWithErrorHandling(bot, chat.Id, sent.MessageId)
-		_, _, rollbackErr := settleCaptchaAttempt(bot, preAttempt, captchaReleased)
-		return errors.Join(err, rollbackErr)
+		return errors.Join(err, rollBackMutedCaptcha(bot, preAttempt))
 	}
 
 	preAttempt.MessageID = sent.MessageId
@@ -1338,6 +1343,19 @@ func SendCaptcha(bot *gotgbot.Bot, ctx *ext.Context, userID int64, userName stri
 	scheduleCaptchaTimeout(bot, preAttempt)
 
 	return nil
+}
+
+// rollBackMutedCaptcha releases attempt after SendCaptcha muted its member
+// but could not deliver it. When another ending (a leave) claimed the attempt
+// before the mute landed, that ending's lift ran first and this mute would
+// stay: the lift here undoes it unless a hold is still owed, such as a newer
+// challenge.
+func rollBackMutedCaptcha(bot *gotgbot.Bot, attempt *db.CaptchaAttempts) error {
+	settled, _, err := settleCaptchaAttempt(bot, attempt, captchaReleased)
+	if err != nil || settled {
+		return err
+	}
+	return liftCaptchaMute(bot, attempt.ChatID, attempt.UserID)
 }
 
 // scheduleCaptchaTimeout fails attempt at its deadline. A refresh keeps the
@@ -1462,11 +1480,6 @@ func executeCaptchaFailureAction(bot *gotgbot.Bot, chatID, userID int64, action,
 	mode, _ := chatsettings.PunishmentMode(action)
 	mute := mode == punishment.Mute
 	unmuteAt := time.Now().Add(24 * time.Hour)
-	if mute {
-		if err := captcha.CreateMutedUser(userID, chatID, unmuteAt); err != nil {
-			return nil, fmt.Errorf("store automatic unmute: %w", err)
-		}
-	}
 	result, err := enforce.Automated(bot, &ext.Context{EffectiveChat: captchaLogChat(chatID)}, enforce.Spec{
 		Request: punishment.Request{
 			ChatID: chatID, Target: punishment.Target{ID: userID}, Mode: mode,
@@ -1476,9 +1489,30 @@ func executeCaptchaFailureAction(bot *gotgbot.Bot, chatID, userID int64, action,
 		// released approved members, and a wrong-answers failure punishes
 		// them like anyone else.
 		Exempt: enforce.NeverExempt,
-		// A refusal is a failure too, as applyPunishment made it.
+		// A refusal is a failure too, as applyPunishment made it. A mute
+		// stores its 24-hour unmute and restricts under the member lock, so
+		// no lift decided before it lands after it; if it fails, the row goes
+		// back to the claim's fallback unmute, for the release rule to keep
+		// or clear.
 		Apply: func(applyCtx context.Context, applyBot *gotgbot.Bot, request punishment.Request) (punishment.Result, error) {
-			return applyPunishment(applyCtx, applyBot, request)
+			if !mute {
+				return applyPunishment(applyCtx, applyBot, request)
+			}
+			var result punishment.Result
+			err := captcha.WithMemberLock(userID, chatID, func(member captcha.MemberLock) error {
+				if err := member.ScheduleUnmute(unmuteAt); err != nil {
+					return fmt.Errorf("store automatic unmute: %w", err)
+				}
+				var applyErr error
+				if result, applyErr = applyPunishment(applyCtx, applyBot, request); applyErr != nil {
+					if err := member.ScheduleUnmute(time.Now()); err != nil {
+						return errors.Join(applyErr, err)
+					}
+					return applyErr
+				}
+				return nil
+			})
+			return result, err
 		},
 		Log: &enforce.LogSpec{
 			Tag:  "CAPTCHA_FAILED",
@@ -1490,12 +1524,7 @@ func executeCaptchaFailureAction(bot *gotgbot.Bot, chatID, userID int64, action,
 		},
 	})
 	if err != nil {
-		err = fmt.Errorf("%s: %w", action, err)
-		if mute {
-			// Back to the claim's fallback unmute, for the release rule to keep or clear.
-			err = errors.Join(err, captcha.CreateMutedUser(userID, chatID, time.Now()))
-		}
-		return nil, err
+		return nil, fmt.Errorf("%s: %w", action, err)
 	}
 	if mute {
 		log.Infof("User %d muted in chat %d, will be unmuted at %s", userID, chatID, unmuteAt.Format(time.RFC3339))
@@ -2116,6 +2145,10 @@ func runCaptchaCleanupTick(baseCtx context.Context, bot *gotgbot.Bot) error {
 	return errors.Join(cleanupExpiredCaptchaAttempts(ctx, bot), cleanupExpiredJoinRequestCaptchas(ctx, bot))
 }
 
+// unmuteExpiredCaptchaUsers lifts every due scheduled unmute through
+// liftCaptchaMute, which decides under the member lock: a member whose new
+// challenge or 24-hour mute started since keeps the mute, and a lift decided
+// before that mute cannot land after it.
 func unmuteExpiredCaptchaUsers(bot *gotgbot.Bot) {
 	if bot == nil {
 		return
@@ -2134,45 +2167,12 @@ func unmuteExpiredCaptchaUsers(bot *gotgbot.Bot) {
 	log.Infof("[CaptchaUnmute] Processing %d users to unmute", len(users))
 
 	for _, user := range users {
-		err := unmuteCaptchaUser(bot, user.ChatID, user.UserID)
-		if err != nil {
-			if isPermanentUnmuteError(err) {
-				log.Infof("[CaptchaUnmute] User %d no longer in chat %d, removing from muted list: %v",
-					user.UserID, user.ChatID, err)
-				if _, deleteErr := captcha.DeleteMutedUserIfUnchanged(user.ID, user.UnmuteAt); deleteErr != nil {
-					log.Errorf("[CaptchaUnmute] Failed to delete permanent schedule %d: %v", user.ID, deleteErr)
-				}
-			} else {
-				log.Warnf("[CaptchaUnmute] Failed to unmute user %d in chat %d (will retry): %v",
-					user.UserID, user.ChatID, err)
-			}
+		if err := liftCaptchaMute(bot, user.ChatID, user.UserID); err != nil {
+			log.Warnf("[CaptchaUnmute] Failed to unmute user %d in chat %d (will retry): %v",
+				user.UserID, user.ChatID, err)
 			continue
 		}
-
-		deleted, deleteErr := captcha.DeleteMutedUserIfUnchanged(user.ID, user.UnmuteAt)
-		if deleteErr != nil {
-			log.Errorf("[CaptchaUnmute] Failed to delete muted user record %d: %v", user.ID, deleteErr)
-			continue
-		}
-		if deleted {
-			log.Infof("[CaptchaUnmute] Unmuted user %d in chat %d", user.UserID, user.ChatID)
-			continue
-		}
-
-		current, currentErr := captcha.GetMutedUser(user.UserID, user.ChatID)
-		if currentErr != nil {
-			log.Errorf("[CaptchaUnmute] Failed to reload schedule for user %d: %v", user.UserID, currentErr)
-		} else if current != nil && current.UnmuteAt.After(user.UnmuteAt) {
-			_, remuteErr := enforce.Automated(bot, &ext.Context{EffectiveChat: captchaLogChat(user.ChatID)}, enforce.Spec{
-				Request: punishment.Request{
-					ChatID: user.ChatID, Target: punishment.Target{ID: user.UserID}, Mode: punishment.Mute, Source: models.BanSourceCaptcha,
-				},
-				Exempt: enforce.NeverExempt,
-			})
-			if remuteErr != nil {
-				log.Errorf("[CaptchaUnmute] Failed to restore newer mute for user %d: %v", user.UserID, remuteErr)
-			}
-		}
+		log.Debugf("[CaptchaUnmute] Settled the scheduled unmute of user %d in chat %d", user.UserID, user.ChatID)
 	}
 }
 

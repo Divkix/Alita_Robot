@@ -980,9 +980,12 @@ func TestLeaveEndsAPendingCaptchaAndRejoinStartsAFreshOne(t *testing.T) {
 	if settled, _, err := settleCaptchaAttempt(bot, old, captchaFailed(captchaFailedTimeout, "ban")); settled || err != nil {
 		t.Fatalf("timeout after the leave = (%v, %v), want (false, nil)", settled, err)
 	}
-	if got, want := memberCalls(client), (map[string]int{"unbanChatMember": 0, "banChatMember": 0, "restrictChatMember": 0}); !reflect.DeepEqual(got, want) {
-		t.Fatalf("member calls after the leave = %v, want none", got)
+	// The leave lifts the hold, since Telegram keeps a restriction across a
+	// leave, and nothing else acts on the member.
+	if got, want := memberCalls(client), (map[string]int{"unbanChatMember": 0, "banChatMember": 0, "restrictChatMember": 1}); !reflect.DeepEqual(got, want) {
+		t.Fatalf("member calls after the leave = %v, want only the lift", got)
 	}
+	assertParams(t, client.onlyCall(t, "restrictChatMember"), targetParams(chat.Id, 42))
 
 	dispatch(gotgbot.ChatMemberLeft{User: member}, gotgbot.ChatMemberMember{User: member})
 	client.onlyCall(t, "sendPhoto")
@@ -1001,9 +1004,33 @@ func TestLeaveEndsAPendingCaptchaAndRejoinStartsAFreshOne(t *testing.T) {
 	}
 }
 
+// A held member who leaves is reported "restricted" on both sides, with
+// is_member turning false. The leave is handled: the challenge ends and its
+// mute is lifted, so the deadline does not act on someone who left.
+func TestHeldMemberLeavingEndsTheChallenge(t *testing.T) {
+	useRealLocales(t)
+	client := newModuleBotClient()
+	bot := newModuleTestBot(client)
+	attempt := pendingCaptchaAttempt(t, uniqueModuleChatID(), 123)
+	chat := gotgbot.Chat{Id: attempt.ChatID, Type: "supergroup", Title: "Captcha Chat"}
+	member := gotgbot.User{Id: 42, FirstName: "Member"}
+	d := ext.NewDispatcher(&ext.DispatcherOpts{MaxRoutines: -1})
+	LoadGreetings(d)
+
+	leave := newChatMemberContext(bot, chat, member,
+		gotgbot.ChatMemberRestricted{User: member, IsMember: true},
+		gotgbot.ChatMemberRestricted{User: member, IsMember: false})
+	if err := d.ProcessUpdate(bot, leave.Update, nil); err != nil {
+		t.Fatalf("ProcessUpdate() error = %v", err)
+	}
+	assertDeleted(t, client, chat.Id, 123)
+	assertCaptchaRows(t, attempt, 0)
+	assertParams(t, client.onlyCall(t, "restrictChatMember"), targetParams(chat.Id, 42))
+}
+
 // A member who leaves with an unmute still scheduled, such as a failure's
 // 24-hour mute, and joins again is not unmuted by the unmute worker in the
-// middle of the fresh challenge: the leave cleared the old schedule.
+// middle of the fresh challenge: the new challenge replaced the old schedule.
 func TestRejoinAfterLeavingWithAScheduledUnmuteIsNotUnmutedMidChallenge(t *testing.T) {
 	useRealLocales(t)
 	client := newModuleBotClient()
@@ -1046,6 +1073,134 @@ func TestRejoinAfterLeavingWithAScheduledUnmuteIsNotUnmutedMidChallenge(t *testi
 	}
 	if fresh, err := captcha.GetCaptchaAttempt(42, chat.Id); err != nil || fresh == nil {
 		t.Fatalf("attempt after rejoin = (%+v, %v), want the fresh challenge pending", fresh, err)
+	}
+}
+
+// A leave handled after the member rejoined and got a new challenge does not
+// end that challenge: a leave ends only challenges created before it.
+func TestStaleLeaveDoesNotEndTheRejoinsChallenge(t *testing.T) {
+	client := newModuleBotClient()
+	bot := newModuleTestBot(client)
+	attempt := pendingCaptchaAttempt(t, uniqueModuleChatID(), 123)
+	chat := gotgbot.Chat{Id: attempt.ChatID, Type: "supergroup", Title: "Captcha Chat"}
+	member := gotgbot.User{Id: 42, FirstName: "Member"}
+	ctx := newChatMemberContext(bot, chat, member, gotgbot.ChatMemberMember{User: member}, gotgbot.ChatMemberLeft{User: member})
+	ctx.ChatMember.Date = attempt.CreatedAt.Add(-time.Second).Unix()
+
+	if err := greetingsModule.leftMember(bot, ctx); err != ext.EndGroups {
+		t.Fatalf("leftMember() error = %v, want EndGroups", err)
+	}
+	if current, err := captcha.GetCaptchaAttemptByID(attempt.ID); err != nil || current == nil {
+		t.Fatalf("attempt after a stale leave = (%+v, %v), want it still pending", current, err)
+	}
+	if got, want := memberCalls(client), (map[string]int{"unbanChatMember": 0, "banChatMember": 0, "restrictChatMember": 0}); !reflect.DeepEqual(got, want) {
+		t.Fatalf("member calls = %v, want none", got)
+	}
+	if calls := callsToChat(client, "deleteMessage", attempt.ChatID); len(calls) != 0 {
+		t.Fatalf("deleteMessage calls = %d, want the prompt kept", len(calls))
+	}
+}
+
+// A newcomer who left while held is "restricted" but not a member, and
+// Telegram keeps the mute. At the deadline the failure action is skipped and
+// the mute is lifted, so they are not muted when they come back.
+func TestCaptchaFailureLiftsTheMuteOfAMemberWhoLeftHeld(t *testing.T) {
+	for _, action := range []string{"kick", "ban", "mute"} {
+		t.Run(action, func(t *testing.T) {
+			client := newModuleBotClient()
+			client.membersByUser = map[string]json.RawMessage{
+				"42": json.RawMessage(`{"status":"restricted","is_member":false,"until_date":0,"user":{"id":42,"is_bot":false,"first_name":"Member"}}`),
+			}
+			bot := newModuleTestBot(client)
+			attempt := pendingCaptchaAttempt(t, uniqueModuleChatID(), 123)
+
+			settled, applied, err := settleCaptchaAttempt(bot, attempt, captchaFailed(captchaFailedTimeout, action))
+			if !settled || applied || err != nil {
+				t.Fatalf("settleCaptchaAttempt() = (%v, %v, %v), want (true, false, nil)", settled, applied, err)
+			}
+			if got, want := memberCalls(client), (map[string]int{"unbanChatMember": 0, "banChatMember": 0, "restrictChatMember": 1}); !reflect.DeepEqual(got, want) {
+				t.Fatalf("member calls = %v, want only the lift", got)
+			}
+			assertParams(t, client.onlyCall(t, "restrictChatMember"), targetParams(attempt.ChatID, 42))
+			if calls := client.callsFor("sendMessage"); len(calls) != 0 {
+				t.Fatalf("sendMessage calls = %d, want no failure notice", len(calls))
+			}
+			assertCaptchaRows(t, attempt, 0)
+		})
+	}
+}
+
+// The unmute worker keeps the mute of a member whose challenge is pending,
+// even when an unmute from before that challenge is due: the challenge's
+// ending lifts the mute.
+func TestUnmuteWorkerKeepsTheMuteOfAPendingChallenge(t *testing.T) {
+	client := newModuleBotClient()
+	bot := newModuleTestBot(client)
+	attempt := pendingCaptchaAttempt(t, uniqueModuleChatID(), 123)
+	if err := captcha.CreateMutedUser(42, attempt.ChatID, time.Now().Add(-time.Minute)); err != nil {
+		t.Fatalf("CreateMutedUser() error = %v", err)
+	}
+
+	unmuteExpiredCaptchaUsers(bot)
+	if calls := callsToChat(client, "restrictChatMember", attempt.ChatID); len(calls) != 0 {
+		t.Fatalf("restrictChatMember calls = %d, want the member kept muted", len(calls))
+	}
+}
+
+// hookedBotClient runs before once, on the first call to method, and then
+// answers as the module client does.
+type hookedBotClient struct {
+	*moduleBotClient
+	method string
+	before func()
+	fired  bool
+}
+
+func (c *hookedBotClient) RequestWithContext(ctx context.Context, token, method string, params map[string]any, opts *gotgbot.RequestOpts) (json.RawMessage, error) {
+	if method == c.method && !c.fired {
+		c.fired = true
+		c.before()
+	}
+	return c.moduleBotClient.RequestWithContext(ctx, token, method, params, opts)
+}
+
+// A leave handled between SendCaptcha's attempt and its mute ends the
+// attempt and lifts the mute first, then the mute lands. The challenge
+// cannot be armed any more, and its rollback lifts the mute again, so the
+// member is not left muted with nothing scheduled to lift it.
+func TestCaptchaMuteThatLandsAfterTheLeaveIsLifted(t *testing.T) {
+	useRealLocales(t)
+	inner := newModuleBotClient()
+	bot := newModuleTestBot(inner)
+	chat := gotgbot.Chat{Id: uniqueModuleChatID(), Type: "supergroup", Title: "Captcha Chat"}
+	if err := captcha.SetCaptchaEnabled(chat.Id, chat.Title, true); err != nil {
+		t.Fatalf("SetCaptchaEnabled() error = %v", err)
+	}
+	t.Cleanup(func() {
+		_ = captcha.DeleteCaptchaAttempt(42, chat.Id)
+		_ = captcha.DeleteMutedUser(42, chat.Id)
+	})
+	bot.BotClient = &hookedBotClient{moduleBotClient: inner, method: "restrictChatMember", before: func() {
+		if err := endCaptchaOnLeave(bot, chat.Id, 42, time.Now().Add(time.Second), false); err != nil {
+			t.Errorf("endCaptchaOnLeave() error = %v", err)
+		}
+	}}
+
+	if err := SendCaptcha(bot, newModuleMessageContext(bot, chat, gotgbot.User{Id: 777000, FirstName: "Telegram"}, "join"), 42, "Member"); err == nil {
+		t.Fatal("SendCaptcha() error = nil, want the lost attempt reported")
+	}
+	calls := callsToChat(inner, "restrictChatMember", chat.Id)
+	if len(calls) != 3 {
+		t.Fatalf("restrictChatMember calls = %d, want the leave's lift, the mute and the rollback's lift", len(calls))
+	}
+	if mute, last := fmt.Sprint(calls[1].Params["permissions"]), fmt.Sprint(calls[2].Params["permissions"]); mute == last {
+		t.Fatalf("last restrictChatMember permissions = %s, want a lift, not the mute", last)
+	}
+	if attempt, err := captcha.GetCaptchaAttempt(42, chat.Id); err != nil || attempt != nil {
+		t.Fatalf("attempt = (%+v, %v), want none", attempt, err)
+	}
+	if users, err := captcha.GetMutedUsersForChat(chat.Id); err != nil || len(users) != 0 {
+		t.Fatalf("scheduled unmutes = (%+v, %v), want none", users, err)
 	}
 }
 

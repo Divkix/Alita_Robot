@@ -236,9 +236,10 @@ func newChatMemberContext(
 	update := &gotgbot.Update{
 		UpdateId: 3,
 		ChatMember: &gotgbot.ChatMemberUpdated{
-			Chat:          chat,
-			From:          actor,
-			Date:          1,
+			Chat: chat,
+			From: actor,
+			// The change happened just now, after whatever the test stored.
+			Date:          time.Now().Unix() + 1,
 			OldChatMember: oldMember,
 			NewChatMember: newMember,
 		},
