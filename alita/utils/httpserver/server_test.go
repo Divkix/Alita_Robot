@@ -8,7 +8,9 @@ import (
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
@@ -25,6 +27,7 @@ import (
 	"github.com/divkix/Alita_Robot/alita/db"
 	"github.com/divkix/Alita_Robot/alita/utils/cache"
 	"github.com/divkix/Alita_Robot/alita/utils/metrics"
+	"github.com/divkix/Alita_Robot/alita/utils/tracing"
 )
 
 func TestWebhookLimitsProcessingAndRejectsOverflow(t *testing.T) {
@@ -750,6 +753,59 @@ func TestStopWaitsForWebhookDispatches(t *testing.T) {
 	if err := <-stopped; err != nil {
 		t.Fatalf("Stop() error = %v", err)
 	}
+}
+
+// A webhook dispatch that ignores its cancelled context holds Stop past the
+// 10 s grace: the HTTP-server phase must not end, and the database close
+// follow, while an update handler still runs. The dispatch's context is
+// cancelled at the grace; the shutdown manager bounds the rest of the wait.
+func TestStopWaitsForADispatchThatOutlivesTheGrace(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		started := make(chan struct{})
+		release := make(chan struct{})
+		releaseOnce := sync.OnceFunc(func() { close(release) })
+		defer releaseOnce()
+		var cancelled atomic.Bool
+		dispatcher := ext.NewDispatcher(&ext.DispatcherOpts{MaxRoutines: 1})
+		dispatcher.AddHandler(handlers.NewMessage(message.All, func(_ *gotgbot.Bot, ctx *ext.Context) error {
+			close(started)
+			<-tracing.UpdateContext(ctx).Done()
+			cancelled.Store(true)
+			<-release
+			return ext.EndGroups
+		}))
+		s := New(0, time.Now())
+		if err := s.RegisterWebhook(newHTTPServerTestBot(&httpServerBotClient{}), dispatcher, "test-secret", "https://example.test"); err != nil {
+			t.Fatal(err)
+		}
+		req := httptest.NewRequest(http.MethodPost, "/webhook", strings.NewReader(`{"update_id":1,"message":{"message_id":1,"date":1,"chat":{"id":-1001,"type":"supergroup"},"text":"hello"}}`))
+		req.Header.Set("X-Telegram-Bot-Api-Secret-Token", "test-secret")
+		rr := httptest.NewRecorder()
+		s.mux.ServeHTTP(rr, req)
+		if rr.Code != http.StatusOK {
+			t.Fatalf("update: got %d, want 200", rr.Code)
+		}
+		<-started
+
+		stopped := make(chan error, 1)
+		go func() { stopped <- s.Stop() }()
+		// Past the grace, short of the update's own 30 s timeout.
+		time.Sleep(15 * time.Second)
+		synctest.Wait()
+		if !cancelled.Load() {
+			t.Fatal("the dispatch's context was not cancelled at the grace")
+		}
+		select {
+		case err := <-stopped:
+			t.Fatalf("Stop returned (%v) while a dispatch was still running", err)
+		default:
+		}
+
+		releaseOnce()
+		if err := <-stopped; err != nil {
+			t.Fatalf("Stop() error = %v", err)
+		}
+	})
 }
 
 func TestWebhookValidatesHeaderNotPath(t *testing.T) {

@@ -431,6 +431,13 @@ func (s *Server) Start() error {
 	}
 }
 
+// Stop refuses new webhook updates, shuts the HTTP server down and waits for
+// the accepted updates to be dispatched, all within a 10 s grace. At the
+// grace it cancels the dispatches' context, which skips the queued updates,
+// and keeps waiting for the ones in flight: a handler that outlives its
+// cancelled context may still write, and the database closes in a later
+// shutdown phase. The shutdown manager bounds that wait. A Shutdown error,
+// such as a request still open at the grace, is returned after the wait.
 func (s *Server) Stop() error {
 	log.Info("[HTTPServer] Shutting down server...")
 	s.dispatchMu.Lock()
@@ -446,10 +453,11 @@ func (s *Server) Stop() error {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
+	var shutdownErr error
 	if s.server == nil {
 		log.Warn("[HTTPServer] Server was never started")
 	} else if err := s.server.Shutdown(ctx); err != nil {
-		return fmt.Errorf("HTTP server shutdown failed: %w", err)
+		shutdownErr = fmt.Errorf("HTTP server shutdown failed: %w", err)
 	}
 
 	dispatchesDone := make(chan struct{})
@@ -460,7 +468,12 @@ func (s *Server) Stop() error {
 	select {
 	case <-dispatchesDone:
 	case <-ctx.Done():
-		return fmt.Errorf("waiting for webhook dispatches: %w", ctx.Err())
+		log.Warn("[HTTPServer] Webhook dispatches outlived the shutdown grace; cancelling them and waiting")
+		s.dispatchCancel()
+		<-dispatchesDone
+	}
+	if shutdownErr != nil {
+		return shutdownErr
 	}
 
 	log.Info("[HTTPServer] Server stopped gracefully")
