@@ -55,6 +55,12 @@ func NewManager() *Manager {
 // Register adds a named drain to phase. Drains run in phase order — see
 // Phases — and drains registered later run first inside one phase, so a drain
 // that must precede another in the same phase registers after it.
+//
+// A drain cancels its work by the time its context ends, but returns only
+// once that work has ended: the phase barrier waits for the drain, not for
+// the work, so a drain that returns at its deadline lets the later phases,
+// the database close included, run under work that may still write. The
+// global deadline bounds a drain that never returns.
 func (m *Manager) Register(name string, phase Phase, handler func(context.Context) error) {
 	if m.shutdownStarted.Load() {
 		log.Warnf("[Shutdown] Register(%s) called after shutdown started - handler may not run", name)

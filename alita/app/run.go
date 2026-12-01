@@ -170,6 +170,17 @@ func RegisterShutdownSteps(m *shutdown.Manager, specs ...DrainSpec) {
 	}
 }
 
+// stopJobs is the jobs-phase drain. It ignores the per-handler deadline on
+// purpose and returns only once every tick in flight has: a tick that ignores
+// its cancelled context would otherwise run under the module drains and the
+// database close. The shutdown manager's phase barrier and global deadline
+// bound the wait.
+func stopJobs(context.Context) error {
+	log.Info("[Shutdown] Stopping periodic jobs...")
+	jobs.Stop()
+	return nil
+}
+
 func closeDBConnections() error {
 	err := db.Close()
 	if err != nil {
@@ -288,10 +299,7 @@ func Run(mode string, cfg *config.Config, deps Deps) {
 			log.Info("[Shutdown] Flushing daily stats counters...")
 			return stats.FlushContext(ctx)
 		},
-		func(ctx context.Context) error {
-			log.Info("[Shutdown] Stopping periodic jobs...")
-			return jobs.StopContext(ctx)
-		},
+		stopJobs,
 		deps.ModuleDrains(),
 		httpServer,
 		deps.StopHTTPServer,

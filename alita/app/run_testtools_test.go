@@ -10,6 +10,8 @@ import (
 	"slices"
 	"sync"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/PaulSonOfLars/gotgbot/v2/ext"
 	"gorm.io/driver/sqlite"
@@ -19,6 +21,7 @@ import (
 	"github.com/divkix/Alita_Robot/alita/config"
 	"github.com/divkix/Alita_Robot/alita/db"
 	"github.com/divkix/Alita_Robot/alita/utils/httpserver"
+	"github.com/divkix/Alita_Robot/alita/utils/jobs"
 	"github.com/divkix/Alita_Robot/alita/utils/shutdown"
 )
 
@@ -199,4 +202,71 @@ func TestNoDrainAfterDatabasePhaseWritesToTheDatabase(t *testing.T) {
 	for _, err := range probeErrors {
 		t.Errorf("probe: %v", err)
 	}
+}
+
+// The jobs drain holds its phase until the tick in flight returns, even past
+// the per-handler limit: a tick that ignores its cancelled context must not
+// run under the stats flush or the database close. The manager's global
+// deadline, not the drain, bounds that wait.
+func TestJobsDrainHoldsTheDatabaseCloseUntilTheTickInFlightReturns(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		defer jobs.IsolateForTest()()
+
+		var mu sync.Mutex
+		var order []string
+		record := func(step string) {
+			mu.Lock()
+			defer mu.Unlock()
+			order = append(order, step)
+		}
+		started := make(chan struct{})
+		release := make(chan struct{})
+		releaseTick := sync.OnceFunc(func() { close(release) })
+		defer releaseTick()
+		jobs.Register("ignores cancellation", time.Minute, func(ctx context.Context) error {
+			close(started)
+			<-release
+			if ctx.Err() != nil {
+				record("cancelled tick returns")
+			}
+			return nil
+		})
+		jobs.Start()
+		time.Sleep(time.Minute)
+		<-started
+
+		manager := shutdown.NewManager()
+		RegisterShutdownSteps(manager, ShutdownDrainSpecs(
+			func(context.Context) error { record("db close"); return nil },
+			func(context.Context) error { record("stats flush"); return nil },
+			stopJobs,
+			nil,
+		)...)
+		exited := make(chan int, 1)
+		defer shutdown.SetExitForTest(func(code int) { exited <- code })()
+		startShutdown, restoreSignals := shutdown.StubSignalsForTest()
+		defer restoreSignals()
+		go manager.WaitForShutdown()
+		startShutdown()
+
+		time.Sleep(2 * shutdown.HandlerTimeoutForTest())
+		synctest.Wait()
+		mu.Lock()
+		early := slices.Clone(order)
+		mu.Unlock()
+		if len(early) != 0 {
+			t.Fatalf("ran while the tick was in flight, past the handler limit: %v, want nothing", early)
+		}
+
+		releaseTick()
+		if code := <-exited; code != 0 {
+			t.Fatalf("exit code = %d, want 0", code)
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		want := []string{"cancelled tick returns", "stats flush", "db close"}
+		if !slices.Equal(order, want) {
+			t.Fatalf("order = %v, want %v", order, want)
+		}
+	})
 }

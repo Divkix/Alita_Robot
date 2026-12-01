@@ -26,13 +26,14 @@ func Register(name string, interval time.Duration, tick func(context.Context) er
 func Start() { std.start() }
 
 // Stop cancels the context every tick receives, waits for the ticks in flight
-// and lets no tick begin afterwards. It is idempotent and safe without Start,
-// and waits without a bound.
-func Stop() { _ = StopContext(context.Background()) }
-
-// StopContext is Stop bounded by ctx: if ctx ends first it returns ctx.Err()
-// and leaves the ticks in flight to end on their own cancelled context.
-func StopContext(ctx context.Context) error { return std.stop(ctx) }
+// and lets no tick begin afterwards. It is idempotent and safe without Start.
+//
+// It waits without a bound on purpose: a tick that ignores its cancelled
+// context may still write, so the shutdown drain calling Stop must not return
+// before it does. The shutdown manager bounds the wait instead: its phase
+// barrier holds the later phases, and its global deadline exits before the
+// database phase.
+func Stop() { std.stop() }
 
 type job struct {
 	name     string
@@ -77,25 +78,14 @@ func (r *registry) start() {
 	}
 }
 
-func (r *registry) stop(ctx context.Context) error {
+func (r *registry) stop() {
 	r.mu.Lock()
 	r.stopped = true
 	if r.cancel != nil {
 		r.cancel()
 	}
 	r.mu.Unlock()
-
-	done := make(chan struct{})
-	go func() {
-		r.wg.Wait()
-		close(done)
-	}()
-	select {
-	case <-done:
-		return nil
-	case <-ctx.Done():
-		return ctx.Err()
-	}
+	r.wg.Wait()
 }
 
 // launch runs j's ticker loop; r.mu must be held.
