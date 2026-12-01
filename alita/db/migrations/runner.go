@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -454,17 +453,21 @@ func isTransactionControlStatement(stmt string) bool {
 	}
 }
 
-func (m *MigrationRunner) applyMigration(filepath, version string) error {
-	if !strings.HasPrefix(filepath, m.migrationsPath) {
-		return fmt.Errorf("invalid migration file path: %s", filepath)
+func (m *MigrationRunner) applyMigration(file, version string) error {
+	// getMigrationFiles globs filepath.Join(migrationsPath, "*.sql"), which
+	// cleans the directory ("./migrations" yields "migrations/x.sql"), so the
+	// directories are compared clean. With the clean-path check this keeps the
+	// file directly in MIGRATIONS_PATH however that path is written, including a
+	// relative "../migrations".
+	if filepath.Dir(file) != filepath.Clean(m.migrationsPath) {
+		return fmt.Errorf("invalid migration file path: %s", file)
 	}
 
-	cleanPath := path.Clean(filepath)
-	if cleanPath != filepath || strings.Contains(filepath, "..") {
-		return fmt.Errorf("potentially unsafe migration file path: %s", filepath)
+	if filepath.Clean(file) != file {
+		return fmt.Errorf("potentially unsafe migration file path: %s", file)
 	}
 
-	content, err := os.ReadFile(filepath) // #nosec G304 - path validation performed above
+	content, err := os.ReadFile(file) // #nosec G304 - path validation performed above
 	if err != nil {
 		return fmt.Errorf("failed to read migration file: %w", err)
 	}

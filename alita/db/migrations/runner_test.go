@@ -572,6 +572,51 @@ func TestGetMigrationFiles(t *testing.T) {
 	})
 }
 
+// MIGRATIONS_PATH may be relative or unclean: the bot applies the files in it
+// whatever form the path takes.
+func TestRunMigrationFilesAcceptsRelativeAndUncleanPaths(t *testing.T) {
+	root := t.TempDir()
+	if err := os.Mkdir(filepath.Join(root, "migrations"), 0o750); err != nil {
+		t.Fatalf("create migrations directory: %v", err)
+	}
+	if err := os.Mkdir(filepath.Join(root, "bin"), 0o750); err != nil {
+		t.Fatalf("create working directory: %v", err)
+	}
+	version := "001_relative_path.sql"
+	if err := os.WriteFile(filepath.Join(root, "migrations", version),
+		[]byte("CREATE TABLE relative_path_items (id INTEGER PRIMARY KEY);"), 0o600); err != nil {
+		t.Fatalf("write migration file: %v", err)
+	}
+
+	tests := []struct {
+		name    string
+		workDir string
+		path    string
+	}{
+		{name: "dot prefix", workDir: root, path: "./migrations"},
+		{name: "trailing slash", workDir: root, path: "migrations/"},
+		{name: "parent directory", workDir: filepath.Join(root, "bin"), path: "../migrations"},
+		{name: "unclean absolute", workDir: root, path: root + "/./migrations"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Chdir(tc.workDir)
+			database := newMetadataTestDB(t)
+			runner := &MigrationRunner{db: database, migrationsPath: tc.path}
+
+			if err := runner.runMigrationFiles(); err != nil {
+				t.Fatalf("runMigrationFiles() with MIGRATIONS_PATH %q error = %v", tc.path, err)
+			}
+			if !migrationApplied(t, runner, version) {
+				t.Errorf("migration %s was not recorded", version)
+			}
+			if !database.Migrator().HasTable("relative_path_items") {
+				t.Error("relative_path_items was not created")
+			}
+		})
+	}
+}
+
 func TestRunMigrations_RecordsAndSkipsAppliedFiles(t *testing.T) {
 	skipIfNoDb(t)
 
