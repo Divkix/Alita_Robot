@@ -44,9 +44,10 @@ func SetExitForTest(exit func(code int)) (restore func()) {
 	return func() { exitProcess = previous }
 }
 
-// StubSignalsForTest keeps WaitForShutdown off the OS signals, which a
-// testing/synctest bubble cannot share, and returns start, which delivers
-// SIGTERM to it as the OS would once it is waiting, and restore.
+// StubSignalsForTest keeps Listen and WaitForShutdown off the OS signals,
+// which a testing/synctest bubble cannot share, and returns start, which
+// delivers SIGTERM as the OS would once the manager has subscribed, and
+// restore.
 func StubSignalsForTest() (start func(), restore func()) {
 	previousNotify, previousStop := notifySignals, stopSignals
 	subscribed := make(chan chan<- os.Signal, 1)

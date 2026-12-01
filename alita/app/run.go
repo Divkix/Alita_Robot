@@ -89,6 +89,8 @@ type Deps struct {
 	// NewDispatcher builds the update dispatcher for cfg.
 	NewDispatcher func(cfg *config.Config) *ext.Dispatcher
 	// NewShutdownManager builds the drain manager the drains register on.
+	// The production one is already subscribed to the stop signals, so a
+	// signal during the rest of startup is held for its drains.
 	NewShutdownManager func() *shutdown.Manager
 	// NewHTTPServer builds the unified HTTP server for cfg's port.
 	NewHTTPServer func(port int, startTime time.Time) *httpserver.Server
@@ -265,6 +267,10 @@ func Run(mode string, cfg *config.Config, deps Deps) {
 
 	deps.StartActivityMonitor()
 
+	// Nothing runs yet, so a stop signal until here ends the process at once.
+	// From here on the jobs, the modules and the update source start, so the
+	// manager subscribes now and holds a signal until ShutdownWait runs its
+	// drains.
 	shutdownManager := deps.NewShutdownManager()
 
 	deps.RegisterFlusher()
@@ -612,7 +618,11 @@ func defaultServiceDeps(deps Deps) Deps {
 		}
 	}
 	if deps.NewShutdownManager == nil {
-		deps.NewShutdownManager = shutdown.NewManager
+		deps.NewShutdownManager = func() *shutdown.Manager {
+			m := shutdown.NewManager()
+			m.Listen()
+			return m
+		}
 	}
 	if deps.NewHTTPServer == nil {
 		deps.NewHTTPServer = func(port int, startTime time.Time) *httpserver.Server {

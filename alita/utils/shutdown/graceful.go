@@ -31,6 +31,10 @@ type Manager struct {
 	mu              sync.RWMutex
 	once            sync.Once
 	shutdownStarted atomic.Bool
+
+	listenOnce sync.Once
+	// signalled receives the first stop signal once Listen has subscribed.
+	signalled chan os.Signal
 }
 
 var (
@@ -77,15 +81,32 @@ func (m *Manager) Register(name string, phase Phase, handler func(context.Contex
 	})
 }
 
+// Listen subscribes the manager to the stop signals (SIGINT, SIGTERM). The
+// first signal is held until WaitForShutdown takes it, so a signal during
+// startup runs the drains once startup is done instead of killing the process
+// under the work it has started. A second signal is not caught: the OS ends
+// the process at once, during startup as during the drains. Listen is
+// idempotent; WaitForShutdown calls it.
+func (m *Manager) Listen() {
+	m.listenOnce.Do(func() {
+		sigChan := make(chan os.Signal, 1)
+		m.signalled = make(chan os.Signal, 1)
+		notifySignals(sigChan, os.Interrupt, syscall.SIGTERM, syscall.SIGINT)
+		go func() {
+			defer error_handling.RecoverFromPanic("Listen", "shutdown")
+			sig := <-sigChan
+			stopSignals(sigChan)
+			m.signalled <- sig
+		}()
+	})
+}
+
+// WaitForShutdown blocks until a stop signal, held since Listen or received
+// now, and then shuts the process down; see shutdown.
 func (m *Manager) WaitForShutdown() {
-	sigChan := make(chan os.Signal, 1)
-	notifySignals(sigChan, os.Interrupt, syscall.SIGTERM, syscall.SIGINT)
-
-	sig := <-sigChan
+	m.Listen()
+	sig := <-m.signalled
 	log.Infof("[Shutdown] Received signal: %v", sig)
-
-	stopSignals(sigChan)
-	close(sigChan)
 
 	m.shutdown()
 }

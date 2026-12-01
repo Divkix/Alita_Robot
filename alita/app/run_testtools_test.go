@@ -5,10 +5,15 @@ package app
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
+	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -269,4 +274,48 @@ func TestJobsDrainHoldsTheDatabaseCloseUntilTheTickInFlightReturns(t *testing.T)
 			t.Fatalf("order = %v, want %v", order, want)
 		}
 	})
+}
+
+// A stop signal that arrives during startup, once the jobs run, waits for the
+// startup to finish and then runs the shutdown sequence, instead of killing
+// the process under the jobs and modules it has started. The test runs itself
+// again as a child, whose startup sends the child SIGTERM: only a real process
+// shows what the OS does with a signal nobody subscribed to.
+func TestSignalDuringStartupRunsTheShutdownSequence(t *testing.T) {
+	const childEnv, marker = "ALITA_TEST_STARTUP_SIGNAL_CHILD", "startup-signal-drain-ran"
+	if os.Getenv(childEnv) == "1" {
+		deps := runDeps(&appBotClient{}, func(m *shutdown.Manager) { m.WaitForShutdown() })
+		deps.NewShutdownManager = nil // the production manager
+		deps.LoadModules = func(*ext.Dispatcher) {
+			if err := syscall.Kill(os.Getpid(), syscall.SIGTERM); err != nil {
+				t.Fatal(err)
+			}
+			time.Sleep(200 * time.Millisecond) // the signal lands mid-startup
+		}
+		deps.ModuleDrains = func() []DrainSpec {
+			return []DrainSpec{{Name: "marker", Handler: func(context.Context) error {
+				fmt.Println(marker)
+				return nil
+			}}}
+		}
+		Run("webhook", &config.Config{
+			UseWebhooks:   true,
+			WebhookDomain: "https://bot.example.com",
+			WebhookSecret: "secret",
+			MessageDump:   -100123,
+		}, deps)
+		t.Fatal("Run returned instead of exiting through the shutdown manager")
+	}
+
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestSignalDuringStartupRunsTheShutdownSequence$")
+	cmd.Env = append(os.Environ(), childEnv+"=1")
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("child = %v, want a clean exit through the shutdown sequence; output:\n%s", err, out)
+	}
+	if !strings.Contains(string(out), marker) {
+		t.Fatalf("child exited without running the drains; output:\n%s", out)
+	}
 }
