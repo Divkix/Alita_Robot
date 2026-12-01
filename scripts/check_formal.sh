@@ -25,9 +25,11 @@ MODELS=(
   "formal/captcha|MemberHold.tla|MemberHoldNoGoneCheck.cfg|GoneGetsNothing"
   "formal/captcha|MemberHold.tla|MemberHoldNoLeaveFence.cfg|LeaveSettlesOwn"
   "formal/captcha|MemberHold.tla|MemberHoldNoLeaveRelease.cfg|NoStuckMute"
-  "formal/captcha|MemberHold.tla|MemberHoldNoMemberLock.cfg|NoStuckMute"
-  # A known, unfixed gap (formal/README.md): the captcha can lift an admin's mute.
-  "formal/captcha|MemberHold.tla|MemberHoldAdminMute.cfg|AdminMuteKept"
+  "formal/captcha|MemberHold.tla|MemberHoldNoMemberLock.cfg|NoBypass"
+  "formal/captcha|MemberHold.tla|MemberHoldNoMuteNeedsAttempt.cfg|NoStuckMute"
+  "formal/captcha|MemberHold.tla|MemberHoldNoLiftNeedsRow.cfg|AdminMuteKept"
+  "formal/captcha|MemberHold.tla|MemberHoldNoKeepRestriction.cfg|AdminMuteKept"
+  "formal/captcha|MemberHold.tla|MemberHoldNoFailureMuteKeep.cfg|AdminMuteKept"
 )
 
 sha256() {
