@@ -11,6 +11,7 @@ package app
 import (
 	"context"
 	"embed"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -331,7 +332,7 @@ func Run(mode string, cfg *config.Config, deps Deps) {
 
 		log.Infof("[HTTPServer] Unified HTTP server started on port %d (health, metrics)", cfg.HTTPPort)
 
-		updater := ext.NewUpdater(dispatcher, nil)
+		updater := newPollingUpdater(dispatcher)
 
 		if _, err = b.DeleteWebhook(nil); err != nil {
 			log.Fatalf("[Polling] Failed to remove webhook: %v", err)
@@ -342,6 +343,36 @@ func Run(mode string, cfg *config.Config, deps Deps) {
 
 		runPolling(b, updater, cfg, updaterStopSpec(updater), shutdownManager, deps.ShutdownWait)
 	}
+}
+
+// newPollingUpdater builds the long-polling updater over dispatcher. gotgbot's
+// Dispatcher.Start counts an update only after reading it from the updates
+// channel, and Updater.Stop calls Dispatcher.Stop as soon as it has closed
+// that channel, so the count of the last update handed over can come after
+// Stop's wait: Stop then closes the dispatcher's limiter under it, and the
+// update panics on the closed limiter in the middle of shutdown.
+// pollingDispatcher orders the two.
+func newPollingUpdater(dispatcher *ext.Dispatcher) *ext.Updater {
+	return ext.NewUpdater(&pollingDispatcher{Dispatcher: dispatcher, startReturned: make(chan struct{})}, nil)
+}
+
+// pollingDispatcher makes Stop wait for Start to return, which it does once
+// the updater has closed the updates channel and every update read from it is
+// counted, before Stop waits for the handlers. The updater starts it when
+// polling starts, so Stop must not run without a Start.
+type pollingDispatcher struct {
+	*ext.Dispatcher
+	startReturned chan struct{}
+}
+
+func (d *pollingDispatcher) Start(b *gotgbot.Bot, updates <-chan json.RawMessage) {
+	defer close(d.startReturned)
+	d.Dispatcher.Start(b, updates)
+}
+
+func (d *pollingDispatcher) Stop() {
+	<-d.startReturned
+	d.Dispatcher.Stop()
 }
 
 // updaterStopSpec is the polling mode's update-source drain: it stops the

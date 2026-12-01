@@ -9,20 +9,24 @@ import (
 	"slices"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
 	"github.com/PaulSonOfLars/gotgbot/v2/ext"
+	"github.com/PaulSonOfLars/gotgbot/v2/ext/handlers"
+	"github.com/PaulSonOfLars/gotgbot/v2/ext/handlers/filters/message"
 
 	"github.com/divkix/Alita_Robot/alita/config"
 	"github.com/divkix/Alita_Robot/alita/utils/shutdown"
 )
 
-// longPollClient answers the first getUpdates with an empty list and holds
-// every later one open until the updater cancels it, like a long poll. It
-// records the timeout the first getUpdates asked Telegram to hold it for.
+// longPollClient answers the first getUpdates with firstAnswer, an empty list
+// when unset, and holds every later one open until the updater cancels it,
+// like a long poll. It records the timeout the first getUpdates asked
+// Telegram to hold it for.
 type longPollClient struct {
 	*appBotClient
 	polled      chan struct{}
@@ -30,6 +34,7 @@ type longPollClient struct {
 	once        sync.Once
 	cancelled   func()
 	pollTimeout any
+	firstAnswer string
 }
 
 func (c *longPollClient) RequestWithContext(ctx context.Context, _ string, method string, params map[string]any, opts *gotgbot.RequestOpts) (json.RawMessage, error) {
@@ -41,6 +46,9 @@ func (c *longPollClient) RequestWithContext(ctx context.Context, _ string, metho
 	if first {
 		c.pollTimeout = params["timeout"]
 		close(c.polled)
+		if c.firstAnswer != "" {
+			return json.RawMessage(c.firstAnswer), nil
+		}
 		return json.RawMessage(`[]`), nil
 	}
 	close(c.held)
@@ -172,6 +180,53 @@ func TestPollingShutdownRunsEveryDrainBeforeExit(t *testing.T) {
 			t.Errorf("drains run before exit = %v, want %v", orderAtExit, want)
 		}
 	})
+}
+
+// The updater stop waits for an update the long poll handed to the
+// dispatcher just before shutdown. gotgbot's Dispatcher counts an update only
+// after receiving it, so its Stop could see none in flight and close its
+// limiter while the received update was still uncounted: the update then
+// sends on the closed limiter, a panic that ends the process mid-shutdown, or
+// its handler runs under the later phases. The race detector reports the
+// uncounted handoff even when the timing does not panic, though not on every
+// run, so the handoff repeats; this test needs -race, as make test runs it.
+func TestUpdaterStopWaitsForAnUpdateHandedToTheDispatcher(t *testing.T) {
+	for range 10 {
+		client := &longPollClient{
+			appBotClient: &appBotClient{},
+			polled:       make(chan struct{}),
+			held:         make(chan struct{}),
+			cancelled:    func() {},
+			firstAnswer:  `[{"update_id":1,"message":{"message_id":1,"date":1,"chat":{"id":-1001,"type":"supergroup"},"text":"hello"}}]`,
+		}
+		bot := &gotgbot.Bot{Token: "999:test", BotClient: client}
+		dispatcher := ext.NewDispatcher(&ext.DispatcherOpts{MaxRoutines: 1})
+		release := make(chan struct{})
+		var handled atomic.Bool
+		dispatcher.AddHandler(handlers.NewMessage(message.All, func(*gotgbot.Bot, *ext.Context) error {
+			<-release
+			handled.Store(true)
+			return ext.EndGroups
+		}))
+		updater := newPollingUpdater(dispatcher)
+		if err := updater.StartPolling(bot, nil); err != nil {
+			t.Fatal(err)
+		}
+		// The update has been handed over and the next poll is open. Nothing
+		// here waits on the handler, which would order its count before Stop.
+		<-client.held
+
+		stopped := make(chan error, 1)
+		go func() { stopped <- updaterStopSpec(updater).Handler(context.Background()) }()
+		time.Sleep(20 * time.Millisecond) // let Stop reach the dispatcher's wait
+		close(release)
+		if err := <-stopped; err != nil {
+			t.Fatalf("updater stop = %v", err)
+		}
+		if !handled.Load() {
+			t.Fatal("the updater stop returned before the update handed to the dispatcher was handled")
+		}
+	}
 }
 
 // Run in webhook mode registers the webhook, runs postInit, starts the HTTP
