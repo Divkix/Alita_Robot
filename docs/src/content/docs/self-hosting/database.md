@@ -67,7 +67,7 @@ MIGRATIONS_PATH=migrations
 ### How Auto-Migration Works
 
 :::tip
-Auto-migration is safe to enable on every startup, including with multiple replicas: on PostgreSQL the bot's migration runner holds an advisory lock while it checks and applies migrations, so replicas sharing one database apply pending migrations one at a time and the rest wait. The lock covers only the bot's startup runner, not `scripts/migrate_psql.sh`, so do not run that script while instances are starting.
+Auto-migration is safe to enable on every startup, including with multiple replicas and behind PgBouncer in transaction-pooling mode: on PostgreSQL the bot's migration runner applies each migration in a transaction that holds an advisory lock and re-checks whether the migration is already applied, so replicas sharing one database apply pending migrations one at a time and the rest wait, then skip what another replica applied. The lock covers only the bot's startup runner, not `scripts/migrate_psql.sh`, so do not run that script while instances are starting.
 :::
 
 1. **Migration Files**: SQL migrations are stored in the `migrations/` directory

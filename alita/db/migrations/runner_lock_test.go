@@ -19,39 +19,59 @@ import (
 
 const migrationLockTestFile = "20260101000000_lock_test.sql"
 
-// TestMigrationAdvisoryLockPinnedConnection proves the lock is session-scoped:
-// while a pinned connection holds it, another pool's session cannot take it,
-// and releasing it on the owner session frees it for the other session.
-func TestMigrationAdvisoryLockPinnedConnection(t *testing.T) {
+// Probes take the migration lock key at session level; it conflicts with the
+// runner's transaction-scoped lock on the same key.
+const (
+	probeMigrationLockSQL   = "SELECT pg_try_advisory_lock(hashtextextended('alita:schema_migrations', 0))"
+	probeMigrationUnlockSQL = "SELECT pg_advisory_unlock(hashtextextended('alita:schema_migrations', 0))"
+)
+
+// TestMigrationLockHeldByTheApplyingTransaction requires the migration lock to
+// be held by the backend that runs the migration, inside its transaction, and
+// by nothing else. Behind PgBouncer in transaction-pooling mode a lock held by
+// a separate session lands on a server connection that other clients are then
+// given, so it neither excludes them nor is reliably released.
+func TestMigrationLockHeldByTheApplyingTransaction(t *testing.T) {
 	skipIfNoDb(t)
 	schema := newMigrationLockSchema(t)
 
-	owner := openMigrationLockPool(t, schema)
-	other := openMigrationLockPool(t, schema)
+	const marker = "migration-lock-holder"
+	runner := &MigrationRunner{
+		db:             openMigrationLockPool(t, schema),
+		migrationsPath: newMigrationLockDir(t, "SELECT pg_sleep(1), '"+marker+"';\n"),
+	}
+	done := make(chan error, 1)
+	go func() { done <- runner.RunMigrations() }()
 
-	ownerConn := pinMigrationLockConn(t, owner)
-	defer func() { _ = ownerConn.Close() }()
-
-	if !tryMigrationLock(t, ownerConn) {
-		t.Fatal("pinned connection could not acquire the migration lock")
+	probe := openMigrationLockPool(t, schema)
+	var applying, holders []int64
+	for deadline := time.Now().Add(10 * time.Second); len(applying) == 0 && time.Now().Before(deadline); {
+		if err := probe.Raw(`SELECT pid FROM pg_stat_activity
+			WHERE state = 'active' AND pid <> pg_backend_pid() AND query LIKE '%' || ? || '%'`, marker).
+			Scan(&applying).Error; err != nil {
+			t.Fatalf("find the backend applying the migration: %v", err)
+		}
+		if len(applying) == 0 {
+			time.Sleep(10 * time.Millisecond)
+		}
+	}
+	if err := probe.Raw(`SELECT l.pid FROM pg_locks l
+		WHERE l.locktype = 'advisory' AND l.granted AND l.objsubid = 1
+		  AND l.database = (SELECT oid FROM pg_database WHERE datname = current_database())
+		  AND ((l.classid::bigint << 32) | l.objid::bigint) = hashtextextended('alita:schema_migrations', 0)`).
+		Scan(&holders).Error; err != nil {
+		t.Fatalf("find the migration lock holders: %v", err)
 	}
 
-	otherConn := pinMigrationLockConn(t, other)
-	defer func() { _ = otherConn.Close() }()
-
-	if tryMigrationLock(t, otherConn) {
-		t.Fatal("second session acquired the migration lock while the pinned connection held it")
+	if err := <-done; err != nil {
+		t.Fatalf("RunMigrations() error = %v", err)
 	}
-
-	if !unlockMigrationLock(t, ownerConn) {
-		t.Fatal("owner session did not release the migration lock")
+	if len(applying) != 1 {
+		t.Fatalf("backends applying the migration = %v, want exactly one", applying)
 	}
-
-	if !tryMigrationLock(t, otherConn) {
-		t.Fatal("migration lock stayed held after the owner session released it")
-	}
-	if !unlockMigrationLock(t, otherConn) {
-		t.Fatal("second session did not release the migration lock it acquired")
+	if len(holders) != 1 || holders[0] != applying[0] {
+		t.Fatalf("migration lock holders = %v while backend %d applied the migration, want only that backend",
+			holders, applying[0])
 	}
 }
 
@@ -206,7 +226,7 @@ func newMigrationLockDir(t *testing.T, statements string) string {
 func tryMigrationLock(t *testing.T, conn *sql.Conn) bool {
 	t.Helper()
 	var locked bool
-	if err := conn.QueryRowContext(context.Background(), migrationLockSQL).Scan(&locked); err != nil {
+	if err := conn.QueryRowContext(context.Background(), probeMigrationLockSQL).Scan(&locked); err != nil {
 		t.Fatalf("try migration lock: %v", err)
 	}
 	return locked
@@ -215,7 +235,7 @@ func tryMigrationLock(t *testing.T, conn *sql.Conn) bool {
 func unlockMigrationLock(t *testing.T, conn *sql.Conn) bool {
 	t.Helper()
 	var unlocked bool
-	if err := conn.QueryRowContext(context.Background(), migrationUnlockSQL).Scan(&unlocked); err != nil {
+	if err := conn.QueryRowContext(context.Background(), probeMigrationUnlockSQL).Scan(&unlocked); err != nil {
 		t.Fatalf("unlock migration lock: %v", err)
 	}
 	return unlocked
