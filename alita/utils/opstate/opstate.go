@@ -9,7 +9,8 @@
 //     colon joining live here, so feature code never formats a key string.
 //   - Redis absent (GetRedisClient() == nil): every primitive falls back to
 //     an in-process store local to this replica. Claims degrade to
-//     per-replica; stashed payloads are per-replica too.
+//     per-replica; stashed payloads are per-replica too. The opstateLocalSweep
+//     job drops the store's expired entries.
 //   - Atomicity: claims are SET NX PX with an owner token (or an in-process
 //     CAS); Consume is GETDEL (or a mutex-serialized local read+delete);
 //     Stash/Peek are plain writes/reads.
@@ -35,6 +36,7 @@
 package opstate
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
@@ -49,6 +51,7 @@ import (
 	"github.com/vmihailenco/msgpack/v5"
 
 	"github.com/divkix/Alita_Robot/alita/utils/cache"
+	"github.com/divkix/Alita_Robot/alita/utils/jobs"
 )
 
 // Key builds an operational key: "alita:" + parts joined by ":".
@@ -97,6 +100,36 @@ type localPayload struct {
 var local = &localStore{
 	claims:   make(map[string]localClaim),
 	payloads: make(map[string]localPayload),
+}
+
+// localSweepJob drops the local entries that expired. A read drops only the
+// expired entry it meets, and most keys are never read again (a join claim, a
+// mirrored shared claim, an unconsumed token), so without the sweep the store
+// grows by one entry per key for the life of the process.
+const localSweepJob = "opstateLocalSweep"
+
+func init() {
+	jobs.Register(localSweepJob, 5*time.Minute, func(context.Context) error {
+		local.sweep(time.Now())
+		return nil
+	})
+}
+
+// sweep deletes every claim and payload expired at now, by the same
+// expiry tests the reads use.
+func (s *localStore) sweep(now time.Time) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for key, c := range s.claims {
+		if !now.Before(c.exp) {
+			delete(s.claims, key)
+		}
+	}
+	for key, p := range s.payloads {
+		if now.After(p.exp) {
+			delete(s.payloads, key)
+		}
+	}
 }
 
 // claim writes the claim when the key is free or expired, mirroring SET NX.

@@ -11,6 +11,7 @@ import (
 	"github.com/redis/go-redis/v9"
 
 	"github.com/divkix/Alita_Robot/alita/utils/cache"
+	"github.com/divkix/Alita_Robot/alita/utils/jobs"
 )
 
 type opstatePayload struct {
@@ -133,6 +134,46 @@ func TestAcquireIsAtomicUnderRace(t *testing.T) {
 	winner.Release()
 	if Held(key) {
 		t.Fatal("Held() = true after the winner's Release()")
+	}
+}
+
+// A long-running replica takes a claim per join and stashes a payload per
+// token; the sweep job drops the entries that expired, so the local store
+// does not grow without bound.
+func TestSweepDropsExpiredLocalEntries(t *testing.T) {
+	if !jobs.Registered(localSweepJob) {
+		t.Fatalf("job %q is not registered", localSweepJob)
+	}
+	withRedis(t)
+	expiredClaim := Key("test", "sweep-claim-expired", t.Name())
+	liveClaim := Key("test", "sweep-claim-live", t.Name())
+	Claim(expiredClaim, time.Millisecond)
+	Claim(liveClaim, time.Minute)
+	cache.DisableRedisForTest()
+	expiredPayload := Key("test", "sweep-payload-expired", t.Name())
+	livePayload := Key("test", "sweep-payload-live", t.Name())
+	if err := Stash(expiredPayload, 1, time.Millisecond); err != nil {
+		t.Fatalf("Stash() error = %v", err)
+	}
+	if err := Stash(livePayload, 1, time.Minute); err != nil {
+		t.Fatalf("Stash() error = %v", err)
+	}
+
+	local.sweep(time.Now().Add(time.Second))
+
+	local.mu.Lock()
+	defer local.mu.Unlock()
+	if _, ok := local.claims[expiredClaim]; ok {
+		t.Error("expired claim still in the local store after the sweep")
+	}
+	if _, ok := local.payloads[expiredPayload]; ok {
+		t.Error("expired payload still in the local store after the sweep")
+	}
+	if _, ok := local.claims[liveClaim]; !ok {
+		t.Error("the sweep dropped a live claim")
+	}
+	if _, ok := local.payloads[livePayload]; !ok {
+		t.Error("the sweep dropped a live payload")
 	}
 }
 
