@@ -20,7 +20,7 @@ longer describes the bug, so that counts as a failure too. Add every new config 
 
 | Area | Tool | Files | Result |
 | --- | --- | --- | --- |
-| Captcha member hold | TLA+ / TLC | `captcha/MemberHold.tla`, `captcha/*.cfg` | The fixed code satisfies 5 invariants (2.0M and 2.2M distinct states). The old code and each config with one fix removed violate the invariant that fix guards. |
+| Captcha member hold | TLA+ / TLC | `captcha/MemberHold.tla`, `captcha/*.cfg` | The fixed code satisfies 7 invariants (1.1M and 1.5M distinct states). The old code, and each config with one fix removed, violate the invariant that fix guards. |
 | Join/leave classification | Lean 4 | `membership/lean/Membership.lean` | 8 theorems, no `sorry` |
 | Antiflood idle reset | TLA+ / TLC and Lean 4 | `antiflood/` | The fixed code satisfies progress; the old code livelocks |
 
@@ -34,6 +34,7 @@ steps are:
 - The deadline (timer or sweep) and `failCaptchaMember` with a kick or a 24-hour mute.
 - A right answer.
 - The unmute worker.
+- An admin who mutes the member while no challenge runs: the restriction the captcha must not lift.
 
 Every Go step that reads or writes Telegram or the database is its own TLA+ action, so TLC tries
 every interleaving of concurrently handled updates.
@@ -46,6 +47,8 @@ every interleaving of concurrently handled updates.
 | `NoStuckMute` | While a captcha mute is in force, something remains that will lift it: a pending attempt or a scheduled unmute. Otherwise the member stays muted for good, even after they rejoin. |
 | `NoBypass` | Once the handlers settle, a member in the chat with a pending challenge is muted. |
 | `LeaveSettlesOwn` | A leave never ends the challenge of a later membership. |
+| `AdminMuteKept` | An admin's mute stays in force through every captcha step, including a leave, a rejoin and a pass; only a kick (the failure action) ends it. |
+| `KeptIsAdmins` | The restriction a challenge keeps to restore is never the captcha's own mute, which would otherwise come back for good. |
 | `TypeOK` | Type correctness. |
 
 ### Bugs found and fixed
@@ -57,10 +60,13 @@ Go test listed fails with its fix reverted.
 | --- | --- | --- | --- |
 | Updates run concurrently, so a leave handled after the rejoin's join ended the new challenge, and the member got in unsolved. | `endCaptchaOnLeave` ends only an attempt created before the leave's date. | `MemberHoldBuggy`, `MemberHoldNoLeaveFence` → `LeaveSettlesOwn` | `TestStaleLeaveDoesNotEndTheRejoinsChallenge` |
 | A leave deleted the member's scheduled unmutes and lifted nothing, on the theory that a member who left has nothing to unmute. Telegram keeps a restriction across a leave, so the member stayed muted after rejoining. | A leave releases the challenge and lifts its mute. A ban still deletes the schedule, because lifting could undo it. | `MemberHoldNoLeaveRelease` → `NoStuckMute` | `TestLeaveEndsAPendingCaptchaAndRejoinStartsAFreshOne`, `TestHeldMemberLeavingEndsTheChallenge` |
-| `SendCaptcha`'s mute could land after a leave had already claimed and lifted the attempt. The rollback then failed to claim and left that mute in place. | `rollBackMutedCaptcha` lifts the mute when it could not claim, unless a hold is still owed. | `MemberHoldNoMemberLock` → `NoStuckMute` | `TestCaptchaMuteThatLandsAfterTheLeaveIsLifted` |
-| The unmute worker's lift, decided before a newer mute, could land after it. Its separate re-mute could also race a newer lift. | `liftCaptchaMute` decides and unmutes under a per-member advisory lock (`captcha.WithMemberLock`), and only when no hold is owed (`HoldOwed`). Attempt creation and the 24-hour mute take the same lock. | `MemberHoldNoMemberLock` → `NoStuckMute` | `TestUnmuteWorkerKeepsTheMuteOfAPendingChallenge`, `TestCaptchaAttemptCreationWaitsForTheMemberLock` (Postgres) |
+| `SendCaptcha`'s mute could land after a leave had already claimed and lifted the attempt. The rollback then failed to claim and left that mute in place. | `muteForCaptcha` mutes under the member lock, and only while the attempt is pending; the claimer's lift then lands after it. | `MemberHoldNoMuteNeedsAttempt` → `NoStuckMute` | `TestCaptchaMuteForAnEndedChallengeIsNotApplied` |
+| The unmute worker's lift, decided before a newer mute, could land after it. Its separate re-mute could also race a newer lift. | `liftCaptchaMute` decides and unmutes under a per-member advisory lock (`captcha.WithMemberLock`), and only when no hold is owed (`HoldOwed`). Attempt creation, the challenge's mute and the 24-hour mute take the same lock. | `MemberHoldNoMemberLock` → `NoBypass` | `TestUnmuteWorkerKeepsTheMuteOfAPendingChallenge`, `TestCaptchaAttemptCreationWaitsForTheMemberLock` (Postgres) |
 | The 24-hour failure mute wrote its row and restricted the member as two separate steps, so a lift could fall between them. | Both happen under the member lock. A failed mute falls back to the claim's immediate unmute. | `MemberHoldNoMemberLock` | none of its own; model only |
 | A member who left while held is reported `restricted` with `is_member` false, not `left`. The failure action applied to them anyway: a kick, or a 24-hour mute, of someone no longer in the chat. | `failCaptchaMember` treats them as gone and lifts the captcha mute. | `MemberHoldBuggyGone`, `MemberHoldNoGoneCheck` → `GoneGetsNothing` | `TestCaptchaFailureLiftsTheMuteOfAMemberWhoLeftHeld` |
+| An admin mutes a member, who leaves and rejoins. Telegram keeps the mute, but passing the new challenge restored the chat's default permissions and so lifted it. | A challenge that starts with no captcha hold (no attempt, no scheduled unmute) keeps the member's restriction, read again under the lock, in `captcha_kept_restrictions`. Its ending restores it with its `until_date` instead of the defaults. | `MemberHoldNoKeepRestriction` → `AdminMuteKept` | `TestCaptchaPassRestoresTheRestrictionTheJoinerHad` |
+| Found while fixing the row above. A late captcha lift (a leave's, the worker's) whose scheduled unmute another lift had already run could unmute a restriction set afterwards, such as an admin's. | `liftCaptchaMute` lifts only while the member has a scheduled unmute: every captcha mute has an attempt or one until it is lifted. | `MemberHoldNoLiftNeedsRow` → `AdminMuteKept` | `TestCaptchaLiftWithoutACaptchaMuteKeepsTheRestriction` |
+| Found while fixing the same row. The worker can run a failing challenge's fallback unmute before its 24-hour mute is applied. The mute then started a new hold with nothing kept, and its end lifted the admin's mute. | `applyCaptchaFailureMute` keeps the member's restriction, as a new challenge does, when it finds no hold left. | `MemberHoldNoFailureMuteKeep` → `AdminMuteKept` | `TestCaptchaFailureMuteAfterItsUnmuteKeepsTheRestriction` |
 | `ExtractJoinLeftStatusChange` returned "no change" whenever the status string was unchanged. It therefore dropped a held member's leave and rejoin (`restricted` → `restricted`, with `is_member` flipping). | Membership is `chat_status.IsMember`, compared before and after. | Lean: `held_leave`, `held_rejoin` | the restricted cases of `TestExtractJoinLeftStatusChange`, `TestHeldMemberLeavingEndsTheChallenge` |
 
 `MemberHoldFixedKick` and `MemberHoldFixedMute` have every fix on, one for each failure action. Each
@@ -72,7 +78,7 @@ passes, because the other fixes cover the invariants. They stay in the code for 
 does not capture:
 
 - The classifier fix is the `is_member` semantics that the Bot API documents and the Lean proof
-  checks. Other leave work also depends on seeing the leave: clearing the join claim and ending
+  checks. Other leave work also depends on seeing the leave: fencing the join claim and ending
   probation.
 - A new challenge clears older scheduled unmutes, so passing it lets the member in, as before.
   Otherwise a 24-hour mute from an earlier membership would count as a hold still owed and outlast
@@ -122,6 +128,18 @@ stored count never exceeds the limit.
   mistake.
 - **Claims are compare-and-delete operations by attempt id**, as the repository's `*Atomic`
   functions implement them.
+- **When an admin's mute lands.** `AdminMuteKept` covers a mute set while the member has no
+  captcha state, with leave, pass and worker handlers still running. Three timings are outside it:
+  - A mute set during a challenge is lifted with the challenge, as it always was.
+  - A mute set between a join's status read and its attempt is not kept, because the join saw no
+    restriction.
+  - A mute set between a failing challenge's claim and its failure action is replaced by that
+    action.
+- **An admin's unmute during a challenge is not tracked.** If an admin unmutes the member while
+  the challenge runs, the challenge's end still restores the restriction it kept, until that
+  restriction's own `until_date`.
+- **Telegram reads an `until_date` less than 30 seconds away as "forever".** So a kept restriction
+  that close to its end is lifted, not restored, which can end it up to 30 s early.
 
 ## What is not proven
 
@@ -136,42 +154,55 @@ stored count never exceeds the limit.
 - **Safety only.** No fairness or liveness is checked. `NoStuckMute` says something remains that
   would lift a mute. It does not say the lift eventually happens: that relies on the unmute worker
   running and Telegram eventually accepting the call.
-- **Everything else is unverified.** That includes the rest of the bot, such as locks, warns,
-  federations, connections, backups, the opstate claims and the migration runner.
+- **Everything else is unverified.** That includes the rest of the bot: locks, warns, federations,
+  connections and backups. The opstate claims, the shutdown sequence and the migration runner were
+  reviewed and the bugs below fixed, each with a Go test, but none of them is modelled.
 
-## Found and not fixed
+## Fixed after code review
 
-These are open questions for the maintainers. The captcha one is model-checked; the rest come from
-code review during this work and were not reproduced by a model or a test.
+These came from reading the code during this work, not from a model. Each was confirmed by a Go test
+that fails without its fix.
 
-- **The captcha can lift an admin's mute.** Suppose an admin mutes a member who has no captcha
-  running. The member leaves and rejoins. Telegram keeps the mute, but the new challenge's pass lifts
-  it. `MemberHoldAdminMute` shows the trace (`AdminMuteKept`). This behaviour predates this work:
-  before it, the rejoin reached `SendCaptcha` through the `new_chat_members` service message whenever Telegram posted one. Two
-  obvious fixes both change behaviour a chat can see:
-  - Skip the challenge for a joiner who is already restricted. This opens a captcha bypass once a
-    timed mute expires.
-  - Restore the joiner's earlier permissions on a pass, rather than the chat defaults.
+| Area | Bug (old behaviour) | Fixed behaviour | Go test |
+| --- | --- | --- | --- |
+| Shutdown | `jobs.StopContext` returned at the 10 s handler limit, so a tick still running could write after `PhaseDatabase` had closed the database. | The jobs drain cancels the ticks and returns only when the last one has. `Manager.Register` documents that rule for every drain. | `TestJobsDrainHoldsTheDatabaseCloseUntilTheTickInFlightReturns` |
+| Shutdown | The `captchaUnmute` tick dropped its context and lifted every due row. | `unmuteExpiredCaptchaUsers` stops when the context is cancelled. | `TestUnmuteSweepStopsWhenCancelled` |
+| Shutdown | The AI spam and federation drains returned at their deadline with work in flight, and the AI spam call ran under `context.Background()`. | At the deadline the AI spam call is cancelled; it counts as shed and the chat's breaker is not charged. Both drains then wait for their work. | `TestAISpamDrainContextCancelsAndWaitsAtDeadline`, `TestFederationDrainWaitsPastItsDeadline` |
+| Shutdown | `httpserver.Server.Stop` stopped waiting for webhook dispatches after its grace period. | It keeps waiting past the grace. | `TestStopWaitsForADispatchThatOutlivesTheGrace` |
+| Shutdown | Polling's stop could wait on the dispatcher before it had counted the last update the long poll handed over. That update then went unwaited, or sent on the closed limiter and panicked. | Stop waits until the dispatcher has counted every update it read, then for the handlers. | `TestUpdaterStopWaitsForAnUpdateHandedToTheDispatcher` |
+| Shutdown | Stop signals were caught only from `WaitForShutdown` on, so a SIGTERM during startup killed the process with no drain. | `Manager.Listen` subscribes before the jobs start, and the signal is held until startup reaches the drains. | `TestSignalDuringStartupRunsTheShutdownSequence` |
+| Rate limit | `SendLimiter.Do` was not capped by `MaxSendRetryAfter` when a pause began while it waited. | It gives up on such a pause too. | `TestSendLimiterDoGivesUpOnALongPauseThatBeginsWhileItWaits` |
+| Migrations | The runner's session advisory lock does not hold behind PgBouncer in transaction-pooling mode. | Each migration transaction takes a transaction-scoped lock. | `TestMigrationLockHeldByTheApplyingTransaction` |
+| Migrations | `migrate_psql.sh` checked whether a file was applied before taking the lock, so the loser of two concurrent runs failed. | It re-reads under the lock and skips a file another run applied. Needs psql 10 or later (`\if`). | `TestMigrateScriptConcurrentRunsApplyEachFileOnce` |
+| Migrations | With `MIGRATIONS_DIR` set, the script stored checksums the bot rejects at startup. | The script cleans every source directory and hashes the source, as the bot does. | `TestMigrateScriptStoresTheBotsChecksum` |
+| Migrations | A relative or unclean `MIGRATIONS_PATH` failed the runner's prefix check. | Both are accepted. | `TestRunMigrationFilesAcceptsRelativeAndUncleanPaths` |
+| opstate | The local claim and payload maps were never swept. | A job sweeps expired entries every 5 minutes. | `TestSweepDropsExpiredLocalEntries` |
+| opstate | Once Redis recovered, a duplicate `Acquire` on the replica that claimed during the outage won again. | That local claim keeps excluding until it expires or is released. | `TestClaimLocalStillExcludesAfterRedisRecovers` |
+| Join claim | A leave cleared the join claim, so a copy of the join handled after the leave got a second welcome, captcha and join count. | The claim is stamped with the join's date and a leave fences it with its own (`opstate.ClaimAt`, `opstate.FenceAt`). | `TestMembershipIntakeLeaveEndsOnlyTheJoinBeforeIt`, `TestClaimAtFencesEpisodes` |
+| Join claim | Found while fixing the two rows above. A join whose first update met a Redis outage ran only the guards, and the policy of the `Acquire` row made its second update lose after Redis recovered. The newcomer got no challenge. | `ClaimAt` lets Redis decide again once it answers. The second update runs the challenge or welcome. | `TestMembershipIntakeChallengesAJoinAfterRedisRecovers` |
+| Captcha | Found the same way. A Redis error during the missing-right notice's claim held the notice back for its 6 h cooldown after Redis recovered. | That claim is released at once. | `TestCaptchaRightsNoticeComesBackAfterRedisRecovers` |
 
-  This needs a product decision.
-- **Shutdown, review findings:**
-  - Stopping the jobs is bounded on purpose (#1344): `jobs.StopContext` returns after the 10 s
-    handler limit, and the phase barrier moves on. A tick that ignores its cancelled context keeps
-    running and can write after `PhaseDatabase` has closed the database. The `captchaUnmute` job is
-    one such tick: it drops its context and lifts every due row.
-  - `httpserver.Server.Stop` likewise stops waiting for webhook dispatches after 10 s.
-  - `ratelimit.SendLimiter.Wait` is not capped by `MaxSendRetryAfter` when a pause begins
-    mid-wait.
-- **opstate (`alita/utils/opstate`), review findings:**
-  - The local claim and payload maps are never swept.
-  - Clearing a join claim on leave lets a late duplicate of the join update be processed again
-    (a second welcome or join count).
-  - Once Redis recovers, the mirror overwrites `ClaimLocal`'s entries, so duplicates are no longer
-    excluded.
-  - It relies on Redis 6.2+ commands (`GETDEL`, `ZRANGE ... REV`).
-- **Migrations, review findings:**
-  - The advisory lock does not hold behind PgBouncer in transaction-pooling mode.
-  - `scripts/migrate_psql.sh` checks whether a migration is applied before it takes the lock, so a
-    concurrent runner fails on the duplicate version rather than skipping.
-  - Setting `MIGRATIONS_DIR` breaks the checksum parity between the script and the bot.
-  - A relative `./migrations` path fails `filepath.Glob`'s prefix check.
+## Still open
+
+These need a decision or an operator's action; none is fixed in code.
+
+- **A Redis outage that covers both updates of a join lets a captcha chat's newcomer in
+  unchallenged.** The guards run; the challenge and the welcome do not, by design, because either
+  could be sent twice. Running the challenge anyway means two attempts for one join on two replicas,
+  which the member-hold model does not cover, and a duplicate challenge message. This needs a
+  product decision.
+- **Joins in the same second.** Dates have one-second resolution. When a join, its leave and a
+  rejoin share a second, the rejoin wins at the risk of a duplicate welcome or challenge.
+- **Rolling deploys.** The join claim moved from `alita:recentJoinProcessing:*` to
+  `alita:joinClaim:*`, so old and new replicas do not see each other's claims for up to 60 s.
+- **Databases already migrated from a pre-cleaned `MIGRATIONS_DIR`** keep the cleaned files'
+  checksums, which the bot rejected before this work too. Their `schema_migrations` checksums must
+  be rewritten by hand.
+- **The 60 s global shutdown deadline** exits with status 1 wherever shutdown has got to. When a
+  drain never returns, the later phases do not run, the database close included; telemetry is still
+  flushed by the exit handler.
+- **A signal during startup** is held, but the startup steps keep running: in webhook mode
+  `setWebhook` is still called, and a hung step delays the exit until its own timeout or a second
+  signal.
+- **opstate needs Redis 6.2 or later** (`GETDEL`, `ZRANGE ... REV`). The documented images run
+  Redis 8.
