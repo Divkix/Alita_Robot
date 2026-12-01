@@ -10,17 +10,19 @@ correspondence is kept by hand, so read "What is not proven" before relying on a
 | What | Command | Where it runs |
 | --- | --- | --- |
 | TLA+ models (TLC 1.7.4) | `make check-formal` (`scripts/check_formal.sh`, Docker) | CI job `Formal Models` |
+| Heavy TLA+ models | `FORMAL_HEAVY=1 scripts/check_formal.sh` (minutes, on every core) | locally only |
 | Lean proofs (Lean 4 v4.34.0) | `cd formal/<area>/lean && lake build` | locally only |
 
 `scripts/check_formal.sh` runs every entry of its `MODELS` list. It expects each model either to
 pass or to violate one named invariant. A model of buggy code that stops failing means the spec no
-longer describes the bug, so that counts as a failure too. Add every new config to `MODELS`.
+longer describes the bug, so that counts as a failure too. Add every new config to `MODELS`, or to
+`HEAVY_MODELS` when it is too large for CI.
 
 ## What is checked
 
 | Area | Tool | Files | Result |
 | --- | --- | --- | --- |
-| Captcha member hold | TLA+ / TLC | `captcha/MemberHold.tla`, `captcha/*.cfg` | The fixed code satisfies 7 invariants (1.1M and 1.5M distinct states). The old code, and each config with one fix removed, violate the invariant that fix guards. |
+| Captcha member hold | TLA+ / TLC | `captcha/MemberHold.tla`, `captcha/*.cfg` | The fixed code satisfies 7 invariants (1.1M and 1.5M distinct states), also with two replicas challenging one join (41k and 55k states in CI; for the rejoin, 34.3M and 51.3M states, heavy). The old code, and each config with one fix removed, violate the invariant that fix guards. |
 | Join/leave classification | Lean 4 | `membership/lean/Membership.lean` | 8 theorems, no `sorry` |
 | Antiflood idle reset | TLA+ / TLC and Lean 4 | `antiflood/` | The fixed code satisfies progress; the old code livelocks |
 
@@ -30,6 +32,8 @@ This model covers one member in one chat across two memberships (join, leave, jo
 steps are:
 
 - `SendCaptcha`: check membership, create the attempt, mute, then arm the prompt or roll back.
+  `Copies = 2` runs it twice for the last join, as two replicas do when each claims the join during
+  a Redis outage.
 - The leave handler.
 - The deadline (timer or sweep) and `failCaptchaMember` with a kick or a 24-hour mute.
 - A right answer.
@@ -147,7 +151,9 @@ stored count never exceeds the limit.
   checks that the Go code still matches them. The Go tests listed above guard the individual fixes,
   not the whole model.
 - **Bounds.** The captcha model checks one member in one chat, at most two memberships (`K = 2`),
-  and one instance each of the deadline, pass and worker handlers at a time. In the real bot, the
+  and one instance each of the deadline, pass and worker handlers at a time. At most two replicas
+  challenge one join, and only the last one: two copies of every join did not finish checking
+  (over 40M states). In the real bot, the
   timer and the sweep can run together; their compare-and-delete claims let only one win, but the
   model does not interleave two of them. Refreshes, multi-round challenges, join-request captchas,
   bans and approvals are not modelled.
@@ -179,18 +185,16 @@ that fails without its fix.
 | opstate | The local claim and payload maps were never swept. | A job sweeps expired entries every 5 minutes. | `TestSweepDropsExpiredLocalEntries` |
 | opstate | Once Redis recovered, a duplicate `Acquire` on the replica that claimed during the outage won again. | That local claim keeps excluding until it expires or is released. | `TestClaimLocalStillExcludesAfterRedisRecovers` |
 | Join claim | A leave cleared the join claim, so a copy of the join handled after the leave got a second welcome, captcha and join count. | The claim is stamped with the join's date and a leave fences it with its own (`opstate.ClaimAt`, `opstate.FenceAt`). | `TestMembershipIntakeLeaveEndsOnlyTheJoinBeforeIt`, `TestClaimAtFencesEpisodes` |
-| Join claim | Found while fixing the two rows above. A join whose first update met a Redis outage ran only the guards, and the policy of the `Acquire` row made its second update lose after Redis recovered. The newcomer got no challenge. | `ClaimAt` lets Redis decide again once it answers. The second update runs the challenge or welcome. | `TestMembershipIntakeChallengesAJoinAfterRedisRecovers` |
-| Captcha | Found the same way. A Redis error during the missing-right notice's claim held the notice back for its 6 h cooldown after Redis recovered. | That claim is released at once. | `TestCaptchaRightsNoticeComesBackAfterRedisRecovers` |
+| Join claim | During a Redis outage a join ran only the guards, skipping the challenge and probation, because either could be sent twice. Telegram sends both updates of a join within milliseconds, so captcha was off for every newcomer for the whole outage. | The degraded claim (`ClaimLocal`) runs probation and the challenge and skips only the welcome. On one replica it still lets one update through, also after Redis recovers. Two replicas can each challenge the newcomer; the second attempt replaces the first. | `TestMembershipIntakeGivesEveryJoinOneVerdict` (the "Redis failing" cases), `TestMembershipIntakeChallengesAnOutageJoinOnce`; model: `MemberHoldOutage*` |
+| Captcha | Found while fixing the `Acquire` row. A Redis error during the missing-right notice's claim held the notice back for its 6 h cooldown after Redis recovered. | That claim is released at once. | `TestCaptchaRightsNoticeComesBackAfterRedisRecovers` |
 
 ## Still open
 
 These need a decision or an operator's action; none is fixed in code.
 
-- **A Redis outage that covers both updates of a join lets a captcha chat's newcomer in
-  unchallenged.** The guards run; the challenge and the welcome do not, by design, because either
-  could be sent twice. Running the challenge anyway means two attempts for one join on two replicas,
-  which the member-hold model does not cover, and a duplicate challenge message. This needs a
-  product decision.
+- **Two replicas during a Redis outage** can each send a challenge for one join. The second
+  replaces the first, but the first's prompt can stay in the chat with a dead button. No welcome is
+  sent for a join claimed during an outage.
 - **Joins in the same second.** Dates have one-second resolution. When a join, its leave and a
   rejoin share a second, the rejoin wins at the risk of a duplicate welcome or challenge.
 - **Rolling deploys.** The join claim moved from `alita:recentJoinProcessing:*` to
