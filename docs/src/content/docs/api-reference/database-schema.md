@@ -198,6 +198,33 @@ Tracks users who failed captcha with mute action, for automatic un-mute scheduli
 
 ---
 
+### `captcha_kept_restrictions`
+
+A restriction a member already had when their captcha challenge began, such as an admin's mute. When the captcha lets the member in, it restores this restriction instead of the chat's default permissions. The row is deleted with the member's captcha hold.
+
+#### Columns
+
+| Column | Type | Nullable | Default | Constraints |
+|--------|------|----------|---------|-------------|
+| `id` | `BIGSERIAL` | NO | auto-increment | PRIMARY KEY |
+| `user_id` | `BIGINT` | NO | — | UNIQUE (composite: `user_id`, `chat_id`) |
+| `chat_id` | `BIGINT` | NO | — | UNIQUE (composite: `user_id`, `chat_id`) |
+| `permissions` | `TEXT` | NO | — | JSON of the Bot API `ChatPermissions` |
+| `until_date` | `BIGINT` | NO | `0` | Unix end of the restriction, `0` for none |
+| `created_at` | `TIMESTAMPTZ` | YES | `NOW()` | — |
+
+#### Indexes
+
+- `uk_captcha_kept_restriction_user_chat` (unique: `user_id`, `chat_id`)
+- `idx_captcha_kept_restrictions_chat_id` (on `chat_id`)
+
+#### Foreign Keys
+
+- `user_id` → `users(user_id)` ON DELETE CASCADE
+- `chat_id` → `chats(chat_id)` ON DELETE CASCADE
+
+---
+
 ### `captcha_settings`
 
 Stores captcha configuration per chat.

@@ -581,13 +581,13 @@ func TestCreateCaptchaAttemptIfEnabledRejectsDisabledChat(t *testing.T) {
 	if err := SetCaptchaEnabled(chatID, "Captcha Chat", true); err != nil {
 		t.Fatalf("SetCaptchaEnabled(true) error = %v", err)
 	}
-	if _, err := CreateCaptchaAttemptPreMessageIfEnabled(userID, chatID, "42", 2); err != nil {
+	if _, err := CreateCaptchaAttemptPreMessageIfEnabled(userID, chatID, "42", 2, nil); err != nil {
 		t.Fatalf("CreateCaptchaAttemptPreMessageIfEnabled(enabled) error = %v", err)
 	}
 	if err := SetCaptchaEnabled(chatID, "Captcha Chat", false); err != nil {
 		t.Fatalf("SetCaptchaEnabled(false) error = %v", err)
 	}
-	if _, err := CreateCaptchaAttemptPreMessageIfEnabled(userID, chatID, "42", 2); !errors.Is(err, ErrCaptchaDisabled) {
+	if _, err := CreateCaptchaAttemptPreMessageIfEnabled(userID, chatID, "42", 2, nil); !errors.Is(err, ErrCaptchaDisabled) {
 		t.Fatalf("CreateCaptchaAttemptPreMessageIfEnabled(disabled) error = %v, want ErrCaptchaDisabled", err)
 	}
 }

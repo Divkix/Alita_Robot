@@ -185,14 +185,20 @@ func SetCaptchaFailureAction(chatID int64, chatName, action string) error {
 }
 
 func CreateCaptchaAttemptPreMessage(userID, chatID int64, answer string, timeout int) (*models.CaptchaAttempts, error) {
-	return createCaptchaAttemptPreMessage(userID, chatID, answer, timeout, false)
+	return createCaptchaAttemptPreMessage(userID, chatID, answer, timeout, false, nil)
 }
 
-func CreateCaptchaAttemptPreMessageIfEnabled(userID, chatID int64, answer string, timeout int) (*models.CaptchaAttempts, error) {
-	return createCaptchaAttemptPreMessage(userID, chatID, answer, timeout, true)
+// CreateCaptchaAttemptPreMessageIfEnabled creates userID's challenge in chatID
+// when captcha is on there, replacing their older challenge and scheduled
+// unmutes. When the member has no captcha hold (no challenge, no scheduled
+// unmute), any restriction they have is not the captcha's: keep, if not nil,
+// is called under the member lock to read it, and what it returns (nil for
+// none) is the restriction the new hold restores when it ends.
+func CreateCaptchaAttemptPreMessageIfEnabled(userID, chatID int64, answer string, timeout int, keep func() *models.CaptchaKeptRestrictions) (*models.CaptchaAttempts, error) {
+	return createCaptchaAttemptPreMessage(userID, chatID, answer, timeout, true, keep)
 }
 
-func createCaptchaAttemptPreMessage(userID, chatID int64, answer string, timeout int, requireEnabled bool) (*models.CaptchaAttempts, error) {
+func createCaptchaAttemptPreMessage(userID, chatID int64, answer string, timeout int, requireEnabled bool, keep func() *models.CaptchaKeptRestrictions) (*models.CaptchaAttempts, error) {
 	attempt := &models.CaptchaAttempts{
 		UserID:       userID,
 		ChatID:       chatID,
@@ -225,10 +231,30 @@ func createCaptchaAttemptPreMessage(userID, chatID int64, answer string, timeout
 			Where("user_id = ? AND chat_id = ?", userID, chatID).
 			Order("id DESC").
 			First(&previous).Error
-		if err == nil {
+		held := err == nil
+		if held {
 			attempt.PreviousMessageID = previous.MessageID
 		} else if !errors.Is(err, gorm.ErrRecordNotFound) {
 			return err
+		}
+		if !held {
+			var scheduled int64
+			if err := tx.Model(&models.CaptchaMutedUsers{}).
+				Where("user_id = ? AND chat_id = ?", userID, chatID).Count(&scheduled).Error; err != nil {
+				return err
+			}
+			held = scheduled > 0
+		}
+		// Under an older hold the member's restriction is the captcha's, and
+		// the restriction kept for that hold carries over to this one.
+		if !held {
+			var kept *models.CaptchaKeptRestrictions
+			if keep != nil {
+				kept = keep()
+			}
+			if err := setKeptRestriction(tx, userID, chatID, kept); err != nil {
+				return err
+			}
 		}
 
 		// Remove dependent messages explicitly as well as relying on the
@@ -744,8 +770,8 @@ func lockMember(tx *gorm.DB, userID, chatID int64) error {
 // MemberLock is a member's captcha state while their member lock is held. A
 // mute or unmute decided from that state is applied inside WithMemberLock, so
 // it reaches Telegram before any other locked decision for the member: a new
-// attempt and the 24-hour failure mute take the lock too. formal/captcha
-// model-checks the protocol.
+// attempt, the challenge's mute and the 24-hour failure mute take the lock
+// too. formal/captcha model-checks the protocol.
 type MemberLock struct {
 	tx             *gorm.DB
 	userID, chatID int64
@@ -788,14 +814,81 @@ func (m MemberLock) HoldOwed() (bool, error) {
 	return holds > 0, err
 }
 
+// AttemptPending reports whether the member's attempt attemptID still
+// exists, so no ending has claimed it.
+func (m MemberLock) AttemptPending(attemptID uint) (bool, error) {
+	var n int64
+	err := m.tx.Model(&models.CaptchaAttempts{}).
+		Where("id = ? AND user_id = ? AND chat_id = ?", attemptID, m.userID, m.chatID).Count(&n).Error
+	return n > 0, err
+}
+
+// Held reports whether the member has a captcha hold: a pending attempt or a
+// scheduled unmute. Without one, a restriction is not the captcha's.
+func (m MemberLock) Held() (bool, error) {
+	var attempts int64
+	if err := m.tx.Model(&models.CaptchaAttempts{}).
+		Where("user_id = ? AND chat_id = ?", m.userID, m.chatID).Count(&attempts).Error; err != nil {
+		return false, err
+	}
+	if attempts > 0 {
+		return true, nil
+	}
+	return m.Scheduled()
+}
+
+// Scheduled reports whether the member has a scheduled unmute. Every
+// captcha mute has a pending attempt or a scheduled unmute until it is lifted.
+func (m MemberLock) Scheduled() (bool, error) {
+	var n int64
+	err := m.tx.Model(&models.CaptchaMutedUsers{}).
+		Where("user_id = ? AND chat_id = ?", m.userID, m.chatID).Count(&n).Error
+	return n > 0, err
+}
+
+// KeptRestriction returns the restriction the member's hold restores, or nil.
+func (m MemberLock) KeptRestriction() (*models.CaptchaKeptRestrictions, error) {
+	var kept models.CaptchaKeptRestrictions
+	err := m.tx.Where("user_id = ? AND chat_id = ?", m.userID, m.chatID).First(&kept).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, nil
+	}
+	return &kept, err
+}
+
+// Keep makes kept the restriction the member's hold restores; nil drops it.
+func (m MemberLock) Keep(kept *models.CaptchaKeptRestrictions) error {
+	return setKeptRestriction(m.tx, m.userID, m.chatID, kept)
+}
+
 // ScheduleUnmute sets the member's scheduled unmute to unmuteAt.
 func (m MemberLock) ScheduleUnmute(unmuteAt time.Time) error {
 	return createMutedUser(m.tx, m.userID, m.chatID, unmuteAt)
 }
 
-// ClearUnmutes deletes the member's scheduled unmute.
-func (m MemberLock) ClearUnmutes() error {
-	return m.tx.Where("user_id = ? AND chat_id = ?", m.userID, m.chatID).Delete(&models.CaptchaMutedUsers{}).Error
+// EndHold deletes the member's scheduled unmute and kept restriction.
+func (m MemberLock) EndHold() error {
+	return endHold(m.tx, m.userID, m.chatID)
+}
+
+func endHold(tx *gorm.DB, userID, chatID int64) error {
+	if err := tx.Where("user_id = ? AND chat_id = ?", userID, chatID).Delete(&models.CaptchaMutedUsers{}).Error; err != nil {
+		return err
+	}
+	return setKeptRestriction(tx, userID, chatID, nil)
+}
+
+// setKeptRestriction makes kept the member's kept restriction; nil deletes it.
+func setKeptRestriction(tx *gorm.DB, userID, chatID int64, kept *models.CaptchaKeptRestrictions) error {
+	if kept == nil {
+		return tx.Where("user_id = ? AND chat_id = ?", userID, chatID).Delete(&models.CaptchaKeptRestrictions{}).Error
+	}
+	row := *kept
+	row.ID, row.UserID, row.ChatID = 0, userID, chatID
+	return tx.Clauses(clause.OnConflict{
+		Columns:   []clause.Column{{Name: "user_id"}, {Name: "chat_id"}},
+		DoUpdates: clause.AssignmentColumns([]string{"permissions", "until_date"}),
+	}).Create(&row).Error
 }
 
 func GetUsersToUnmute() ([]*models.CaptchaMutedUsers, error) {
@@ -819,8 +912,11 @@ func GetMutedUser(userID, chatID int64) (*models.CaptchaMutedUsers, error) {
 	return &user, err
 }
 
+// DeleteMutedUser ends the member's captcha hold without a lift: it deletes
+// their scheduled unmute and kept restriction, for an ending that leaves
+// nothing to restore (gone, kicked or banned).
 func DeleteMutedUser(userID, chatID int64) error {
-	return db.DB.Where("user_id = ? AND chat_id = ?", userID, chatID).Delete(&models.CaptchaMutedUsers{}).Error
+	return db.DB.Transaction(func(tx *gorm.DB) error { return endHold(tx, userID, chatID) })
 }
 
 func DeleteMutedUsersByIDs(ids []uint) (int64, error) {

@@ -67,6 +67,7 @@ func TestMain(m *testing.M) {
 			&models.JoinRequestCaptcha{},
 			&models.StoredMessages{},
 			&models.CaptchaMutedUsers{},
+			&models.CaptchaKeptRestrictions{},
 			&ApprovedUsers{},
 			&models.AntiRaidSettings{},
 			&models.Reactions{},

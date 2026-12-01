@@ -1159,7 +1159,7 @@ func SendCaptcha(bot *gotgbot.Bot, ctx *ext.Context, userID int64, userName stri
 			if preAttempt != nil {
 				var rbErr error
 				if muted {
-					rbErr = rollBackMutedCaptcha(bot, preAttempt)
+					_, _, rbErr = settleCaptchaAttempt(bot, preAttempt, captchaReleased)
 				} else {
 					_, rbErr = captcha.DeleteCaptchaAttemptByIDAtomic(preAttempt.ID, userID, preAttempt.ChatID)
 				}
@@ -1235,7 +1235,22 @@ func SendCaptcha(bot *gotgbot.Bot, ctx *ext.Context, userID int64, userName stri
 		return err
 	}
 
-	preAttempt, err = captcha.CreateCaptchaAttemptPreMessageIfEnabled(userID, chat.Id, answer, settings.Timeout)
+	// A joiner someone else restricted keeps that restriction: the hold
+	// restores it when it ends, rather than lift it to the chat defaults. The
+	// status is read again under the member lock, after any captcha lift in
+	// flight, and only with no captcha hold, so a captcha mute is never kept.
+	var keep func() *models.CaptchaKeptRestrictions
+	if userMember.GetStatus() == "restricted" {
+		keep = func() *models.CaptchaKeptRestrictions {
+			current, readErr := bot.GetChatMemberWithContext(tracing.UpdateContext(ctx), chat.Id, userID, nil)
+			if readErr != nil {
+				log.Warnf("[Captcha] Could not read the restriction of user %d in chat %d; its challenge ends with the chat defaults: %v", userID, chat.Id, readErr)
+				return nil
+			}
+			return keptRestrictionOf(current)
+		}
+	}
+	preAttempt, err = captcha.CreateCaptchaAttemptPreMessageIfEnabled(userID, chat.Id, answer, settings.Timeout, keep)
 	if err != nil || preAttempt == nil {
 		if errors.Is(err, captcha.ErrCaptchaDisabled) {
 			return errCaptchaDisabled
@@ -1247,7 +1262,8 @@ func SendCaptcha(bot *gotgbot.Bot, ctx *ext.Context, userID int64, userName stri
 		return err
 	}
 
-	if _, err = chat.RestrictMember(bot, userID, punishment.MutedPermissions, nil); err != nil {
+	pending, err := muteForCaptcha(bot, chat, preAttempt)
+	if err != nil {
 		if _, delErr := captcha.DeleteCaptchaAttemptByIDAtomic(preAttempt.ID, userID, chat.Id); delErr != nil {
 			log.Errorf("[Captcha] Failed to delete attempt %d after mute failure: %v", preAttempt.ID, delErr)
 		} else if isMissingRestrictRightError(err) {
@@ -1257,6 +1273,12 @@ func SendCaptcha(bot *gotgbot.Bot, ctx *ext.Context, userID int64, userName stri
 			return skipCaptchaWithoutRestrictRight(bot, ctx, err)
 		}
 		return fmt.Errorf("mute user for captcha: %w", err)
+	}
+	if !pending {
+		// A leave, or a newer join's challenge, ended this one first and owns
+		// the member now.
+		log.Debugf("[Captcha] Attempt %d for user %d in chat %d ended before its mute", preAttempt.ID, userID, chat.Id)
+		return nil
 	}
 	muted = true
 
@@ -1269,7 +1291,7 @@ func SendCaptcha(bot *gotgbot.Bot, ctx *ext.Context, userID int64, userName stri
 	keyboard, keyboardOK := buildCaptchaKeyboard(preAttempt.ID, preAttempt.RefreshCount, answer, options, includeRefresh, refreshBtnText)
 	if !keyboardOK {
 		log.Errorf("[Captcha] Could not build a winnable keyboard for attempt %d", preAttempt.ID)
-		rollbackErr := rollBackMutedCaptcha(bot, preAttempt)
+		_, _, rollbackErr := settleCaptchaAttempt(bot, preAttempt, captchaReleased)
 		return errors.Join(errors.New("captcha keyboard could not encode the answer"), rollbackErr)
 	}
 
@@ -1318,7 +1340,7 @@ func SendCaptcha(bot *gotgbot.Bot, ctx *ext.Context, userID int64, userName stri
 			err = errors.New("telegram returned no captcha message")
 		}
 		sendErr := fmt.Errorf("deliver captcha to user %d in chat %d: %w", userID, chat.Id, err)
-		if rollbackErr := rollBackMutedCaptcha(bot, preAttempt); rollbackErr != nil {
+		if _, _, rollbackErr := settleCaptchaAttempt(bot, preAttempt, captchaReleased); rollbackErr != nil {
 			return errors.Join(sendErr, fmt.Errorf("roll back captcha for user %d in chat %d: %w", userID, chat.Id, rollbackErr))
 		}
 		log.WithContext(tracing.UpdateContext(ctx)).WithFields(log.Fields{
@@ -1333,7 +1355,8 @@ func SendCaptcha(bot *gotgbot.Bot, ctx *ext.Context, userID int64, userName stri
 	if err != nil {
 		log.Errorf("Failed to set captcha attempt message ID: %v", err)
 		_ = helpers.DeleteMessageWithErrorHandling(bot, chat.Id, sent.MessageId)
-		return errors.Join(err, rollBackMutedCaptcha(bot, preAttempt))
+		_, _, rollbackErr := settleCaptchaAttempt(bot, preAttempt, captchaReleased)
+		return errors.Join(err, rollbackErr)
 	}
 
 	preAttempt.MessageID = sent.MessageId
@@ -1345,17 +1368,62 @@ func SendCaptcha(bot *gotgbot.Bot, ctx *ext.Context, userID int64, userName stri
 	return nil
 }
 
-// rollBackMutedCaptcha releases attempt after SendCaptcha muted its member
-// but could not deliver it. When another ending (a leave) claimed the attempt
-// before the mute landed, that ending's lift ran first and this mute would
-// stay: the lift here undoes it unless a hold is still owed, such as a newer
-// challenge.
-func rollBackMutedCaptcha(bot *gotgbot.Bot, attempt *db.CaptchaAttempts) error {
-	settled, _, err := settleCaptchaAttempt(bot, attempt, captchaReleased)
-	if err != nil || settled {
-		return err
-	}
-	return liftCaptchaMute(bot, attempt.ChatID, attempt.UserID)
+// applyCaptchaFailureMute mutes request's target until unmuteAt for failing
+// the captcha. It stores the unmute and restricts under the member lock, so
+// no lift decided before it lands after it; if the mute fails, the row goes
+// back to the claim's fallback unmute, for the release rule to keep or clear.
+// When the member has no captcha hold left (the unmute worker already ran
+// the claim's fallback unmute, and no newer challenge began), any restriction
+// they have now is not the captcha's: the mute keeps it to restore, as a new
+// challenge does.
+func applyCaptchaFailureMute(ctx context.Context, bot *gotgbot.Bot, request punishment.Request, unmuteAt time.Time) (result punishment.Result, err error) {
+	chatID, userID := request.ChatID, request.Target.ID
+	err = captcha.WithMemberLock(userID, chatID, func(member captcha.MemberLock) error {
+		held, err := member.Held()
+		if err != nil {
+			return err
+		}
+		if !held {
+			var kept *models.CaptchaKeptRestrictions
+			if current, readErr := bot.GetChatMemberWithContext(ctx, chatID, userID, nil); readErr != nil {
+				log.Warnf("[Captcha] Could not read the restriction of user %d in chat %d; their failure mute ends with the chat defaults: %v", userID, chatID, readErr)
+			} else {
+				kept = keptRestrictionOf(current)
+			}
+			if err := member.Keep(kept); err != nil {
+				return err
+			}
+		}
+		if err := member.ScheduleUnmute(unmuteAt); err != nil {
+			return fmt.Errorf("store automatic unmute: %w", err)
+		}
+		var applyErr error
+		if result, applyErr = applyPunishment(ctx, bot, request); applyErr != nil {
+			if err := member.ScheduleUnmute(time.Now()); err != nil {
+				return errors.Join(applyErr, err)
+			}
+			return applyErr
+		}
+		return nil
+	})
+	return result, err
+}
+
+// muteForCaptcha mutes attempt's member under the member lock, and only while
+// attempt is pending: an ending that claimed it first (a leave, or a newer
+// join's challenge) owns the member, and its lift lands after this. So every
+// captcha mute has an attempt or a scheduled unmute until it is lifted.
+// pending is false, with nothing muted, when an ending came first.
+func muteForCaptcha(bot *gotgbot.Bot, chat *gotgbot.Chat, attempt *db.CaptchaAttempts) (pending bool, err error) {
+	err = captcha.WithMemberLock(attempt.UserID, chat.Id, func(member captcha.MemberLock) error {
+		var lockErr error
+		if pending, lockErr = member.AttemptPending(attempt.ID); lockErr != nil || !pending {
+			return lockErr
+		}
+		_, lockErr = chat.RestrictMember(bot, attempt.UserID, punishment.MutedPermissions, nil)
+		return lockErr
+	})
+	return pending, err
 }
 
 // scheduleCaptchaTimeout fails attempt at its deadline. A refresh keeps the
@@ -1489,30 +1557,12 @@ func executeCaptchaFailureAction(bot *gotgbot.Bot, chatID, userID int64, action,
 		// released approved members, and a wrong-answers failure punishes
 		// them like anyone else.
 		Exempt: enforce.NeverExempt,
-		// A refusal is a failure too, as applyPunishment made it. A mute
-		// stores its 24-hour unmute and restricts under the member lock, so
-		// no lift decided before it lands after it; if it fails, the row goes
-		// back to the claim's fallback unmute, for the release rule to keep
-		// or clear.
+		// A refusal is a failure too, as applyPunishment made it.
 		Apply: func(applyCtx context.Context, applyBot *gotgbot.Bot, request punishment.Request) (punishment.Result, error) {
 			if !mute {
 				return applyPunishment(applyCtx, applyBot, request)
 			}
-			var result punishment.Result
-			err := captcha.WithMemberLock(userID, chatID, func(member captcha.MemberLock) error {
-				if err := member.ScheduleUnmute(unmuteAt); err != nil {
-					return fmt.Errorf("store automatic unmute: %w", err)
-				}
-				var applyErr error
-				if result, applyErr = applyPunishment(applyCtx, applyBot, request); applyErr != nil {
-					if err := member.ScheduleUnmute(time.Now()); err != nil {
-						return errors.Join(applyErr, err)
-					}
-					return applyErr
-				}
-				return nil
-			})
-			return result, err
+			return applyCaptchaFailureMute(applyCtx, applyBot, request, unmuteAt)
 		},
 		Log: &enforce.LogSpec{
 			Tag:  "CAPTCHA_FAILED",

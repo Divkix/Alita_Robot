@@ -2,6 +2,7 @@ package modules
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -240,25 +241,91 @@ func reportCaptchaPass(bot *gotgbot.Bot, attempt *db.CaptchaAttempts, outcome ca
 }
 
 // liftCaptchaMute lifts userID's captcha mute in chatID by the one failure
-// rule, under the member lock and only when no hold is owed: a pending
-// challenge or a 24-hour failure mute keeps the member muted, and its own
-// ending lifts it. Deciding and unmuting under the lock keeps a stale lift
-// (the worker's, a leave's, a rollback's) from landing after a newer mute.
-// Once lifted, or on a permanent Telegram error (member gone, chat gone,
-// member now an admin) that leaves nothing to unmute, the scheduled unmute is
-// cleared and it is no failure. Any other error keeps a due scheduled unmute
-// for the unmute worker and is returned.
+// rule, under the member lock and only while the captcha holds a mute to
+// lift. A pending challenge or a 24-hour failure mute keeps the member muted,
+// and its own ending lifts it. Without a scheduled unmute there is no captcha
+// mute either: every captcha mute has a pending attempt or a scheduled unmute
+// until it is lifted, so the restriction is someone else's or already lifted,
+// and a stale lift (the worker's, a leave's) leaves it alone. Deciding and
+// unmuting under the lock keeps a stale lift from landing after a newer mute.
+// The lift restores the restriction the member had before the challenge
+// (releaseCaptchaMute). Once lifted, or on a permanent Telegram error (member
+// gone, chat gone, member now an admin) that leaves nothing to unmute, the
+// hold ends and it is no failure. Any other error keeps a due scheduled
+// unmute for the unmute worker and is returned.
 func liftCaptchaMute(bot *gotgbot.Bot, chatID, userID int64) error {
 	return captcha.WithMemberLock(userID, chatID, func(member captcha.MemberLock) error {
 		if owed, err := member.HoldOwed(); err != nil || owed {
 			return err
 		}
-		if unmuteErr := unmuteCaptchaUser(bot, chatID, userID); unmuteErr != nil && !isPermanentUnmuteError(unmuteErr) {
+		if scheduled, err := member.Scheduled(); err != nil || !scheduled {
+			return err
+		}
+		kept, err := member.KeptRestriction()
+		if err != nil {
+			return err
+		}
+		if unmuteErr := releaseCaptchaMute(bot, chatID, userID, kept); unmuteErr != nil && !isPermanentUnmuteError(unmuteErr) {
 			if err := member.ScheduleUnmute(time.Now()); err != nil {
 				return errors.Join(unmuteErr, err)
 			}
 			return unmuteErr
 		}
-		return member.ClearUnmutes()
+		return member.EndHold()
 	})
+}
+
+// captchaKeptMinRemaining is the shortest remaining time a kept restriction
+// is restored for: Telegram reads an until_date under 30 seconds away as
+// "forever", so a restriction that close to its end is lifted instead.
+const captchaKeptMinRemaining = 30 * time.Second
+
+// releaseCaptchaMute replaces the captcha's mute of userID in chatID: with
+// kept, the restriction they had before the challenge, while it still runs,
+// and with the chat defaults otherwise.
+func releaseCaptchaMute(bot *gotgbot.Bot, chatID, userID int64, kept *models.CaptchaKeptRestrictions) error {
+	if kept == nil || (kept.UntilDate != 0 && time.Until(time.Unix(kept.UntilDate, 0)) < captchaKeptMinRemaining) {
+		return unmuteCaptchaUser(bot, chatID, userID)
+	}
+	var permissions gotgbot.ChatPermissions
+	if err := json.Unmarshal([]byte(kept.Permissions), &permissions); err != nil {
+		log.Errorf("[Captcha] Kept restriction of user %d in chat %d is unreadable; restoring the chat defaults: %v", userID, chatID, err)
+		return unmuteCaptchaUser(bot, chatID, userID)
+	}
+	_, err := bot.RestrictChatMember(chatID, userID, permissions, &gotgbot.RestrictChatMemberOpts{
+		UseIndependentChatPermissions: true,
+		UntilDate:                     kept.UntilDate,
+	})
+	return err
+}
+
+// keptRestrictionOf is member's restriction as a captcha hold keeps it, or
+// nil when member is not restricted.
+func keptRestrictionOf(member gotgbot.ChatMember) *models.CaptchaKeptRestrictions {
+	m := member.MergeChatMember()
+	if m.Status != "restricted" {
+		return nil
+	}
+	permissions, err := json.Marshal(gotgbot.ChatPermissions{
+		CanSendMessages:       m.CanSendMessages,
+		CanSendAudios:         m.CanSendAudios,
+		CanSendDocuments:      m.CanSendDocuments,
+		CanSendPhotos:         m.CanSendPhotos,
+		CanSendVideos:         m.CanSendVideos,
+		CanSendVideoNotes:     m.CanSendVideoNotes,
+		CanSendVoiceNotes:     m.CanSendVoiceNotes,
+		CanSendPolls:          m.CanSendPolls,
+		CanSendOtherMessages:  m.CanSendOtherMessages,
+		CanAddWebPagePreviews: m.CanAddWebPagePreviews,
+		CanReactToMessages:    helpers.Ptr(m.CanReactToMessages),
+		CanEditTag:            helpers.Ptr(m.CanEditTag),
+		CanChangeInfo:         m.CanChangeInfo,
+		CanInviteUsers:        m.CanInviteUsers,
+		CanPinMessages:        m.CanPinMessages,
+		CanManageTopics:       helpers.Ptr(m.CanManageTopics),
+	})
+	if err != nil {
+		return nil
+	}
+	return &models.CaptchaKeptRestrictions{Permissions: string(permissions), UntilDate: m.UntilDate}
 }

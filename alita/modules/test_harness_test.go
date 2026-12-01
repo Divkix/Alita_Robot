@@ -548,6 +548,7 @@ func TestMain(m *testing.M) {
 		&models.JoinRequestCaptcha{},
 		&models.StoredMessages{},
 		&models.CaptchaMutedUsers{},
+		&models.CaptchaKeptRestrictions{},
 		&db.ApprovedUsers{},
 		&db.ChatFilters{},
 		&models.BlacklistSettings{},

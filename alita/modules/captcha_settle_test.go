@@ -1147,60 +1147,155 @@ func TestUnmuteWorkerKeepsTheMuteOfAPendingChallenge(t *testing.T) {
 	}
 }
 
-// hookedBotClient runs before once, on the first call to method, and then
-// answers as the module client does.
-type hookedBotClient struct {
-	*moduleBotClient
-	method string
-	before func()
-	fired  bool
-}
-
-func (c *hookedBotClient) RequestWithContext(ctx context.Context, token, method string, params map[string]any, opts *gotgbot.RequestOpts) (json.RawMessage, error) {
-	if method == c.method && !c.fired {
-		c.fired = true
-		c.before()
+// A challenge a leave ended before its mute is not muted: the mute lands
+// only while its attempt is pending, so it cannot outlive the leave's lift.
+func TestCaptchaMuteForAnEndedChallengeIsNotApplied(t *testing.T) {
+	client := newModuleBotClient()
+	bot := newModuleTestBot(client)
+	attempt := pendingCaptchaAttempt(t, uniqueModuleChatID(), 0)
+	chat := gotgbot.Chat{Id: attempt.ChatID, Type: "supergroup", Title: "Captcha Chat"}
+	if err := endCaptchaOnLeave(bot, chat.Id, 42, time.Now().Add(time.Second), false); err != nil {
+		t.Fatalf("endCaptchaOnLeave() error = %v", err)
 	}
-	return c.moduleBotClient.RequestWithContext(ctx, token, method, params, opts)
+	lifts := len(callsToChat(client, "restrictChatMember", chat.Id))
+
+	pending, err := muteForCaptcha(bot, &chat, attempt)
+	if err != nil || pending {
+		t.Fatalf("muteForCaptcha() = (%v, %v), want (false, nil) for an ended challenge", pending, err)
+	}
+	if calls := callsToChat(client, "restrictChatMember", chat.Id); len(calls) != lifts {
+		t.Fatalf("restrictChatMember calls = %d, want %d: no mute after the leave's lift", len(calls), lifts)
+	}
 }
 
-// A leave handled between SendCaptcha's attempt and its mute ends the
-// attempt and lifts the mute first, then the mute lands. The challenge
-// cannot be armed any more, and its rollback lifts the mute again, so the
-// member is not left muted with nothing scheduled to lift it.
-func TestCaptchaMuteThatLandsAfterTheLeaveIsLifted(t *testing.T) {
+// The captcha lifts only its own mute. With no challenge and no scheduled
+// unmute there is none, so a late lift (a leave's, the worker's) leaves the
+// member's restriction, such as an admin's mute, alone.
+func TestCaptchaLiftWithoutACaptchaMuteKeepsTheRestriction(t *testing.T) {
+	client := newModuleBotClient()
+	bot := newModuleTestBot(client)
+	chatID := uniqueModuleChatID()
+
+	if err := liftCaptchaMute(bot, chatID, 42); err != nil {
+		t.Fatalf("liftCaptchaMute() error = %v", err)
+	}
+	if calls := callsToChat(client, "restrictChatMember", chatID); len(calls) != 0 {
+		t.Fatalf("restrictChatMember calls = %d, want none", len(calls))
+	}
+}
+
+// A joiner someone else restricted, such as an admin's mute that outlived a
+// leave and a rejoin, still takes the challenge, and the pass puts that
+// restriction back instead of lifting it to the chat defaults. A restriction
+// too close to its end for Telegram to restore is lifted, and a mute the
+// captcha imposed itself is never kept.
+func TestCaptchaPassRestoresTheRestrictionTheJoinerHad(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		untilDate   int64
+		captchaMute bool // an earlier captcha mute still has its scheduled unmute
+		restored    bool
+	}{
+		{"timed admin mute", time.Now().Add(time.Hour).Unix(), false, true},
+		{"admin mute without an end", 0, false, true},
+		{"mute about to end", time.Now().Add(10 * time.Second).Unix(), false, false},
+		{"earlier captcha mute", 0, true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			useRealLocales(t)
+			client := newModuleBotClient()
+			client.membersByUser = map[string]json.RawMessage{"42": json.RawMessage(fmt.Sprintf(
+				`{"status":"restricted","is_member":true,"until_date":%d,"can_invite_users":true,"user":{"id":42,"is_bot":false,"first_name":"Member"}}`,
+				tc.untilDate))}
+			bot := newModuleTestBot(client)
+			chat := gotgbot.Chat{Id: uniqueModuleChatID(), Type: "supergroup", Title: "Captcha Chat"}
+			if err := captcha.SetCaptchaEnabled(chat.Id, chat.Title, true); err != nil {
+				t.Fatalf("SetCaptchaEnabled() error = %v", err)
+			}
+			t.Cleanup(func() {
+				_ = captcha.DeleteCaptchaAttempt(42, chat.Id)
+				_ = captcha.DeleteMutedUser(42, chat.Id)
+			})
+			if tc.captchaMute {
+				if err := captcha.CreateMutedUser(42, chat.Id, time.Now().Add(24*time.Hour)); err != nil {
+					t.Fatalf("CreateMutedUser() error = %v", err)
+				}
+			}
+
+			if err := SendCaptcha(bot, newModuleMessageContext(bot, chat, gotgbot.User{Id: 777000, FirstName: "Telegram"}, "join"), 42, "Member"); err != nil {
+				t.Fatalf("SendCaptcha() error = %v", err)
+			}
+			attempt, err := captcha.GetCaptchaAttempt(42, chat.Id)
+			if err != nil || attempt == nil {
+				t.Fatalf("GetCaptchaAttempt() = (%+v, %v), want the challenge", attempt, err)
+			}
+			mutes := len(callsToChat(client, "restrictChatMember", chat.Id))
+			if settled, _, err := settleCaptchaAttempt(bot, attempt, captchaPassed(attempt.Answer, attempt.RefreshCount, "Member", 2)); !settled || err != nil {
+				t.Fatalf("settleCaptchaAttempt(pass) = (%v, %v), want settled", settled, err)
+			}
+
+			calls := callsToChat(client, "restrictChatMember", chat.Id)
+			if len(calls) != mutes+1 {
+				t.Fatalf("restrictChatMember calls after the pass = %d, want one", len(calls)-mutes)
+			}
+			lift := calls[len(calls)-1]
+			permissions, ok := lift.Params["permissions"].(gotgbot.ChatPermissions)
+			if !ok {
+				t.Fatalf("permissions param = %#v, want ChatPermissions", lift.Params["permissions"])
+			}
+			if !tc.restored {
+				if !permissions.CanSendMessages {
+					t.Fatalf("pass permissions = %+v, want the chat defaults", permissions)
+				}
+				return
+			}
+			if permissions.CanSendMessages || !permissions.CanInviteUsers {
+				t.Fatalf("pass permissions = %+v, want the joiner's restriction back", permissions)
+			}
+			wantUntil := map[string]any{"use_independent_chat_permissions": true}
+			if tc.untilDate != 0 {
+				wantUntil["until_date"] = tc.untilDate
+			} else if until, ok := lift.Params["until_date"]; ok {
+				t.Fatalf("until_date = %v, want none for a restriction without an end", until)
+			}
+			assertParams(t, lift, wantUntil)
+			var kept int64
+			if err := db.DB.Model(&models.CaptchaKeptRestrictions{}).Where("chat_id = ?", chat.Id).Count(&kept).Error; err != nil || kept != 0 {
+				t.Fatalf("kept restrictions after the pass = (%d, %v), want none", kept, err)
+			}
+		})
+	}
+}
+
+// A failing challenge whose fallback unmute the worker ran before the
+// 24-hour mute has no captcha hold left, so the restriction the member has by
+// then is someone else's: the mute keeps it and puts it back when it ends.
+func TestCaptchaFailureMuteAfterItsUnmuteKeepsTheRestriction(t *testing.T) {
 	useRealLocales(t)
-	inner := newModuleBotClient()
-	bot := newModuleTestBot(inner)
-	chat := gotgbot.Chat{Id: uniqueModuleChatID(), Type: "supergroup", Title: "Captcha Chat"}
-	if err := captcha.SetCaptchaEnabled(chat.Id, chat.Title, true); err != nil {
-		t.Fatalf("SetCaptchaEnabled() error = %v", err)
+	client := newModuleBotClient()
+	client.membersByUser = map[string]json.RawMessage{"42": json.RawMessage(
+		`{"status":"restricted","is_member":true,"until_date":0,"can_invite_users":true,"user":{"id":42,"is_bot":false,"first_name":"Member"}}`)}
+	bot := newModuleTestBot(client)
+	attempt := pendingCaptchaAttempt(t, uniqueModuleChatID(), 123)
+	if claimed, err := captcha.ReleaseCaptchaAttemptAtomic(attempt.ID, 42, attempt.ChatID); !claimed || err != nil {
+		t.Fatalf("ReleaseCaptchaAttemptAtomic() = (%v, %v), want the deadline's claim", claimed, err)
 	}
-	t.Cleanup(func() {
-		_ = captcha.DeleteCaptchaAttempt(42, chat.Id)
-		_ = captcha.DeleteMutedUser(42, chat.Id)
-	})
-	bot.BotClient = &hookedBotClient{moduleBotClient: inner, method: "restrictChatMember", before: func() {
-		if err := endCaptchaOnLeave(bot, chat.Id, 42, time.Now().Add(time.Second), false); err != nil {
-			t.Errorf("endCaptchaOnLeave() error = %v", err)
-		}
-	}}
+	if err := liftCaptchaMute(bot, attempt.ChatID, 42); err != nil {
+		t.Fatalf("liftCaptchaMute() error = %v", err)
+	}
+	if _, applied, err := failCaptchaMember(bot, attempt, captchaFailed(captchaFailedTimeout, "mute")); !applied || err != nil {
+		t.Fatalf("failCaptchaMember(mute) = (%v, %v), want the 24-hour mute", applied, err)
+	}
 
-	if err := SendCaptcha(bot, newModuleMessageContext(bot, chat, gotgbot.User{Id: 777000, FirstName: "Telegram"}, "join"), 42, "Member"); err == nil {
-		t.Fatal("SendCaptcha() error = nil, want the lost attempt reported")
+	if err := db.DB.Model(&models.CaptchaMutedUsers{}).Where("chat_id = ?", attempt.ChatID).
+		Update("unmute_at", time.Now().Add(-time.Minute)).Error; err != nil {
+		t.Fatalf("move unmute_at error = %v", err)
 	}
-	calls := callsToChat(inner, "restrictChatMember", chat.Id)
-	if len(calls) != 3 {
-		t.Fatalf("restrictChatMember calls = %d, want the leave's lift, the mute and the rollback's lift", len(calls))
-	}
-	if mute, last := fmt.Sprint(calls[1].Params["permissions"]), fmt.Sprint(calls[2].Params["permissions"]); mute == last {
-		t.Fatalf("last restrictChatMember permissions = %s, want a lift, not the mute", last)
-	}
-	if attempt, err := captcha.GetCaptchaAttempt(42, chat.Id); err != nil || attempt != nil {
-		t.Fatalf("attempt = (%+v, %v), want none", attempt, err)
-	}
-	if users, err := captcha.GetMutedUsersForChat(chat.Id); err != nil || len(users) != 0 {
-		t.Fatalf("scheduled unmutes = (%+v, %v), want none", users, err)
+	unmuteExpiredCaptchaUsers(context.Background(), bot)
+	calls := callsToChat(client, "restrictChatMember", attempt.ChatID)
+	permissions, ok := calls[len(calls)-1].Params["permissions"].(gotgbot.ChatPermissions)
+	if !ok || permissions.CanSendMessages || !permissions.CanInviteUsers {
+		t.Fatalf("permissions after the 24-hour mute = %+v, want the member's restriction back", calls[len(calls)-1].Params["permissions"])
 	}
 }
 

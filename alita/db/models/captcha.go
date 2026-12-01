@@ -108,3 +108,20 @@ type CaptchaMutedUsers struct {
 func (CaptchaMutedUsers) TableName() string {
 	return "captcha_muted_users"
 }
+
+// CaptchaKeptRestrictions is a restriction a member already had when their
+// captcha challenge began. The captcha restores it, not the chat defaults,
+// when it lets the member in. Permissions is the JSON of the Bot API
+// ChatPermissions; UntilDate is the restriction's Unix end, 0 for none.
+type CaptchaKeptRestrictions struct {
+	ID          uint      `gorm:"primaryKey;autoIncrement" json:"-"`
+	UserID      int64     `gorm:"column:user_id;not null;uniqueIndex:uk_captcha_kept_restriction_user_chat" json:"user_id,omitempty"`
+	ChatID      int64     `gorm:"column:chat_id;not null;uniqueIndex:uk_captcha_kept_restriction_user_chat;index:idx_captcha_kept_restrictions_chat_id" json:"chat_id,omitempty"`
+	Permissions string    `gorm:"column:permissions;not null" json:"permissions,omitempty"`
+	UntilDate   int64     `gorm:"column:until_date;not null;default:0" json:"until_date,omitempty"`
+	CreatedAt   time.Time `gorm:"column:created_at;autoCreateTime" json:"created_at,omitempty"`
+}
+
+func (CaptchaKeptRestrictions) TableName() string {
+	return "captcha_kept_restrictions"
+}
