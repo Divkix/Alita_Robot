@@ -5,7 +5,8 @@
 # the name of the invariant the model must violate (a model of the old, buggy
 # code). A buggy model that stops failing means the spec no longer describes
 # the bug it was written for.
-# Add every new TLA+ model in formal/ to MODELS; the array is not discovered automatically.
+# Add every new TLA+ model in formal/ to MODELS, or to HEAVY_MODELS when it is
+# too large for CI; the arrays are not discovered automatically.
 # Lean proofs in formal/ are not built in CI; formal/README.md says how to build them.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -30,7 +31,21 @@ MODELS=(
   "formal/captcha|MemberHold.tla|MemberHoldNoLiftNeedsRow.cfg|AdminMuteKept"
   "formal/captcha|MemberHold.tla|MemberHoldNoKeepRestriction.cfg|AdminMuteKept"
   "formal/captcha|MemberHold.tla|MemberHoldNoFailureMuteKeep.cfg|AdminMuteKept"
+  "formal/captcha|MemberHold.tla|MemberHoldOutageKick.cfg|pass"
+  "formal/captcha|MemberHold.tla|MemberHoldOutageMute.cfg|pass"
 )
+
+# Models too large for CI: tens of millions of states, several minutes on 14
+# cores. FORMAL_HEAVY=1 checks these instead of MODELS, on every core.
+HEAVY_MODELS=(
+  "formal/captcha|MemberHold.tla|MemberHoldOutageRejoinKick.cfg|pass"
+  "formal/captcha|MemberHold.tla|MemberHoldOutageRejoinMute.cfg|pass"
+)
+workers=1
+if [[ "${FORMAL_HEAVY:-}" == "1" ]]; then
+  MODELS=("${HEAVY_MODELS[@]}")
+  workers=auto
+fi
 
 sha256() {
   if command -v sha256sum >/dev/null 2>&1; then
@@ -71,7 +86,7 @@ for entry in "${MODELS[@]}"; do
     -v "$PWD/$dir:/spec:ro" \
     -w /tmp \
     "$JAVA_IMAGE" \
-    java -XX:+UseParallelGC -cp /opt/tla2tools.jar tlc2.TLC \
+    java -XX:+UseParallelGC -cp /opt/tla2tools.jar tlc2.TLC -workers "$workers" \
     -metadir /tmp/tlc -config "/spec/$cfg" "/spec/$spec" 2>&1)" || code=$?
 
   if [[ "$expect" == "pass" ]]; then

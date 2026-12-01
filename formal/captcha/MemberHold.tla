@@ -2,9 +2,10 @@
 (* The captcha hold of one member in one chat.
 
    Code modelled (alita/modules unless noted):
-     - SendCaptcha (captcha.go): read the member, create the attempt under the
-       member lock (replacing an older attempt and the member's scheduled
-       unmutes, and keeping a restriction found with no captcha hold),
+     - SendCaptcha (captcha.go), Copies times for the last join: read the member,
+       create the attempt under the member lock (replacing an older attempt
+       and the member's scheduled unmutes, and keeping a restriction found
+       with no captcha hold),
        restrict under the lock while the attempt is pending (muteForCaptcha),
        then arm the prompt or roll back.
      - leftMember (greetings.go) and endCaptchaOnLeave (captcha_settle.go).
@@ -41,6 +42,7 @@ EXTENDS Naturals
 
 CONSTANTS
     K,                 \* memberships: join 1, leave 1, join 2, ...
+    Copies,            \* SendCaptcha runs for join K: 2 when two replicas each claim it during a Redis outage
     Action,            \* the chat's failure action
     ClassifierFixed,   \* restricted -> restricted with is_member flipping is a join or leave
     GoneCheckFixed,    \* failCaptchaMember treats a restricted non-member as gone and lifts the mute
@@ -56,6 +58,7 @@ CONSTANTS
     AdminMutes         \* the environment: an admin may mute the member outside any challenge
 
 ASSUME /\ K \in Nat /\ K >= 1
+       /\ Copies \in {1, 2}
        /\ Action \in {"kick", "mute"}
        /\ \A b \in {ClassifierFixed, GoneCheckFixed, LeaveFence, LeaveReleases,
                     CreateClearsRows, MemberLock, MuteNeedsAttempt, LiftNeedsRow,
@@ -64,6 +67,9 @@ ASSUME /\ K \in Nat /\ K >= 1
 
 None == 0
 M == 1..K
+\* The join handlers: membership and copy. Only the last join is copied, which
+\* bounds the state space.
+H == (M \X {1}) \cup ({K} \X (1..Copies))
 
 VARIABLES
     \* Telegram
@@ -101,7 +107,7 @@ Init ==
     /\ leftAt = [i \in M |-> 0] /\ leftRestricted = [i \in M |-> FALSE]
     /\ att = None /\ attCreated = 0 /\ armed = FALSE /\ nextId = 1 /\ attK = 0
     /\ row = None /\ rowHold = FALSE /\ nextVer = 1 /\ keptRec = FALSE
-    /\ jpc = [i \in M |-> "wait"] /\ jAtt = [i \in M |-> None]
+    /\ jpc = [h \in H |-> "wait"] /\ jAtt = [h \in H |-> None]
     /\ lpc = [i \in M |-> "wait"] /\ lAtt = [i \in M |-> None]
     /\ lCreated = [i \in M |-> 0] /\ lK = [i \in M |-> 0]
     /\ tpc = "idle" /\ tAtt = None
@@ -176,20 +182,23 @@ UserLeaves ==
 \* failing challenge's claim and its failure action, which the action replaces.
 AdminMute ==
     /\ AdminMutes /\ inChat /\ ~adminHold /\ att = None /\ row = None
-    /\ \A i \in M : jpc[i] = "done" \/ (jpc[i] = "wait" /\ k < i)
+    /\ \A h \in H : jpc[h] = "done" \/ (jpc[h] = "wait" /\ k < h[1])
     /\ tpc \in {"idle", "claim"}
     /\ muted' = TRUE /\ adminHold' = TRUE
     /\ UNCHANGED <<k, inChat, clock, leftAt, leftRestricted, attv, rowv, joinv,
                    leavev, timev, passv, workv, punishedGone, wrongSettle>>
 
 ------------------------------------------------------------------------------
-(* SendCaptcha for join j. Joins also arrive as the new_chat_members service
-   message, which the classifier does not filter, so every join is handled. *)
+(* SendCaptcha for copy j = <<membership, copy>> of a join. Joins also arrive
+   as the new_chat_members service message, which the classifier does not
+   filter, so every join is handled. The join claim lets one update through;
+   during a Redis outage each replica claims the join for itself, so with
+   Copies = 2 two replicas run SendCaptcha for join K concurrently. *)
 
 \* getChatMember: "createR" when the joiner is restricted, so the attempt
 \* creation reads the restriction again under the lock.
 JoinCheck(j) ==
-    /\ jpc[j] = "wait" /\ k >= j
+    /\ jpc[j] = "wait" /\ k >= j[1]
     /\ jpc' = [jpc EXCEPT ![j] = IF ~inChat THEN "done" ELSE IF muted THEN "createR" ELSE "create"]
     /\ UNCHANGED <<tg, attv, rowv, jAtt, leavev, timev, passv, workv, punishedGone, wrongSettle, adminHold>>
 
@@ -447,7 +456,7 @@ WorkerRemute ==
 
 Next ==
     \/ UserJoins \/ UserLeaves \/ AdminMute
-    \/ \E j \in M : JoinCheck(j) \/ JoinCreate(j) \/ JoinMute(j) \/ JoinArm(j)
+    \/ \E j \in H : JoinCheck(j) \/ JoinCreate(j) \/ JoinMute(j) \/ JoinArm(j)
     \/ \E l \in M : LeaveStart(l) \/ LeaveRead(l) \/ LeaveClaim(l)
                     \/ LeaveLift(l) \/ LeaveRows(l)
     \/ TimeoutStart \/ TimeoutClaim \/ TimeoutAct \/ TimeoutMute
@@ -465,7 +474,7 @@ TypeOK ==
     /\ keptRec \in BOOLEAN
     /\ tpc \in {"idle", "claim", "act", "mute"}
     /\ ppc \in {"idle", "claim", "lift", "unrow"}
-    /\ \A j \in M : jpc[j] \in {"wait", "create", "createR", "mute", "arm", "done"}
+    /\ \A j \in H : jpc[j] \in {"wait", "create", "createR", "mute", "arm", "done"}
     /\ wpc \in {"idle", "lift", "del", "recheck", "remute"}
 
 \* A failure action never hits someone who left before it ran
@@ -478,7 +487,7 @@ GoneGetsNothing == ~punishedGone
 \* exception is a SendCaptcha between its restrict and its arm step, which
 \* handles the mute itself. An admin's mute is not the captcha's to lift.
 NoStuckMute ==
-    muted => (adminHold \/ att # None \/ row # None \/ \E j \in M : jpc[j] = "arm")
+    muted => (adminHold \/ att # None \/ row # None \/ \E j \in H : jpc[j] = "arm")
 
 \* The captcha never lifts a mute it did not impose; only a kick, the failure
 \* action, ends it, including after the member leaves and rejoins.
@@ -490,7 +499,7 @@ KeptIsAdmins == keptRec => adminHold
 
 \* Every handler has finished and no update is waiting.
 Quiescent ==
-    /\ \A j \in M : jpc[j] = "done" \/ (jpc[j] = "wait" /\ k < j)
+    /\ \A j \in H : jpc[j] = "done" \/ (jpc[j] = "wait" /\ k < j[1])
     /\ \A l \in M : lpc[l] = "done" \/ (lpc[l] = "wait" /\ leftAt[l] = 0)
     /\ tpc = "idle" /\ ppc = "idle" /\ wpc = "idle"
 
@@ -503,5 +512,5 @@ LeaveSettlesOwn == ~wrongSettle
 NoBypass == Quiescent => ~(inChat /\ att # None /\ ~muted)
 
 \* State-space bound: the attempt and row counters stay finite.
-Bounded == nextId <= K + 1 /\ nextVer <= 3 * K + 2
+Bounded == nextId <= K + Copies /\ nextVer <= 3 * K + 2
 =============================================================================
