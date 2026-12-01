@@ -74,6 +74,7 @@ const (
 	ClaimShared
 	// ClaimLocal: Redis is configured but errored; this replica claimed the
 	// key for itself. The claim still excludes duplicates on this replica,
+	// also once Redis recovers, until it expires or its owner releases it,
 	// but callers that must not act degraded treat it as lost.
 	ClaimLocal
 )
@@ -90,6 +91,9 @@ type localStore struct {
 type localClaim struct {
 	token string
 	exp   time.Time
+	// localOnly marks a claim this replica took without Redis, which Redis
+	// never saw; a mirror is a copy of a claim Redis holds.
+	localOnly bool
 }
 
 type localPayload struct {
@@ -140,16 +144,22 @@ func (s *localStore) claim(key, token string, ttl time.Duration) bool {
 	if c, ok := s.claims[key]; ok && now.Before(c.exp) {
 		return false
 	}
-	s.claims[key] = localClaim{token: token, exp: now.Add(ttl)}
+	s.claims[key] = localClaim{token: token, exp: now.Add(ttl), localOnly: true}
 	return true
 }
 
-// mirror records a shared claim this replica just won, replacing any
-// expired or stale local token.
-func (s *localStore) mirror(key, token string, ttl time.Duration) {
+// mirror records a shared claim this replica just won, replacing an expired
+// entry or the mirror of an earlier shared claim. It refuses, returning
+// false, while a live claim this replica took without Redis holds the key.
+func (s *localStore) mirror(key, token string, ttl time.Duration) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.claims[key] = localClaim{token: token, exp: time.Now().Add(ttl)}
+	now := time.Now()
+	if c, ok := s.claims[key]; ok && c.localOnly && now.Before(c.exp) {
+		return false
+	}
+	s.claims[key] = localClaim{token: token, exp: now.Add(ttl)}
+	return true
 }
 
 // release deletes the claim only while token still owns it.
@@ -305,10 +315,16 @@ func Acquire(key string, ttl time.Duration) (ClaimHandle, ClaimResult) {
 			return ClaimHandle{}, ClaimLost
 		}
 		if claimed {
-			// The shared claim wins; the mirror follows it even over a
-			// stale local token.
-			local.mirror(key, token, ttl)
-			return handle, ClaimShared
+			if local.mirror(key, token, ttl) {
+				return handle, ClaimShared
+			}
+			// This replica claimed the key while Redis was failing, and
+			// Redis never saw it: this call is its duplicate. Hand the
+			// shared claim back so the local owner's claim stands.
+			if err := releaseScript.Run(cache.Context, rdb, []string{key}, token).Err(); err != nil {
+				log.WithError(err).Debugf("[opstate] claim %s: returning the duplicate shared claim failed", key)
+			}
+			return ClaimHandle{}, ClaimLost
 		}
 		return ClaimHandle{}, ClaimLost
 	}

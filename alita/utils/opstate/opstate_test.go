@@ -93,6 +93,39 @@ func TestClaimLocalOnRedisError(t *testing.T) {
 	}
 }
 
+// A claim taken locally while Redis was down keeps excluding duplicates on
+// this replica once Redis is back, though Redis never saw it.
+func TestClaimLocalStillExcludesAfterRedisRecovers(t *testing.T) {
+	mr := miniredis.RunT(t)
+	client := redis.NewClient(&redis.Options{
+		Addr:               mr.Addr(),
+		MaxRetries:         -1,
+		DialerRetries:      1,
+		DialerRetryTimeout: time.Millisecond,
+	})
+	t.Cleanup(func() { _ = client.Close() })
+	cache.SetRedisClientForTest(t, client)
+	key := Key("test", "claim-recover", t.Name())
+
+	mr.Close()
+	owner, got := Acquire(key, time.Minute)
+	if got != ClaimLocal {
+		t.Fatalf("Acquire() with dead Redis = %v, want ClaimLocal", got)
+	}
+	if err := mr.Restart(); err != nil {
+		t.Fatalf("miniredis Restart() error = %v", err)
+	}
+	if _, got := Acquire(key, time.Minute); got != ClaimLost {
+		t.Fatalf("Acquire() after Redis recovered = %v, want ClaimLost: the local claim still holds the key", got)
+	}
+
+	// The local owner still frees its claim.
+	owner.Release()
+	if _, got := Acquire(key, time.Minute); got != ClaimShared {
+		t.Fatalf("Acquire() after the local owner's Release = %v, want ClaimShared", got)
+	}
+}
+
 func TestAcquireIsAtomicUnderRace(t *testing.T) {
 	withRedis(t)
 	key := Key("test", "claim-race", t.Name())
