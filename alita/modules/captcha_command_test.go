@@ -134,7 +134,7 @@ func TestCaptchaUnmuteTickLiftsDueMutes(t *testing.T) {
 			}
 			t.Cleanup(func() { _ = captcha.DeleteMutedUser(7301, chatID) })
 
-			unmuteExpiredCaptchaUsers(bot)
+			unmuteExpiredCaptchaUsers(context.Background(), bot)
 
 			if calls := callsToChat(client, "restrictChatMember", chatID); len(calls) != 1 {
 				t.Fatalf("restrictChatMember calls = %d, want one unmute request", len(calls))

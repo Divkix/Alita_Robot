@@ -2148,8 +2148,9 @@ func runCaptchaCleanupTick(baseCtx context.Context, bot *gotgbot.Bot) error {
 // unmuteExpiredCaptchaUsers lifts every due scheduled unmute through
 // liftCaptchaMute, which decides under the member lock: a member whose new
 // challenge or 24-hour mute started since keeps the mute, and a lift decided
-// before that mute cannot land after it.
-func unmuteExpiredCaptchaUsers(bot *gotgbot.Bot) {
+// before that mute cannot land after it. It stops when ctx ends, so a
+// shutdown does not wait on the rest of the batch.
+func unmuteExpiredCaptchaUsers(ctx context.Context, bot *gotgbot.Bot) {
 	if bot == nil {
 		return
 	}
@@ -2167,6 +2168,9 @@ func unmuteExpiredCaptchaUsers(bot *gotgbot.Bot) {
 	log.Infof("[CaptchaUnmute] Processing %d users to unmute", len(users))
 
 	for _, user := range users {
+		if ctx.Err() != nil {
+			return
+		}
 		if err := liftCaptchaMute(bot, user.ChatID, user.UserID); err != nil {
 			log.Warnf("[CaptchaUnmute] Failed to unmute user %d in chat %d (will retry): %v",
 				user.UserID, user.ChatID, err)
@@ -2182,8 +2186,8 @@ func registerCaptchaWorkers(bot *gotgbot.Bot) {
 	jobs.Register("captchaCleanup", 5*time.Minute, func(ctx context.Context) error {
 		return runCaptchaCleanupTick(ctx, bot)
 	})
-	jobs.Register("captchaUnmute", 5*time.Minute, func(context.Context) error {
-		unmuteExpiredCaptchaUsers(bot)
+	jobs.Register("captchaUnmute", 5*time.Minute, func(ctx context.Context) error {
+		unmuteExpiredCaptchaUsers(ctx, bot)
 		return nil
 	})
 }

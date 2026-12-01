@@ -708,7 +708,7 @@ func TestCaptchaFailureMuteIsLiftedAfter24Hours(t *testing.T) {
 	if settled, _, err := settleCaptchaAttempt(bot, attempt, captchaFailed(captchaFailedTimeout, "mute")); !settled || err != nil {
 		t.Fatalf("settleCaptchaAttempt() = (%v, %v), want (true, nil)", settled, err)
 	}
-	unmuteExpiredCaptchaUsers(bot)
+	unmuteExpiredCaptchaUsers(context.Background(), bot)
 	// The worker also lifts other chats' due unmutes; count this chat's.
 	if calls := callsToChat(client, "restrictChatMember", attempt.ChatID); len(calls) != 1 {
 		t.Fatalf("restrictChatMember calls = %d, want the mute only before 24h", len(calls))
@@ -719,7 +719,7 @@ func TestCaptchaFailureMuteIsLiftedAfter24Hours(t *testing.T) {
 		Update("unmute_at", time.Now().Add(-time.Minute)).Error; err != nil {
 		t.Fatalf("move unmute_at error = %v", err)
 	}
-	unmuteExpiredCaptchaUsers(bot)
+	unmuteExpiredCaptchaUsers(context.Background(), bot)
 	calls := callsToChat(client, "restrictChatMember", attempt.ChatID)
 	if len(calls) != 2 {
 		t.Fatalf("restrictChatMember calls = %d, want the mute and its lift", len(calls))
@@ -1067,7 +1067,7 @@ func TestRejoinAfterLeavingWithAScheduledUnmuteIsNotUnmutedMidChallenge(t *testi
 		Update("unmute_at", time.Now().Add(-time.Minute)).Error; err != nil {
 		t.Fatalf("move unmute_at error = %v", err)
 	}
-	unmuteExpiredCaptchaUsers(bot)
+	unmuteExpiredCaptchaUsers(context.Background(), bot)
 	if calls := callsToChat(client, "restrictChatMember", chat.Id); len(calls) != mutes {
 		t.Fatalf("restrictChatMember calls = %d, want %d: no unmute during the challenge", len(calls), mutes)
 	}
@@ -1141,7 +1141,7 @@ func TestUnmuteWorkerKeepsTheMuteOfAPendingChallenge(t *testing.T) {
 		t.Fatalf("CreateMutedUser() error = %v", err)
 	}
 
-	unmuteExpiredCaptchaUsers(bot)
+	unmuteExpiredCaptchaUsers(context.Background(), bot)
 	if calls := callsToChat(client, "restrictChatMember", attempt.ChatID); len(calls) != 0 {
 		t.Fatalf("restrictChatMember calls = %d, want the member kept muted", len(calls))
 	}
@@ -1201,6 +1201,28 @@ func TestCaptchaMuteThatLandsAfterTheLeaveIsLifted(t *testing.T) {
 	}
 	if users, err := captcha.GetMutedUsersForChat(chat.Id); err != nil || len(users) != 0 {
 		t.Fatalf("scheduled unmutes = (%+v, %v), want none", users, err)
+	}
+}
+
+// A cancelled unmute sweep stops, so a shutdown does not wait on its batch,
+// and the due unmute stays for the next run.
+func TestUnmuteSweepStopsWhenCancelled(t *testing.T) {
+	client := newModuleBotClient()
+	bot := newModuleTestBot(client)
+	chatID := uniqueModuleChatID()
+	if err := captcha.CreateMutedUser(42, chatID, time.Now().Add(-time.Minute)); err != nil {
+		t.Fatalf("CreateMutedUser() error = %v", err)
+	}
+	t.Cleanup(func() { _ = captcha.DeleteMutedUser(42, chatID) })
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	unmuteExpiredCaptchaUsers(ctx, bot)
+	if calls := callsToChat(client, "restrictChatMember", chatID); len(calls) != 0 {
+		t.Fatalf("restrictChatMember calls = %d, want none after cancellation", len(calls))
+	}
+	if row, err := captcha.GetMutedUser(42, chatID); err != nil || row == nil {
+		t.Fatalf("scheduled unmute = (%+v, %v), want it kept for the next run", row, err)
 	}
 }
 
