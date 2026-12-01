@@ -6,7 +6,7 @@
 # code). A buggy model that stops failing means the spec no longer describes
 # the bug it was written for.
 # Add every new TLA+ model in formal/ to MODELS; the array is not discovered automatically.
-# Lean proofs in formal/ are not built in CI.
+# Lean proofs in formal/ are not built in CI; formal/README.md says how to build them.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -18,6 +18,16 @@ JAVA_IMAGE="eclipse-temurin@sha256:227118764cccd3c3294617061aaa93a08309c63a395ee
 MODELS=(
   "formal/antiflood|FloodReset.tla|FloodResetFixed.cfg|pass"
   "formal/antiflood|FloodReset.tla|FloodResetBuggy.cfg|ProgressInv"
+  "formal/captcha|MemberHold.tla|MemberHoldFixedKick.cfg|pass"
+  "formal/captcha|MemberHold.tla|MemberHoldFixedMute.cfg|pass"
+  "formal/captcha|MemberHold.tla|MemberHoldBuggy.cfg|LeaveSettlesOwn"
+  "formal/captcha|MemberHold.tla|MemberHoldBuggyGone.cfg|GoneGetsNothing"
+  "formal/captcha|MemberHold.tla|MemberHoldNoGoneCheck.cfg|GoneGetsNothing"
+  "formal/captcha|MemberHold.tla|MemberHoldNoLeaveFence.cfg|LeaveSettlesOwn"
+  "formal/captcha|MemberHold.tla|MemberHoldNoLeaveRelease.cfg|NoStuckMute"
+  "formal/captcha|MemberHold.tla|MemberHoldNoMemberLock.cfg|NoStuckMute"
+  # A known, unfixed gap (formal/README.md): the captcha can lift an admin's mute.
+  "formal/captcha|MemberHold.tla|MemberHoldAdminMute.cfg|AdminMuteKept"
 )
 
 sha256() {
