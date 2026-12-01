@@ -3,6 +3,7 @@ package ratelimit
 import (
 	"context"
 	"errors"
+	"math"
 	"net/http"
 	"sync"
 	"time"
@@ -21,9 +22,9 @@ const (
 	// limiter has been idle.
 	DefaultSendBurst = 5
 	// MaxSendRetryAfter caps how long Do waits on a flood wait: the
-	// retry_after of its own 429, or a pause already running when it is
-	// called. A longer flood wait still pauses the limiter, but Do returns
-	// instead of holding its caller that long.
+	// retry_after of its own 429, or a pause running when it is called or
+	// beginning while it waits. A longer flood wait still pauses the
+	// limiter, but Do returns instead of holding its caller that long.
 	MaxSendRetryAfter = time.Minute
 )
 
@@ -81,15 +82,26 @@ func GlobalSendLimiter() *SendLimiter {
 }
 
 // Wait blocks until the limiter lets one send through or ctx ends, in which
-// case it returns ctx's error and takes no token.
+// case it returns ctx's error and takes no token. It waits out a pause of any
+// length.
 func (l *SendLimiter) Wait(ctx context.Context) error {
+	return l.wait(ctx, math.MaxInt64)
+}
+
+// wait is Wait, except that a pause with more than maxPause left ends it with
+// ErrSendPaused instead of a sleep: one running when it is called, or one
+// that begins while it waits for a token.
+func (l *SendLimiter) wait(ctx context.Context, maxPause time.Duration) error {
 	for {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		wait := l.reserve()
+		wait, paused := l.reserve()
 		if wait <= 0 {
 			return nil
+		}
+		if paused && wait > maxPause {
+			return ErrSendPaused
 		}
 		if err := l.sleep(ctx, wait); err != nil {
 			return err
@@ -98,14 +110,14 @@ func (l *SendLimiter) Wait(ctx context.Context) error {
 }
 
 // reserve takes a token and returns 0, or returns how long to wait before
-// asking again.
-func (l *SendLimiter) reserve() time.Duration {
+// asking again and whether that wait is a flood-wait pause.
+func (l *SendLimiter) reserve() (time.Duration, bool) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 
 	now := l.now()
 	if now.Before(l.pausedUntil) {
-		return l.pausedUntil.Sub(now)
+		return l.pausedUntil.Sub(now), true
 	}
 	if !l.last.IsZero() {
 		l.tokens += now.Sub(l.last).Seconds() * l.rate
@@ -116,13 +128,13 @@ func (l *SendLimiter) reserve() time.Duration {
 	l.last = now
 	if l.tokens >= 1 {
 		l.tokens--
-		return 0
+		return 0, false
 	}
 	wait := time.Duration((1 - l.tokens) / l.rate * float64(time.Second))
 	if wait <= 0 {
 		wait = time.Millisecond
 	}
-	return wait
+	return wait, false
 }
 
 // Pause lets nothing through for d, and the bucket starts empty when the
@@ -157,13 +169,11 @@ func (l *SendLimiter) PausedFor() time.Duration {
 // Do waits for a token and runs send. When Telegram answers 429 it pauses the
 // limiter for the retry_after it asks for and, when that is at most
 // MaxSendRetryAfter, waits and runs send once more. It returns send's last
-// error, ErrSendPaused when a pause longer than MaxSendRetryAfter is already
-// running, or ctx's error when ctx ends while it waits.
+// error, ErrSendPaused when a pause longer than MaxSendRetryAfter is running
+// when it is called or begins while it waits, or ctx's error when ctx ends
+// while it waits.
 func (l *SendLimiter) Do(ctx context.Context, send func() error) error {
-	if l.PausedFor() > MaxSendRetryAfter {
-		return ErrSendPaused
-	}
-	if err := l.Wait(ctx); err != nil {
+	if err := l.wait(ctx, MaxSendRetryAfter); err != nil {
 		return err
 	}
 	err := l.sendAndPause(send)
@@ -171,7 +181,7 @@ func (l *SendLimiter) Do(ctx context.Context, send func() error) error {
 	if !flooded || retryAfter > MaxSendRetryAfter {
 		return err
 	}
-	if waitErr := l.Wait(ctx); waitErr != nil {
+	if waitErr := l.wait(ctx, MaxSendRetryAfter); waitErr != nil {
 		return waitErr
 	}
 	return l.sendAndPause(send)

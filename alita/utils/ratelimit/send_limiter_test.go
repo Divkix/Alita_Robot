@@ -166,6 +166,35 @@ func TestSendLimiterDoRefusesDuringALongPause(t *testing.T) {
 	}
 }
 
+// A pause longer than MaxSendRetryAfter that another sender's 429 starts
+// while Do is already waiting for a token ends Do with ErrSendPaused: it does
+// not hold its caller for the whole pause, and it does not send.
+func TestSendLimiterDoGivesUpOnALongPauseThatBeginsWhileItWaits(t *testing.T) {
+	l, clock := newTestSendLimiter(25, 1)
+	if err := l.Wait(context.Background()); err != nil {
+		t.Fatalf("Wait() error = %v", err)
+	}
+	paused := false
+	l.sleep = func(ctx context.Context, d time.Duration) error {
+		if !paused {
+			paused = true
+			l.Pause(MaxSendRetryAfter + time.Minute)
+		}
+		return clock.Sleep(ctx, d)
+	}
+
+	ran := false
+	if err := l.Do(context.Background(), func() error { ran = true; return nil }); !errors.Is(err, ErrSendPaused) {
+		t.Fatalf("Do() error = %v, want ErrSendPaused", err)
+	}
+	if ran {
+		t.Fatal("send ran after waiting out a pause longer than MaxSendRetryAfter")
+	}
+	if got := clock.Elapsed(); got > MaxSendRetryAfter {
+		t.Fatalf("Do() waited %v, want at most MaxSendRetryAfter (%v)", got, MaxSendRetryAfter)
+	}
+}
+
 // A 429 on the retry pauses the limiter too, so the next sender does not run
 // straight into the same flood wait.
 func TestSendLimiterDoPausesOnASecond429(t *testing.T) {
