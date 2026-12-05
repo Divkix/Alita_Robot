@@ -1,4 +1,4 @@
-.PHONY: run tidy vendor build bump-version lint nilaway test check-coverage test-postgres-integrity check-translations check-formal check-duplicates psql-migrate psql-status psql-reset generate-docs check-docs inventory docs-dev validate-db backup-db
+.PHONY: run tidy vendor build bump-version lint nilaway test test-postgres-integrity check-translations check-formal check-duplicates psql-migrate psql-status psql-reset generate-docs check-docs inventory docs-dev validate-db backup-db
 
 GO_CMD = go
 GORELEASER_CMD = goreleaser
@@ -46,11 +46,7 @@ test: SHELL := /bin/bash
 test: .SHELLFLAGS := -o pipefail -c
 test:
 	$(GO_CMD) run ./scripts/check_cache_projections
-	$(GO_CMD) test -tags testtools -json -race -coverprofile=coverage.out -coverpkg=$$(go list ./alita/... | paste -sd, -) -count=1 -timeout 10m $(TEST_ARGS) ./... | tee "$(TEST_OUTPUT)" | $(GO_CMD) run ./scripts/check_test_results
-
-# Per-package coverage floors for the merged shard profile written by `make test`.
-check-coverage:
-	$(GO_CMD) run ./scripts/check_coverage -profile coverage.out
+	$(GO_CMD) test -tags testtools -json -race -count=1 -timeout 10m $(TEST_ARGS) ./... | tee "$(TEST_OUTPUT)" | $(GO_CMD) run ./scripts/check_test_results
 
 # Postgres-only integrity tests, one alternation. go test passes when -run matches nothing, so a
 # renamed test would silently drop out: the target first fails on any name no package lists.

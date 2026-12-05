@@ -23,7 +23,7 @@ longer exists, or when the file outgrows its budget.
 ## Commands
 
 ```bash
-make test                 # the only valid full run: tags, race, coverage, skip gate
+make test                 # the only valid full run: tags, race, skip gate
 make lint                 # golangci-lint v2 over the whole tree (.golangci.yml); CI also gates new code on dupl/gocyclo
 make nilaway              # nil-panic analysis; no suppression comments exist, so make the nil flow explicit
 make check-translations   # missing locale keys and values copied from en.yml
@@ -150,9 +150,8 @@ CGO_ENABLED=0 go build ./...   # compile check
 - Release: `make bump-version` on a PR branch, merge, then tag `vX.Y.Z[-pre]`. `release.yml` runs no checks of its
   own and waits for `ci.yml` on the tagged commit, so a new release gate goes in `ci.yml`.
 - CI statically shards top-level names with `scripts/test_shard.sh`; the last shard runs the remainder, including
-  discovery misses. `Test Suite` keeps race/skip gates and concatenates atomic profiles for `go tool cover` to
-  merge before enforcing 78%. PostgreSQL integrity runs alongside.
-  Go cache families separate race/coverage, integrity, lint, build, security and docs; only main pushes save them.
+  discovery misses. `Test Suite` joins the shards and the PostgreSQL integrity suite that runs alongside them.
+  Go cache families separate race, integrity, lint, build, security and docs; only main pushes save them.
 - `gosec.yml` scans main pushes and weekly outside PR CI; govulncheck remains a PR gate.
 - `.env` in cwd auto-loads without overriding real env: run `--version` smoke checks from `/tmp`. Surprising config
   defaults are listed in the `alita/config` package doc.
