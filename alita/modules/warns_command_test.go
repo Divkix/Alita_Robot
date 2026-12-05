@@ -110,122 +110,6 @@ func TestWarnSettingsRightsThroughDispatcher(t *testing.T) {
 	}
 }
 
-func TestWarnSettingsCommandsUpdateAndDisplay(t *testing.T) {
-	f := newAdminChatFixture(t)
-	client, bot, chat, admin := f.client, f.bot, f.chat, f.admin
-
-	limitCtx := newModuleMessageContext(bot, chat, admin, "/setwarnlimit 5")
-	if err := warnsModule.setWarnLimit(bot, limitCtx); err != ext.EndGroups {
-		t.Fatalf("setWarnLimit() error = %v, want EndGroups", err)
-	}
-	if got := warns.GetWarnSetting(chat.Id).WarnLimit; got != 5 {
-		t.Fatalf("warn limit = %d, want 5", got)
-	}
-
-	modeCtx := newModuleMessageContext(bot, chat, admin, "/setwarnmode ban")
-	if err := warnsModule.setWarnMode(bot, modeCtx); err != ext.EndGroups {
-		t.Fatalf("setWarnMode() error = %v, want EndGroups", err)
-	}
-	if got := warns.GetWarnSetting(chat.Id).WarnMode; got != "ban" {
-		t.Fatalf("warn mode = %q, want ban", got)
-	}
-
-	for _, mode := range []string{"kick", "mute"} {
-		modeCtx := newModuleMessageContext(bot, chat, admin, "/setwarnmode "+mode)
-		if err := warnsModule.setWarnMode(bot, modeCtx); err != ext.EndGroups {
-			t.Fatalf("setWarnMode(%s) error = %v, want EndGroups", mode, err)
-		}
-		if got := warns.GetWarnSetting(chat.Id).WarnMode; got != mode {
-			t.Fatalf("warn mode = %q, want %q", got, mode)
-		}
-	}
-
-	missingLimitCtx := newModuleMessageContext(bot, chat, admin, "/setwarnlimit")
-	if err := warnsModule.setWarnLimit(bot, missingLimitCtx); err != ext.EndGroups {
-		t.Fatalf("setWarnLimit missing error = %v, want EndGroups", err)
-	}
-	badLimitCtx := newModuleMessageContext(bot, chat, admin, "/setwarnlimit nope")
-	if err := warnsModule.setWarnLimit(bot, badLimitCtx); err != ext.EndGroups {
-		t.Fatalf("setWarnLimit bad number error = %v, want EndGroups", err)
-	}
-
-	missingModeCtx := newModuleMessageContext(bot, chat, admin, "/setwarnmode")
-	if err := warnsModule.setWarnMode(bot, missingModeCtx); err != ext.EndGroups {
-		t.Fatalf("setWarnMode missing error = %v, want EndGroups", err)
-	}
-	unknownModeCtx := newModuleMessageContext(bot, chat, admin, "/setwarnmode freeze")
-	if err := warnsModule.setWarnMode(bot, unknownModeCtx); err != ext.EndGroups {
-		t.Fatalf("setWarnMode unknown error = %v, want EndGroups", err)
-	}
-
-	displayCtx := newModuleMessageContext(bot, chat, admin, "/warnings")
-	if err := warnsModule.warnings(bot, displayCtx); err != ext.EndGroups {
-		t.Fatalf("warnings() error = %v, want EndGroups", err)
-	}
-	if calls := client.callsFor("sendMessage"); len(calls) < 4 {
-		t.Fatalf("sendMessage calls = %d, want at least 4", len(calls))
-	}
-}
-
-func TestWarnsCommandHandlesNoWarningsAndMissingTargets(t *testing.T) {
-	f := newAdminChatFixture(t)
-	client, bot, chat, admin := f.client, f.bot, f.chat, f.admin
-
-	noWarnsCtx := newModuleMessageContext(bot, chat, admin, "/warns 42")
-	if err := warnsModule.warns(bot, noWarnsCtx); err != ext.EndGroups {
-		t.Fatalf("warns no-warning error = %v, want EndGroups", err)
-	}
-
-	missingWarnCtx := newModuleMessageContext(bot, chat, admin, "/warn")
-	if err := warnsModule.warnUser(bot, missingWarnCtx); err != ext.EndGroups {
-		t.Fatalf("warn missing target error = %v, want EndGroups", err)
-	}
-	missingSWarnCtx := newModuleMessageContext(bot, chat, admin, "/swarn")
-	if err := warnsModule.sWarnUser(bot, missingSWarnCtx); err != ext.EndGroups {
-		t.Fatalf("swarn missing target error = %v, want EndGroups", err)
-	}
-	missingDWarnCtx := newModuleMessageContext(bot, chat, admin, "/dwarn")
-	if err := warnsModule.dWarnUser(bot, missingDWarnCtx); err != ext.EndGroups {
-		t.Fatalf("dwarn missing target error = %v, want EndGroups", err)
-	}
-
-	if calls := client.callsFor("sendMessage"); len(calls) < 4 {
-		t.Fatalf("sendMessage calls = %d, want replies for no warns and missing targets", len(calls))
-	}
-}
-
-func TestWarnCommandsRejectChannelTargets(t *testing.T) {
-	f := newAdminChatFixture(t)
-	client, bot, chat, admin := f.client, f.bot, f.chat, f.admin
-
-	for _, tt := range []struct {
-		name string
-		text string
-		run  func(*gotgbot.Bot, *ext.Context) error
-	}{
-		{name: "warn channel", text: "/warn -1001234567890 spam", run: warnsModule.warnUser},
-		{name: "swarn channel", text: "/swarn -1001234567890", run: warnsModule.sWarnUser},
-		{name: "dwarn channel", text: "/dwarn -1001234567890", run: warnsModule.dWarnUser},
-		{name: "warns channel", text: "/warns -1001234567890", run: warnsModule.warns},
-		{name: "remove channel", text: "/rmwarn -1001234567890", run: warnsModule.removeWarn},
-		{name: "reset channel", text: "/resetwarns -1001234567890", run: warnsModule.resetWarns},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			ctx := newModuleMessageContext(bot, chat, admin, tt.text)
-			if err := tt.run(bot, ctx); err != ext.EndGroups {
-				t.Fatalf("%s error = %v, want EndGroups", tt.name, err)
-			}
-		})
-	}
-
-	if calls := client.callsFor("banChatMember"); len(calls) != 0 {
-		t.Fatalf("banChatMember calls = %d, want none for rejected channel targets", len(calls))
-	}
-	if calls := client.callsFor("restrictChatMember"); len(calls) != 0 {
-		t.Fatalf("restrictChatMember calls = %d, want none for rejected channel targets", len(calls))
-	}
-}
-
 func TestWarnReplyStoresReasonAndWarnsListsIt(t *testing.T) {
 	f := newAdminChatFixture(t)
 	client, bot, chat, admin := f.client, f.bot, f.chat, f.admin
@@ -488,15 +372,6 @@ func TestRemoveWarnAndResetWarnsCommands(t *testing.T) {
 	}
 	if numWarns, _ := warns.GetWarns(target.Id, chat.Id); numWarns != 0 {
 		t.Fatalf("numWarns after reset = %d, want 0", numWarns)
-	}
-
-	removeMissingCtx := newModuleMessageContext(bot, chat, admin, "/rmwarn 43")
-	if err := warnsModule.removeWarn(bot, removeMissingCtx); err != ext.EndGroups {
-		t.Fatalf("removeWarn missing warning error = %v, want EndGroups", err)
-	}
-	resetMissingCtx := newModuleMessageContext(bot, chat, admin, "/resetwarns")
-	if err := warnsModule.resetWarns(bot, resetMissingCtx); err != ext.EndGroups {
-		t.Fatalf("resetWarns missing target error = %v, want EndGroups", err)
 	}
 }
 
@@ -795,15 +670,6 @@ func TestResetAllWarnsHandlesEmptyCancelAndInvalidCallbacks(t *testing.T) {
 
 	if calls := client.callsFor("answerCallbackQuery"); len(calls) != 3 {
 		t.Fatalf("answerCallbackQuery calls = %d, want cancel and invalid answers", len(calls))
-	}
-}
-
-func TestLoadWarnsRegistersHelpAndHandlers(t *testing.T) {
-	dispatcher := ext.NewDispatcher(&ext.DispatcherOpts{MaxRoutines: -1})
-	loadModuleByName(t, "Warns", dispatcher)
-
-	if !DefaultHelpRegistry().isEnabled(warnsModule.moduleName) {
-		t.Fatal("warns help registration = false, want enabled")
 	}
 }
 

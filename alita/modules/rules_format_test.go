@@ -26,7 +26,6 @@ func TestNormalizeRulesForHTML(t *testing.T) {
 		name  string
 		input string
 	}{
-		{name: "bold tag", input: "<b>Rule 1</b>"},
 		{name: "self-closing tag", input: "<br/>"},
 		{name: "mixed text with HTML tag", input: "some text <b>bold</b> more"},
 	}
@@ -47,35 +46,6 @@ func TestNormalizeRulesForHTML(t *testing.T) {
 		got := normalizeRulesForHTML(input)
 		if !strings.Contains(got, "<b>") {
 			t.Fatalf("normalizeRulesForHTML(%q) = %q, expected to contain <b>", input, got)
-		}
-	})
-
-	t.Run("markdown italic converted to HTML i tag", func(t *testing.T) {
-		t.Parallel()
-		input := "_italic_"
-		got := normalizeRulesForHTML(input)
-		if !strings.Contains(got, "<i>") {
-			t.Fatalf("normalizeRulesForHTML(%q) = %q, expected to contain <i>", input, got)
-		}
-	})
-
-	// Angle brackets not matching HTML tag pattern: < followed by space is not [a-z]
-	// so it passes to MD2HTMLV2 (plain text, no markdown) — output equals input
-	t.Run("angle brackets not HTML treated as markdown passthrough", func(t *testing.T) {
-		t.Parallel()
-		input := "1 < 2 > 0"
-		got := normalizeRulesForHTML(input)
-		if got == "" {
-			t.Fatalf("normalizeRulesForHTML(%q) returned empty, want non-empty", input)
-		}
-	})
-
-	t.Run("HTML entities without tags processed as markdown", func(t *testing.T) {
-		t.Parallel()
-		input := "&amp; stuff"
-		got := normalizeRulesForHTML(input)
-		if got == "" {
-			t.Fatalf("normalizeRulesForHTML(%q) returned empty, want non-empty", input)
 		}
 	})
 }

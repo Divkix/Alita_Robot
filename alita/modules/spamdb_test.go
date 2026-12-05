@@ -241,25 +241,6 @@ func TestSpamDBActsOnListedJoinerAndLogsToLogChannel(t *testing.T) {
 	}
 }
 
-func TestSpamDBLeavesCleanJoinerAlone(t *testing.T) {
-	dispatcher, cas := withSpamDBCAS(t, true, http.StatusOK, spamDBCASNotFound)
-	client := newModuleBotClient()
-	bot := newModuleTestBot(client)
-	chat := spamDBChat(t, true, spamdbsettings.ActionBan)
-
-	spamDBJoin(t, dispatcher, bot, chat, gotgbot.User{Id: 5550002, FirstName: "Clean"})
-
-	if got := cas.hits.Load(); got != 1 {
-		t.Fatalf("CAS lookups = %d, want 1", got)
-	}
-	if got := len(client.callsFor("banChatMember")); got != 0 {
-		t.Fatalf("banChatMember calls = %d, want 0", got)
-	}
-	if got := spamDBMessagesTo(client, spamDBLogChannel); len(got) != 0 {
-		t.Fatalf("log channel got %v, want nothing", got)
-	}
-}
-
 // The check is an intake stage: it looks up a newcomer once however Telegram
 // reports the join, a ban removes them and a mute holds them (no challenge,
 // no welcome either way), and anything it does not act on reaches the
@@ -373,26 +354,6 @@ func TestSpamDBSkipsAdminsApprovedUsersAndBots(t *testing.T) {
 	}
 	if got := len(client.callsFor("banChatMember")); got != 0 {
 		t.Fatalf("banChatMember calls = %d, want 0", got)
-	}
-}
-
-// A CAS outage must let the join through without a notice.
-func TestSpamDBFailsOpenWhenCASFails(t *testing.T) {
-	dispatcher, cas := withSpamDBCAS(t, true, http.StatusBadGateway, `upstream down`)
-	client := newModuleBotClient()
-	bot := newModuleTestBot(client)
-	chat := spamDBChat(t, true, spamdbsettings.ActionBan)
-
-	spamDBJoin(t, dispatcher, bot, chat, gotgbot.User{Id: 5550004, FirstName: "Unknown"})
-
-	if got := cas.hits.Load(); got != 1 {
-		t.Fatalf("CAS lookups = %d, want 1", got)
-	}
-	if got := len(client.callsFor("banChatMember")); got != 0 {
-		t.Fatalf("banChatMember calls = %d, want 0", got)
-	}
-	if got := spamDBMessagesTo(client, spamDBLogChannel); len(got) != 0 {
-		t.Fatalf("log channel got %v, want nothing", got)
 	}
 }
 

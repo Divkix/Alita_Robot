@@ -103,20 +103,29 @@ func TestSendRulesUsesPrivateButtonWhenEnabled(t *testing.T) {
 	}
 }
 
-func TestRulesButtonAcceptsThirtyUnicodeCharacters(t *testing.T) {
-	client := newModuleBotClient()
-	bot := newModuleTestBot(client)
-	chatID := uniqueModuleChatID()
-	chat := gotgbot.Chat{Id: chatID, Type: "supergroup", Title: "Rules Chat"}
-	user := gotgbot.User{Id: 777000, FirstName: "Telegram"}
-	buttonText := strings.Repeat("界", 30)
-	ctx := newModuleMessageContext(bot, chat, user, "/rulesbtn "+buttonText)
+// The button text is capped at 30 characters, counted as runes, not bytes.
+func TestRulesButtonLengthLimit(t *testing.T) {
+	for _, tt := range []struct {
+		name, text, want string
+	}{
+		{name: "thirty unicode characters", text: strings.Repeat("界", 30), want: strings.Repeat("界", 30)},
+		{name: "thirty-one characters", text: strings.Repeat("x", 31), want: ""},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			client := newModuleBotClient()
+			bot := newModuleTestBot(client)
+			chatID := uniqueModuleChatID()
+			chat := gotgbot.Chat{Id: chatID, Type: "supergroup", Title: "Rules Chat"}
+			user := gotgbot.User{Id: 777000, FirstName: "Telegram"}
 
-	if err := rulesModule.rulesBtn(bot, ctx); err != ext.EndGroups {
-		t.Fatalf("rulesBtn() error = %v, want EndGroups", err)
-	}
-	if got := rules.GetChatRulesInfo(chatID).RulesBtn; got != buttonText {
-		t.Fatalf("stored rules button = %q, want %q", got, buttonText)
+			ctx := newModuleMessageContext(bot, chat, user, "/rulesbtn "+tt.text)
+			if err := rulesModule.rulesBtn(bot, ctx); err != ext.EndGroups {
+				t.Fatalf("rulesBtn() error = %v, want EndGroups", err)
+			}
+			if got := rules.GetChatRulesInfo(chatID).RulesBtn; got != tt.want {
+				t.Fatalf("stored rules button = %q, want %q", got, tt.want)
+			}
+		})
 	}
 }
 
@@ -150,23 +159,6 @@ func TestRulesButtonSetViewAndReset(t *testing.T) {
 
 	if calls := client.callsFor("sendMessage"); len(calls) != 3 {
 		t.Fatalf("sendMessage calls = %d, want 3", len(calls))
-	}
-}
-
-func TestRulesButtonRejectsOverlongText(t *testing.T) {
-	client := newModuleBotClient()
-	bot := newModuleTestBot(client)
-	chatID := uniqueModuleChatID()
-	chat := gotgbot.Chat{Id: chatID, Type: "supergroup", Title: "Rules Chat"}
-	user := gotgbot.User{Id: 777000, FirstName: "Telegram"}
-	longButton := strings.Repeat("x", 31)
-
-	ctx := newModuleMessageContext(bot, chat, user, "/rulesbutton "+longButton)
-	if err := rulesModule.rulesBtn(bot, ctx); err != ext.EndGroups {
-		t.Fatalf("rulesBtn overlong error = %v, want EndGroups", err)
-	}
-	if got := rules.GetChatRulesInfo(chatID).RulesBtn; got != "" {
-		t.Fatalf("RulesBtn = %q, want overlong text rejected", got)
 	}
 }
 

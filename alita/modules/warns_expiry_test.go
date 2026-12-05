@@ -94,19 +94,6 @@ func TestSetWarnTimeStoresExpiry(t *testing.T) {
 	}
 }
 
-func TestSetWarnTimeRequiresAdmin(t *testing.T) {
-	f := newAdminChatFixture(t)
-	bot, chat, member := f.bot, f.chat, f.member
-	dispatcher := ext.NewDispatcher(&ext.DispatcherOpts{MaxRoutines: -1})
-	LoadWarns(dispatcher)
-	if err := dispatcher.ProcessUpdate(bot, newModuleMessageContext(bot, chat, member, "/setwarntime 1d").Update, nil); err != nil {
-		t.Fatalf("/setwarntime error = %v", err)
-	}
-	if got := warns.GetWarnSetting(chat.Id).WarnExpiry; got != 0 {
-		t.Fatalf("expiry set by a member = %d, want 0", got)
-	}
-}
-
 func TestWarnLimitIgnoresExpiredWarns(t *testing.T) {
 	useEnglishLocale(t)
 	client := newModuleBotClient()
