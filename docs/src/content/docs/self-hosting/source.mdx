@@ -133,7 +133,7 @@ GOOS=windows GOARCH=amd64 go build -o alita_robot_windows_amd64.exe .
 | `lint` | `make lint` | Run golangci-lint for code quality |
 | `tidy` | `make tidy` | Clean and download go.mod dependencies |
 | `vendor` | `make vendor` | Vendor dependencies |
-| `test` | `make test` | Run test suite (SQLite + miniredis; `-tags testtools -race -coverprofile=coverage.out`) |
+| `test` | `make test` | Run test suite (SQLite + miniredis; `-tags testtools -race`) |
 | `test-postgres-integrity` | `make test-postgres-integrity` | Run the Postgres-only integrity tests (needs `DATABASE_URL` and `ALITA_TEST_DATABASE=true`) |
 | `psql-migrate` | `make psql-migrate` | Apply database migrations |
 | `psql-status` | `make psql-status` | Check migration status |

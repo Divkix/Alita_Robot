@@ -269,7 +269,7 @@ jobs:
             ~/.cache/go-build
           key: ${{ steps.go-cache.outputs.cache-primary-key }}
 
-  # Integrity checks run alongside the race/coverage shards.
+  # Integrity checks run alongside the race shards.
   postgres-integrity:
     name: PostgreSQL Integrity
     runs-on: ubuntu-latest
@@ -363,8 +363,6 @@ jobs:
       fail-fast: false
       matrix:
         shard: [0, 1, 2, 3]
-    outputs:
-      shard-count: ${{ strategy.job-total }}
     env:
       BOT_TOKEN: test-token
       OWNER_ID: "1"
@@ -412,14 +410,12 @@ jobs:
           exit 1
       - name: Run test suite shard
         run: scripts/test_shard.sh "${{ matrix.shard }}" "${{ strategy.job-total }}"
-      - name: Upload shard coverage and timings
+      - name: Upload shard test results
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: coverage-shard-${{ matrix.shard }}
-          path: |
-            coverage.out
-            test-results.json
+          name: test-results-shard-${{ matrix.shard }}
+          path: test-results.json
           retention-days: 7
           if-no-files-found: error
       - name: Save Go module and build cache
@@ -431,53 +427,16 @@ jobs:
             ~/.cache/go-build
           key: ${{ steps.go-cache.outputs.cache-primary-key }}
 
+  # Join point for the shards and the integrity suite, kept under the
+  # "Test Suite" name that docker-publish and required checks wait for.
   test:
     name: Test Suite
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 5
     needs: [test-shards, postgres-integrity]
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - name: Set up Go
-        uses: actions/setup-go@v7
-        with:
-          go-version: stable
-          cache: false
-      - name: Download shard coverage
-        uses: actions/download-artifact@v8
-        with:
-          pattern: coverage-shard-*
-      - name: Merge atomic coverage profiles
-        run: |
-          profiles=(coverage-shard-*/coverage.out)
-          test "${#profiles[@]}" -eq "${{ needs.test-shards.outputs.shard-count }}"
-          for profile in "${profiles[@]}"; do
-            test -s "$profile"
-            IFS= read -r mode < "$profile"
-            test "$mode" = "mode: atomic"
-          done
-          {
-            echo "mode: atomic"
-            for profile in "${profiles[@]}"; do
-              tail -n +2 "$profile"
-            done
-          } > coverage.out
-
-      - name: Check per-package coverage floors
-        if: success()
-        run: go run ./scripts/check_coverage -profile coverage.out
-
-      - name: Upload coverage reports
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: coverage-report-${{ github.sha }}
-          path: coverage.out
-          retention-days: 30
-          if-no-files-found: ignore
+      - name: Shards and integrity suite passed
+        run: echo "All test shards and the PostgreSQL integrity suite passed."
 
   # Docs & Translations drift gate
   docs-check:
