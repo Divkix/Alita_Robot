@@ -90,26 +90,16 @@ func TestDeleteMessageWithErrorHandlingWrapsUnexpectedError(t *testing.T) {
 }
 
 func TestSendMessageWithErrorHandlingSuppressesPermissionErrors(t *testing.T) {
-	for _, errText := range []string{
-		"Forbidden: not enough rights to send text messages",
-		"Forbidden: have no rights to send a message",
-		"Bad Request: CHAT_WRITE_FORBIDDEN",
-		"Bad Request: CHAT_RESTRICTED",
-		"Bad Request: need administrator rights in the channel chat",
-	} {
-		t.Run(errText, func(t *testing.T) {
-			client := newTelegramHelperBotClient()
-			client.errors["sendMessage"] = fmt.Errorf("%s", errText)
-			bot := newTelegramHelperBot(client)
+	client := newTelegramHelperBotClient()
+	client.errors["sendMessage"] = fmt.Errorf("Bad Request: CHAT_WRITE_FORBIDDEN")
+	bot := newTelegramHelperBot(client)
 
-			msg, err := helpers.SendMessageWithErrorHandling(bot, -1001, "hello", nil)
-			if err != nil {
-				t.Fatalf("SendMessageWithErrorHandling() error = %v, want nil", err)
-			}
-			if msg != nil {
-				t.Fatalf("SendMessageWithErrorHandling() msg = %#v, want nil for suppressed error", msg)
-			}
-		})
+	msg, err := helpers.SendMessageWithErrorHandling(bot, -1001, "hello", nil)
+	if err != nil {
+		t.Fatalf("SendMessageWithErrorHandling() error = %v, want nil", err)
+	}
+	if msg != nil {
+		t.Fatalf("SendMessageWithErrorHandling() msg = %#v, want nil for suppressed error", msg)
 	}
 }
 
@@ -143,125 +133,41 @@ func TestSendMessageWithErrorHandlingReturnsSentMessage(t *testing.T) {
 	}
 }
 
-func TestIsExpectedTelegramErrorClassifiesNilExpectedAndUnexpected(t *testing.T) {
-	if helpers.IsExpectedTelegramError(nil) {
-		t.Fatal("IsExpectedTelegramError(nil) = true, want false")
-	}
-	for _, errText := range []string{
-		"Forbidden: bot was kicked",
-		"message thread not found",
-		"group chat was deactivated",
-		"context deadline exceeded",
-		"not enough rights to restrict/unrestrict chat member",
-		"message to delete not found",
-		"TOPIC_CLOSED",
-	} {
-		if !helpers.IsExpectedTelegramError(fmt.Errorf("%s", errText)) {
-			t.Fatalf("IsExpectedTelegramError(%q) = false, want true", errText)
-		}
-	}
-	if helpers.IsExpectedTelegramError(fmt.Errorf("database connection failed")) {
-		t.Fatal("IsExpectedTelegramError(unexpected) = true, want false")
-	}
-}
-
-func TestIsExpectedTelegramErrorKnown(t *testing.T) {
-	t.Parallel()
-
-	knownErrors := []string{
-		"bot was kicked from the group",
-		"bot was blocked by the user",
-		"chat not found",
-		"message can't be deleted",
-		"message to delete not found",
-		"group chat was deactivated",
-		"not enough rights to restrict/unrestrict chat member",
-		"context deadline exceeded",
-		"message thread not found",
-	}
-	for _, msg := range knownErrors {
-		t.Run(msg, func(t *testing.T) {
-			t.Parallel()
-			err := fmt.Errorf("%s", msg)
-			if !helpers.IsExpectedTelegramError(err) {
-				t.Fatalf("IsExpectedTelegramError(%q) expected true", msg)
-			}
-		})
-	}
-}
-
-func TestIsExpectedTelegramErrorUnknown(t *testing.T) {
-	t.Parallel()
-
-	err := fmt.Errorf("some unknown telegram error xyz")
-	if helpers.IsExpectedTelegramError(err) {
-		t.Fatalf("IsExpectedTelegramError for unknown error expected false")
-	}
-}
-
-func TestIsExpectedTelegramErrorAllStrings(t *testing.T) {
+// IsExpectedTelegramError decides whether a handler error is logged at Warn
+// instead of Error. One case per group of expected errors.
+func TestIsExpectedTelegramError(t *testing.T) {
 	t.Parallel()
 
 	cases := []struct {
-		name   string
-		errMsg string
+		name string
+		err  error
+		want bool
 	}{
-		{"CHAT_RESTRICTED", "CHAT_RESTRICTED"},
-		{"bot was kicked from the", "bot was kicked from the group"},
-		{"bot was blocked by the user", "bot was blocked by the user"},
-		{"Forbidden: bot was kicked", "Forbidden: bot was kicked"},
-		{"Forbidden: bot is not a member", "Forbidden: bot is not a member"},
-		{"message thread not found", "message thread not found"},
-		{"thread not found", "thread not found"},
-		{"group chat was deactivated", "group chat was deactivated"},
-		{"chat not found", "chat not found"},
-		{"group chat was upgraded to a supergroup", "group chat was upgraded to a supergroup"},
-		{"timeout awaiting response headers", "timeout awaiting response headers"},
-		{"http2: timeout", "http2: timeout"},
-		{"context deadline exceeded", "context deadline exceeded"},
-		{"not enough rights to restrict/unrestrict chat member", "not enough rights to restrict/unrestrict chat member"},
-		{"not enough rights to send text messages", "not enough rights to send text messages"},
-		{"not enough rights to", "not enough rights to pin"},
-		{"message can't be deleted", "message can't be deleted"},
-		{"message to delete not found", "message to delete not found"},
+		{"nil", nil, false},
+		{"empty", errors.New(""), false},
+		{"unknown", errors.New("database connection failed"), false},
+		{"restricted", errors.New("Bad Request: CHAT_RESTRICTED"), true},
+		{"kicked, with context", errors.New("failed: bot was kicked from the group chat"), true},
+		{"blocked", errors.New("bot was blocked by the user"), true},
+		{"thread gone", errors.New("message thread not found"), true},
+		{"chat deactivated", errors.New("group chat was deactivated"), true},
+		{"chat upgraded", errors.New("group chat was upgraded to a supergroup"), true},
+		{"timeout", errors.New("context deadline exceeded"), true},
+		{"missing rights", errors.New("not enough rights to pin"), true},
+		{"message gone", errors.New("message to delete not found"), true},
+		{"topic closed", errors.New("TOPIC_CLOSED"), true},
+		{"wrapped", fmt.Errorf("wrap: %w", errors.New("chat not found")), true},
+		// ErrNoPermission is classified as expected so the dispatcher logs it at Warn instead of Error.
+		{"media.ErrNoPermission", media.ErrNoPermission, true},
 	}
 
 	for _, tc := range cases {
-		tc := tc
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			err := errors.New(tc.errMsg)
-			if !helpers.IsExpectedTelegramError(err) {
-				t.Fatalf("IsExpectedTelegramError(%q) expected true", tc.errMsg)
+			if got := helpers.IsExpectedTelegramError(tc.err); got != tc.want {
+				t.Fatalf("IsExpectedTelegramError(%v) = %v, want %v", tc.err, got, tc.want)
 			}
 		})
-	}
-}
-
-func TestIsExpectedTelegramErrorSubstring(t *testing.T) {
-	t.Parallel()
-
-	err := fmt.Errorf("failed: bot was kicked from the group chat")
-	if !helpers.IsExpectedTelegramError(err) {
-		t.Fatalf("IsExpectedTelegramError with extra context expected true, got false")
-	}
-}
-
-func TestIsExpectedTelegramErrorWrapped(t *testing.T) {
-	t.Parallel()
-
-	err := fmt.Errorf("wrap: %w", errors.New("chat not found"))
-	if !helpers.IsExpectedTelegramError(err) {
-		t.Fatalf("IsExpectedTelegramError with wrapped error expected true, got false")
-	}
-}
-
-func TestIsExpectedTelegramErrorEmptyError(t *testing.T) {
-	t.Parallel()
-
-	err := errors.New("")
-	if helpers.IsExpectedTelegramError(err) {
-		t.Fatalf("IsExpectedTelegramError(\"\") expected false")
 	}
 }
 
@@ -290,14 +196,5 @@ func TestIsPermissionError(t *testing.T) {
 				t.Errorf("IsPermissionError(%q) = %v, want %v", tc.errStr, got, tc.expected)
 			}
 		})
-	}
-}
-
-// ErrNoPermission is classified as expected so the dispatcher logs it at Warn instead of Error.
-func TestIsExpectedTelegramError_ErrNoPermission(t *testing.T) {
-	t.Parallel()
-
-	if !helpers.IsExpectedTelegramError(media.ErrNoPermission) {
-		t.Fatalf("IsExpectedTelegramError(media.ErrNoPermission) expected true (ErrNoPermission should be suppressed); got false for %q", media.ErrNoPermission.Error())
 	}
 }

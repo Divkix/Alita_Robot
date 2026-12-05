@@ -36,7 +36,9 @@ func setupMonitoringDB(t *testing.T) {
 	}
 }
 
-func TestNewActivityMonitor_WithConfigOverrides(t *testing.T) {
+// The interval is configured in hours and the threshold in days; zero falls
+// back to the defaults instead of a zero interval or threshold.
+func TestNewActivityMonitorReadsConfig(t *testing.T) {
 	// Cannot run in parallel because it mutates global config.
 	if config.AppConfig == nil {
 		config.AppConfig = &config.Config{}
@@ -51,52 +53,26 @@ func TestNewActivityMonitor_WithConfigOverrides(t *testing.T) {
 		config.AppConfig.EnableAutoCleanup = origCleanup
 	}()
 
-	config.AppConfig.ActivityCheckInterval = 2
-	config.AppConfig.InactivityThresholdDays = 7
-	config.AppConfig.EnableAutoCleanup = true
+	for _, tc := range []struct {
+		name                        string
+		intervalHours, days         int
+		cleanup                     bool
+		wantInterval, wantThreshold time.Duration
+	}{
+		{"configured", 2, 7, true, 2 * time.Hour, 7 * 24 * time.Hour},
+		{"zero falls back to defaults", 0, 0, false, time.Hour, 30 * 24 * time.Hour},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			config.AppConfig.ActivityCheckInterval = tc.intervalHours
+			config.AppConfig.InactivityThresholdDays = tc.days
+			config.AppConfig.EnableAutoCleanup = tc.cleanup
 
-	am := NewActivityMonitor()
-
-	if am.checkInterval != 2*time.Hour {
-		t.Errorf("checkInterval: got %v, want %v", am.checkInterval, 2*time.Hour)
-	}
-	if am.inactivityThreshold != 7*24*time.Hour {
-		t.Errorf("inactivityThreshold: got %v, want %v", am.inactivityThreshold, 7*24*time.Hour)
-	}
-	if !am.enableAutoCleanup {
-		t.Errorf("enableAutoCleanup: got false, want true")
-	}
-}
-
-func TestNewActivityMonitor_ConfigZeroValues(t *testing.T) {
-	// Cannot run in parallel because it mutates global config.
-	if config.AppConfig == nil {
-		config.AppConfig = &config.Config{}
-		defer func() { config.AppConfig = nil }()
-	}
-	origInterval := config.AppConfig.ActivityCheckInterval
-	origThreshold := config.AppConfig.InactivityThresholdDays
-	origCleanup := config.AppConfig.EnableAutoCleanup
-	defer func() {
-		config.AppConfig.ActivityCheckInterval = origInterval
-		config.AppConfig.InactivityThresholdDays = origThreshold
-		config.AppConfig.EnableAutoCleanup = origCleanup
-	}()
-
-	config.AppConfig.ActivityCheckInterval = 0
-	config.AppConfig.InactivityThresholdDays = 0
-	config.AppConfig.EnableAutoCleanup = false
-
-	am := NewActivityMonitor()
-
-	if am.checkInterval != 1*time.Hour {
-		t.Errorf("checkInterval: got %v, want %v (default)", am.checkInterval, 1*time.Hour)
-	}
-	if am.inactivityThreshold != 30*24*time.Hour {
-		t.Errorf("inactivityThreshold: got %v, want %v (default)", am.inactivityThreshold, 30*24*time.Hour)
-	}
-	if am.enableAutoCleanup {
-		t.Errorf("enableAutoCleanup: got true, want false")
+			am := NewActivityMonitor()
+			if am.checkInterval != tc.wantInterval || am.inactivityThreshold != tc.wantThreshold || am.enableAutoCleanup != tc.cleanup {
+				t.Fatalf("monitor = interval %v, threshold %v, cleanup %v; want %v, %v, %v",
+					am.checkInterval, am.inactivityThreshold, am.enableAutoCleanup, tc.wantInterval, tc.wantThreshold, tc.cleanup)
+			}
+		})
 	}
 }
 

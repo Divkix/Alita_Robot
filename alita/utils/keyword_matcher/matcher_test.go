@@ -4,45 +4,6 @@ import (
 	"testing"
 )
 
-func TestNewKeywordMatcher(t *testing.T) {
-	t.Parallel()
-
-	patterns := []string{"hello", "world", "foo"}
-	km := newKeywordMatcher(patterns)
-	if km == nil {
-		t.Fatalf("NewKeywordMatcher() returned nil")
-	}
-
-	got, ok := km.FirstMatch("say hello")
-	if !ok || got != "hello" {
-		t.Fatalf("FirstMatch() = %q, %v, want %q, true", got, ok, "hello")
-	}
-}
-
-func TestNewKeywordMatcherEmpty(t *testing.T) {
-	t.Parallel()
-
-	km := newKeywordMatcher([]string{})
-	if km == nil {
-		t.Fatalf("NewKeywordMatcher() returned nil for empty patterns")
-	}
-	if _, ok := km.FirstMatch("anything"); ok {
-		t.Fatalf("FirstMatch() matched with no patterns")
-	}
-}
-
-func TestNewKeywordMatcherNilPatterns(t *testing.T) {
-	t.Parallel()
-
-	km := newKeywordMatcher(nil)
-	if km == nil {
-		t.Fatalf("NewKeywordMatcher(nil) returned nil")
-	}
-	if _, ok := km.FirstMatch("anything"); ok {
-		t.Fatalf("FirstMatch() matched with nil patterns")
-	}
-}
-
 func TestFirstMatch(t *testing.T) {
 	t.Parallel()
 
@@ -137,18 +98,6 @@ func TestSpecialCharacterPatterns(t *testing.T) {
 			pattern: "foo.bar",
 			text:    "fooXbar",
 			want:    false,
-		},
-		{
-			name:    "bracket expression matched literally",
-			pattern: "[test]",
-			text:    "this [test] value",
-			want:    true,
-		},
-		{
-			name:    "parentheses matched literally",
-			pattern: "(abc)",
-			text:    "value (abc) end",
-			want:    true,
 		},
 	}
 

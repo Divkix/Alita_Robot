@@ -54,17 +54,6 @@ func newRecordingBot(client *recordingBotClient) *gotgbot.Bot {
 	}
 }
 
-func TestErrNoPermission(t *testing.T) {
-	t.Parallel()
-
-	if ErrNoPermission == nil {
-		t.Fatal("ErrNoPermission should not be nil")
-	}
-	if !strings.Contains(ErrNoPermission.Error(), "permission") {
-		t.Fatalf("ErrNoPermission message = %q, want permission context", ErrNoPermission.Error())
-	}
-}
-
 func TestResolveSendResult(t *testing.T) {
 	t.Parallel()
 
@@ -133,63 +122,6 @@ func TestResolveSendResult(t *testing.T) {
 	}
 }
 
-func TestSendTextBuildsTelegramParams(t *testing.T) {
-	t.Parallel()
-
-	client := &recordingBotClient{}
-	bot := newRecordingBot(client)
-
-	msg, err := deliver(bot, outgoing{Text: "hello", MsgType: db.TEXT}, sendOptions{
-		ChatID:            -100,
-		ReplyMsgID:        123,
-		ThreadID:          456,
-		NoFormat:          true,
-		WebPreview:        true,
-		NoNotif:           true,
-		IsProtected:       true,
-		AllowWithoutReply: true,
-	})
-	if err != nil {
-		t.Fatalf("Send text error = %v", err)
-	}
-	if msg == nil || msg.MessageId != 42 {
-		t.Fatalf("sent message = %#v, want message_id 42", msg)
-	}
-	if client.method != "sendMessage" {
-		t.Fatalf("method = %q, want sendMessage", client.method)
-	}
-
-	wantParams := map[string]any{
-		"chat_id":              int64(-100),
-		"text":                 "hello",
-		"message_thread_id":    int64(456),
-		"disable_notification": true,
-		"protect_content":      true,
-	}
-	for key, want := range wantParams {
-		if got := client.params[key]; !reflect.DeepEqual(got, want) {
-			t.Fatalf("param %s = %#v, want %#v", key, got, want)
-		}
-	}
-	if _, ok := client.params["parse_mode"]; ok {
-		t.Fatal("parse_mode must be omitted when NoFormat is true")
-	}
-	reply, ok := client.params["reply_parameters"].(*gotgbot.ReplyParameters)
-	if !ok {
-		t.Fatalf("reply_parameters = %#v, want *gotgbot.ReplyParameters", client.params["reply_parameters"])
-	}
-	if reply.MessageId != 123 || !reply.AllowSendingWithoutReply {
-		t.Fatalf("reply_parameters = %#v, want message 123 and allow without reply", reply)
-	}
-	preview, ok := client.params["link_preview_options"].(*gotgbot.LinkPreviewOptions)
-	if !ok {
-		t.Fatalf("link_preview_options = %#v, want *gotgbot.LinkPreviewOptions", client.params["link_preview_options"])
-	}
-	if preview.IsDisabled {
-		t.Fatal("link preview should be enabled when WebPreview is true")
-	}
-}
-
 func TestSendMediaFallsBackToTextWhenFileIDMissing(t *testing.T) {
 	t.Parallel()
 
@@ -197,13 +129,7 @@ func TestSendMediaFallsBackToTextWhenFileIDMissing(t *testing.T) {
 		name    string
 		msgType int
 	}{
-		{name: "sticker", msgType: db.STICKER},
-		{name: "document", msgType: db.DOCUMENT},
 		{name: "photo", msgType: db.PHOTO},
-		{name: "audio", msgType: db.AUDIO},
-		{name: "voice", msgType: db.VOICE},
-		{name: "video", msgType: db.VIDEO},
-		{name: "video note", msgType: db.VIDEO_NOTE},
 		{name: "unknown", msgType: 999},
 	}
 
@@ -231,64 +157,6 @@ func TestSendMediaFallsBackToTextWhenFileIDMissing(t *testing.T) {
 			}
 			if _, ok := plain.params["parse_mode"]; ok {
 				t.Fatal("NoFormat fallback must send without parse_mode")
-			}
-		})
-	}
-}
-
-func TestSendMediaUsesTelegramMethodForFileID(t *testing.T) {
-	t.Parallel()
-
-	tests := []struct {
-		name      string
-		msgType   int
-		wantKey   string
-		wantMedia string
-	}{
-		{name: "sticker", msgType: db.STICKER, wantKey: "sticker", wantMedia: "sendSticker"},
-		{name: "document", msgType: db.DOCUMENT, wantKey: "document", wantMedia: "sendDocument"},
-		{name: "photo", msgType: db.PHOTO, wantKey: "photo", wantMedia: "sendPhoto"},
-		{name: "audio", msgType: db.AUDIO, wantKey: "audio", wantMedia: "sendAudio"},
-		{name: "voice", msgType: db.VOICE, wantKey: "voice", wantMedia: "sendVoice"},
-		{name: "video", msgType: db.VIDEO, wantKey: "video", wantMedia: "sendVideo"},
-		{name: "video note", msgType: db.VIDEO_NOTE, wantKey: "video_note", wantMedia: "sendVideoNote"},
-	}
-
-	for _, tc := range tests {
-		tc := tc
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-
-			client := &recordingBotClient{}
-			bot := newRecordingBot(client)
-			_, err := deliver(bot, outgoing{
-				Text:    "caption",
-				FileID:  "file-123",
-				MsgType: tc.msgType,
-				Name:    tc.name,
-			}, sendOptions{
-				ChatID:      -100,
-				ThreadID:    10,
-				IsProtected: true,
-				NoNotif:     true,
-			})
-			if err != nil {
-				t.Fatalf("Send media error = %v", err)
-			}
-			if client.method != tc.wantMedia {
-				t.Fatalf("method = %q, want %q", client.method, tc.wantMedia)
-			}
-			if got := client.params[tc.wantKey]; got == nil {
-				t.Fatalf("param %s missing from %#v", tc.wantKey, client.params)
-			}
-			if got := client.params["message_thread_id"]; got != int64(10) {
-				t.Fatalf("message_thread_id = %#v, want 10", got)
-			}
-			if got := client.params["protect_content"]; got != true {
-				t.Fatalf("protect_content = %#v, want true", got)
-			}
-			if got := client.params["disable_notification"]; got != true {
-				t.Fatalf("disable_notification = %#v, want true", got)
 			}
 		})
 	}

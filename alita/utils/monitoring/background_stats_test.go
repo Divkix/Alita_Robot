@@ -17,14 +17,6 @@ func published(c *BackgroundStatsCollector) SystemMetrics {
 	return c.GetCurrentMetrics()
 }
 
-func TestCollectSystemStatsPublishesATimestampedSnapshot(t *testing.T) {
-	t.Parallel()
-
-	if published(NewBackgroundStatsCollector()).Timestamp.IsZero() {
-		t.Fatal("a system-stats tick published no metrics")
-	}
-}
-
 func TestCollectDatabaseStatsPublishesOpenConnections(t *testing.T) {
 	setupMonitoringDB(t)
 

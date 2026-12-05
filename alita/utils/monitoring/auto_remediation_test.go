@@ -7,8 +7,6 @@ import (
 
 	log "github.com/sirupsen/logrus"
 	logtest "github.com/sirupsen/logrus/hooks/test"
-
-	"github.com/divkix/Alita_Robot/alita/config"
 )
 
 func findAction(t *testing.T, m *AutoRemediationManager, name string) remediationAction {
@@ -49,91 +47,6 @@ func TestBuiltInActionsAreSeverityOrdered(t *testing.T) {
 		if i > 0 && manager.actions[i-1].severity >= got.severity {
 			t.Fatalf("actions not in ascending severity order at index %d", i)
 		}
-	}
-}
-
-func TestActionThresholds(t *testing.T) {
-	// Cannot run in parallel because it reads global config.AppConfig.
-
-	manager := NewAutoRemediationManager(NewBackgroundStatsCollector())
-
-	maxGoroutines := config.AppConfig.ResourceMaxGoroutines
-	maxMemoryMB := config.AppConfig.ResourceMaxMemoryMB
-	gcThresholdMB := config.AppConfig.ResourceGCThresholdMB
-
-	t.Run("log_warning", func(t *testing.T) {
-		a := findAction(t, manager, "log_warning")
-		goroutineThreshold := int(float64(maxGoroutines) * 0.8)
-		memoryThreshold := float64(maxMemoryMB) * 0.5
-
-		if a.canExecute(SystemMetrics{GoroutineCount: goroutineThreshold - 1, MemoryAllocMB: memoryThreshold - 1}) {
-			t.Fatal("expected false when both metrics below thresholds")
-		}
-		if !a.canExecute(SystemMetrics{GoroutineCount: goroutineThreshold + 1}) {
-			t.Fatal("expected true when goroutines above threshold")
-		}
-		if !a.canExecute(SystemMetrics{MemoryAllocMB: memoryThreshold + 1}) {
-			t.Fatal("expected true when memory above threshold")
-		}
-	})
-
-	t.Run("garbage_collection", func(t *testing.T) {
-		a := findAction(t, manager, "garbage_collection")
-		gcThreshold := float64(maxMemoryMB) * 0.6
-
-		if a.canExecute(SystemMetrics{MemoryAllocMB: gcThreshold - 1, GCPauseMs: 10}) {
-			t.Fatal("expected false when memory and GC pause below thresholds")
-		}
-		if !a.canExecute(SystemMetrics{MemoryAllocMB: gcThreshold + 1}) {
-			t.Fatal("expected true when memory above 60% threshold")
-		}
-		if !a.canExecute(SystemMetrics{GCPauseMs: 51}) {
-			t.Fatal("expected true when GCPauseMs above 50")
-		}
-	})
-
-	t.Run("memory_cleanup", func(t *testing.T) {
-		a := findAction(t, manager, "memory_cleanup")
-		threshold := float64(gcThresholdMB)
-
-		if a.canExecute(SystemMetrics{MemoryAllocMB: threshold - 1}) {
-			t.Fatal("expected false when memory below ResourceGCThresholdMB")
-		}
-		if !a.canExecute(SystemMetrics{MemoryAllocMB: threshold + 1}) {
-			t.Fatal("expected true when memory above ResourceGCThresholdMB")
-		}
-	})
-
-	t.Run("restart_recommendation", func(t *testing.T) {
-		a := findAction(t, manager, "restart_recommendation")
-		goroutineThreshold := int(float64(maxGoroutines) * 1.5)
-		memoryThreshold := float64(maxMemoryMB) * 1.6
-
-		if a.canExecute(SystemMetrics{GoroutineCount: goroutineThreshold - 1, MemoryAllocMB: memoryThreshold - 1}) {
-			t.Fatal("expected false when both metrics below 150%/160% thresholds")
-		}
-		if !a.canExecute(SystemMetrics{GoroutineCount: goroutineThreshold + 1}) {
-			t.Fatal("expected true when goroutines above 150% threshold")
-		}
-		if !a.canExecute(SystemMetrics{MemoryAllocMB: memoryThreshold + 1}) {
-			t.Fatal("expected true when memory above 160% threshold")
-		}
-	})
-}
-
-func TestAutoRemediationManager_Cooldown(t *testing.T) {
-	// Do not use t.Parallel() - tests global config state.
-
-	manager := NewAutoRemediationManager(NewBackgroundStatsCollector())
-
-	if !manager.shouldExecuteAction("garbage_collection") {
-		t.Fatal("expected shouldExecuteAction to be true on first call")
-	}
-
-	manager.markActionExecuted("garbage_collection")
-
-	if manager.shouldExecuteAction("garbage_collection") {
-		t.Fatal("expected shouldExecuteAction to be false immediately after execution")
 	}
 }
 

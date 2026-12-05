@@ -111,145 +111,71 @@ func TestLookupNeedsThreeDistinctChats(t *testing.T) {
 	}
 }
 
-func TestLookupIgnoresEventsOutsideTheWindow(t *testing.T) {
-	enableReputation(t, 3, 30)
-	at := time.Date(2026, 10, 22, 12, 0, 0, 0, time.UTC)
-	fixClock(t, at)
-	userID := testID()
-	for range 3 {
-		seedEvent(t, testID(), userID, models.ModerationActionBan, at.Add(-31*24*time.Hour))
+// Each case seeds one user's moderation events, in chats numbered from 0,
+// and checks the verdict with a three-chat minimum and a 30-day window.
+func TestLookupVerdict(t *testing.T) {
+	const day = 24 * time.Hour
+	type event struct {
+		chat   int
+		action string
+		ago    time.Duration
+	}
+	bans := func(ago time.Duration, chats ...int) []event {
+		var events []event
+		for _, chat := range chats {
+			events = append(events, event{chat, models.ModerationActionBan, ago})
+		}
+		return events
+	}
+	unban := func(chat int, ago time.Duration) event {
+		return event{chat, models.ModerationActionUnban, ago}
 	}
 
-	listed, chats, err := Lookup(context.Background(), userID)
-	if err != nil {
-		t.Fatalf("Lookup() error = %v", err)
-	}
-	if listed || chats != 0 {
-		t.Fatalf("Lookup() = %v, %d; want no signal from chats older than the window", listed, chats)
-	}
-}
+	for _, tc := range []struct {
+		name   string
+		events []event
+		listed bool
+		chats  int
+	}{
+		{"events outside the window", bans(31*day, 0, 1, 2), false, 0},
+		{"ten bans in one chat count once", bans(time.Hour, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0), false, 1},
+		// The verdict clears, but the three removals are still reported.
+		{"unban inside the window clears", append(bans(5*day, 0, 1, 2), unban(0, time.Hour)), false, 3},
+		// M7: a no-op /unban in a chat that never banned or kicked the user
+		// must not clear a signal other chats recorded.
+		{"unban in an unrelated chat does not clear", append(bans(5*day, 0, 1, 2), unban(3, time.Hour)), true, 3},
+		// M7: an unban recorded before the chat's own ban does not reverse it.
+		{"unban before the ban does not clear", append(bans(5*day, 0, 1, 2), unban(0, 6*day)), true, 3},
+		{"unban outside the window does not clear", append(bans(5*day, 0, 1, 2), unban(0, 31*day)), true, 3},
+		// C1: /unmute records nothing, and the action CHECK rejects it, so a
+		// user's only events can be mutes; mutes never count as removals.
+		{"mutes only", []event{
+			{0, models.ModerationActionMute, time.Hour},
+			{1, models.ModerationActionMute, time.Hour},
+			{2, models.ModerationActionMute, time.Hour},
+		}, false, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			enableReputation(t, 3, 30)
+			at := time.Date(2026, 10, 22, 12, 0, 0, 0, time.UTC)
+			fixClock(t, at)
+			userID := testID()
+			chatIDs := map[int]int64{}
+			for _, e := range tc.events {
+				if _, ok := chatIDs[e.chat]; !ok {
+					chatIDs[e.chat] = testID()
+				}
+				seedEvent(t, chatIDs[e.chat], userID, e.action, at.Add(-e.ago))
+			}
 
-func TestLookupCountsOneChatOnce(t *testing.T) {
-	enableReputation(t, 3, 30)
-	at := time.Date(2026, 10, 22, 12, 0, 0, 0, time.UTC)
-	fixClock(t, at)
-	userID := testID()
-	chatID := testID()
-	for range 10 {
-		seedEvent(t, chatID, userID, models.ModerationActionBan, at.Add(-time.Hour))
-	}
-
-	listed, chats, err := Lookup(context.Background(), userID)
-	if err != nil {
-		t.Fatalf("Lookup() error = %v", err)
-	}
-	if listed || chats != 1 {
-		t.Fatalf("Lookup(ten bans in one chat) = %v, %d; want not listed with 1 chat", listed, chats)
-	}
-}
-
-func TestLookupUnbanInsideTheWindowClears(t *testing.T) {
-	enableReputation(t, 3, 30)
-	at := time.Date(2026, 10, 22, 12, 0, 0, 0, time.UTC)
-	fixClock(t, at)
-	userID := testID()
-	chatIDs := []int64{testID(), testID(), testID()}
-	for _, chatID := range chatIDs {
-		seedEvent(t, chatID, userID, models.ModerationActionBan, at.Add(-5*24*time.Hour))
-	}
-	seedEvent(t, chatIDs[0], userID, models.ModerationActionUnban, at.Add(-time.Hour))
-
-	listed, chats, err := Lookup(context.Background(), userID)
-	if err != nil {
-		t.Fatalf("Lookup() error = %v", err)
-	}
-	if listed {
-		t.Fatalf("Lookup() = %v, %d; want an unban inside the window to clear the signal", listed, chats)
-	}
-	if chats != 3 {
-		t.Fatalf("Lookup() chats = %d, want the 3 removals reported alongside the cleared verdict", chats)
-	}
-}
-
-// A no-op /unban in a chat that never banned or kicked the user must not clear
-// a signal other chats recorded (M7).
-func TestLookupUnrelatedChatUnbanDoesNotClear(t *testing.T) {
-	enableReputation(t, 3, 30)
-	at := time.Date(2026, 10, 22, 12, 0, 0, 0, time.UTC)
-	fixClock(t, at)
-	userID := testID()
-	for range 3 {
-		seedEvent(t, testID(), userID, models.ModerationActionBan, at.Add(-5*24*time.Hour))
-	}
-	seedEvent(t, testID(), userID, models.ModerationActionUnban, at.Add(-time.Hour))
-
-	listed, chats, err := Lookup(context.Background(), userID)
-	if err != nil {
-		t.Fatalf("Lookup() error = %v", err)
-	}
-	if !listed || chats != 3 {
-		t.Fatalf("Lookup() = %v, %d; want an unban in a chat that never removed the user to leave the 3-chat signal", listed, chats)
-	}
-}
-
-// An unban recorded before the chat's own ban does not reverse it (M7).
-func TestLookupUnbanBeforeTheBanDoesNotClear(t *testing.T) {
-	enableReputation(t, 3, 30)
-	at := time.Date(2026, 10, 22, 12, 0, 0, 0, time.UTC)
-	fixClock(t, at)
-	userID := testID()
-	chatIDs := []int64{testID(), testID(), testID()}
-	for _, chatID := range chatIDs {
-		seedEvent(t, chatID, userID, models.ModerationActionBan, at.Add(-5*24*time.Hour))
-	}
-	seedEvent(t, chatIDs[0], userID, models.ModerationActionUnban, at.Add(-6*24*time.Hour))
-
-	listed, chats, err := Lookup(context.Background(), userID)
-	if err != nil {
-		t.Fatalf("Lookup() error = %v", err)
-	}
-	if !listed || chats != 3 {
-		t.Fatalf("Lookup() = %v, %d; want an unban older than the chat's ban to leave the 3-chat signal", listed, chats)
-	}
-}
-
-func TestLookupUnbanOutsideTheWindowDoesNotClear(t *testing.T) {
-	enableReputation(t, 3, 30)
-	at := time.Date(2026, 10, 22, 12, 0, 0, 0, time.UTC)
-	fixClock(t, at)
-	userID := testID()
-	chatIDs := []int64{testID(), testID(), testID()}
-	for _, chatID := range chatIDs {
-		seedEvent(t, chatID, userID, models.ModerationActionBan, at.Add(-5*24*time.Hour))
-	}
-	seedEvent(t, chatIDs[0], userID, models.ModerationActionUnban, at.Add(-31*24*time.Hour))
-
-	listed, chats, err := Lookup(context.Background(), userID)
-	if err != nil {
-		t.Fatalf("Lookup() error = %v", err)
-	}
-	if !listed || chats != 3 {
-		t.Fatalf("Lookup() = %v, %d; want an old unban to leave the 3-chat signal", listed, chats)
-	}
-}
-
-// /unmute records nothing (C1), and the action CHECK rejects it, so a user's
-// only events can be mutes; mutes never count as removals.
-func TestLookupIgnoresMuteEvents(t *testing.T) {
-	enableReputation(t, 3, 30)
-	at := time.Date(2026, 10, 22, 12, 0, 0, 0, time.UTC)
-	fixClock(t, at)
-	userID := testID()
-	for range 3 {
-		seedEvent(t, testID(), userID, models.ModerationActionMute, at.Add(-time.Hour))
-	}
-
-	listed, chats, err := Lookup(context.Background(), userID)
-	if err != nil {
-		t.Fatalf("Lookup() error = %v", err)
-	}
-	if listed || chats != 0 {
-		t.Fatalf("Lookup(mutes only) = %v, %d; want no signal", listed, chats)
+			listed, chats, err := Lookup(context.Background(), userID)
+			if err != nil {
+				t.Fatalf("Lookup() error = %v", err)
+			}
+			if listed != tc.listed || chats != tc.chats {
+				t.Fatalf("Lookup() = %v, %d; want %v, %d", listed, chats, tc.listed, tc.chats)
+			}
+		})
 	}
 }
 

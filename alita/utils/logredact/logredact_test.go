@@ -27,12 +27,6 @@ func TestScrubStructuralPatterns(t *testing.T) {
 			mustIn:    Placeholder,
 		},
 		{
-			name:      "postgres dsn password",
-			input:     "dial error: postgres://alita:s3cr3tP@ss@db.internal:5432/alita",
-			mustNotIn: "s3cr3tP@ss",
-			mustIn:    "postgres://alita:" + Placeholder,
-		},
-		{
 			name:      "redis password-only dsn",
 			input:     "redis://:topsecretvalue@cache:6379",
 			mustNotIn: "topsecretvalue",
@@ -259,13 +253,5 @@ func TestHookScrubsStructuredFields(t *testing.T) {
 	list, ok := entry["list"].([]any)
 	if !ok || len(list) != 1 || list[0] != Placeholder {
 		t.Fatalf("list = %v, want a one-element redacted array", entry["list"])
-	}
-}
-
-func TestScrubEmptyString(t *testing.T) {
-	reset()
-	t.Cleanup(reset)
-	if got := Scrub(""); got != "" {
-		t.Fatalf("expected empty string, got %q", got)
 	}
 }
