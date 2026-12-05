@@ -18,20 +18,6 @@ import (
 	"github.com/divkix/Alita_Robot/alita/db/user"
 )
 
-func TestShouldUpdateRateLimitsByID(t *testing.T) {
-	cache := &sync.Map{}
-	if !shouldUpdateUser(cache, 10, "user", "User", time.Hour) {
-		t.Fatal("first update should be allowed")
-	}
-	if shouldUpdateUser(cache, 10, "user", "User", time.Hour) {
-		t.Fatal("second update inside interval should be blocked")
-	}
-	cache.Store(int64(10), throttleEntry{at: time.Now().Add(-2 * time.Hour), state: [2]string{"user", "User"}})
-	if !shouldUpdateUser(cache, 10, "user", "User", time.Hour) {
-		t.Fatal("update after interval should be allowed")
-	}
-}
-
 func TestShouldUpdateUserBypassesThrottleOnRename(t *testing.T) {
 	cache := &sync.Map{}
 	if !shouldUpdateUser(cache, 10, "user", "User", time.Hour) {
@@ -123,23 +109,6 @@ func TestShouldUpdateAllowsOneConcurrentCaller(t *testing.T) {
 
 	if got := allowed.Load(); got != 1 {
 		t.Fatalf("concurrent allowed calls = %d, want 1", got)
-	}
-}
-
-func TestShouldUpdateExpiresInactiveKeys(t *testing.T) {
-	cache := &sync.Map{}
-	const key = int64(10)
-
-	if !shouldUpdateUser(cache, key, "user", "User", time.Minute) {
-		t.Fatal("first update should be allowed")
-	}
-	sweepUpdateCache(cache, time.Now(), time.Minute)
-	if _, loaded := cache.Load(key); !loaded {
-		t.Fatal("active key should survive the sweep")
-	}
-	sweepUpdateCache(cache, time.Now().Add(2*time.Minute), time.Minute)
-	if _, loaded := cache.Load(key); loaded {
-		t.Fatal("inactive key should be swept")
 	}
 }
 

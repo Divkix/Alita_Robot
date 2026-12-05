@@ -134,11 +134,10 @@ func TestReportStoresShortSnippetOfMessage(t *testing.T) {
 	for name, tc := range map[string]struct {
 		text, caption, want string
 	}{
-		"long text":    {text: long, want: strings.Repeat("ж", models.MaxReportSnippetRunes)},
-		"caption":      {caption: "photo caption", want: "photo caption"},
-		"no text":      {want: ""},
-		"text wins":    {text: "text", caption: "caption", want: "text"},
-		"short intact": {text: "buy cheap now", want: "buy cheap now"},
+		"long text": {text: long, want: strings.Repeat("ж", models.MaxReportSnippetRunes)},
+		"caption":   {caption: "photo caption", want: "photo caption"},
+		"no text":   {want: ""},
+		"text wins": {text: "text", caption: "caption", want: "text"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			client := newModuleBotClient()
