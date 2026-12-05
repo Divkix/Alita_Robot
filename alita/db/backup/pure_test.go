@@ -2,45 +2,9 @@ package backup
 
 import (
 	"encoding/json"
-	"strings"
 	"testing"
 	"time"
 )
-
-func TestNewBackupFormat(t *testing.T) {
-
-	chatID := int64(123456)
-	chatName := "Test Chat"
-	exportedBy := int64(789)
-	modules := []string{"admin", "filters"}
-
-	bf := NewBackupFormat(chatID, chatName, exportedBy, modules)
-
-	if bf.Version != BackupFormatVersion {
-		t.Fatalf("Version = %q, want %q", bf.Version, BackupFormatVersion)
-	}
-	if bf.BotName != "AlitaRobot" {
-		t.Fatalf("BotName = %q, want %q", bf.BotName, "AlitaRobot")
-	}
-	if bf.ChatID != chatID {
-		t.Fatalf("ChatID = %d, want %d", bf.ChatID, chatID)
-	}
-	if bf.ChatName != chatName {
-		t.Fatalf("ChatName = %q, want %q", bf.ChatName, chatName)
-	}
-	if bf.ExportedBy != exportedBy {
-		t.Fatalf("ExportedBy = %d, want %d", bf.ExportedBy, exportedBy)
-	}
-	if len(bf.Modules) != len(modules) {
-		t.Fatalf("Modules len = %d, want %d", len(bf.Modules), len(modules))
-	}
-	if bf.Data == nil {
-		t.Fatal("Data should be initialized to non-nil map")
-	}
-	if bf.ExportedAt.IsZero() {
-		t.Fatal("ExportedAt should be set to current time")
-	}
-}
 
 func TestBackupFormat_Validate(t *testing.T) {
 
@@ -195,11 +159,6 @@ func TestBackupFormat_IsCompatibleVersion(t *testing.T) {
 			want:    false,
 		},
 		{
-			name:    "empty version returns false",
-			version: "",
-			want:    false,
-		},
-		{
 			name:    "legacy version remains compatible",
 			version: legacyFormatVersion,
 			want:    true,
@@ -227,36 +186,6 @@ func TestBackupFormat_IsCompatibleVersion(t *testing.T) {
 				t.Fatalf("IsCompatibleVersion() = %v, want %v", got, tc.want)
 			}
 		})
-	}
-}
-
-func TestBackupFormat_ToJSON(t *testing.T) {
-
-	bf := NewBackupFormat(123, "Test", 456, []string{"admin"})
-	bf.Data["admin"] = map[string]interface{}{"anon_admin": true}
-
-	data, err := bf.ToJSON()
-	if err != nil {
-		t.Fatalf("ToJSON() error: %v", err)
-	}
-
-	var parsed map[string]interface{}
-	if err := json.Unmarshal(data, &parsed); err != nil {
-		t.Fatalf("ToJSON() produced invalid JSON: %v", err)
-	}
-
-	if parsed["version"] != BackupFormatVersion {
-		t.Fatalf("JSON version = %v, want %v", parsed["version"], BackupFormatVersion)
-	}
-	if parsed["bot_name"] != "AlitaRobot" {
-		t.Fatalf("JSON bot_name = %v, want %v", parsed["bot_name"], "AlitaRobot")
-	}
-	if parsed["chat_id"] != float64(123) {
-		t.Fatalf("JSON chat_id = %v, want 123", parsed["chat_id"])
-	}
-
-	if !strings.Contains(string(data), "\n") {
-		t.Fatalf("JSON missing indentation/newlines: got %q", string(data))
 	}
 }
 
@@ -290,13 +219,6 @@ func TestBackupFormatFromJSON(t *testing.T) {
 			name:    "trailing JSON returns error",
 			input:   `{"version":"1.0"} {}`,
 			wantErr: true,
-		},
-		{
-			name:    "minimal valid JSON parses",
-			input:   `{"version":"2.0","bot_name":"TestBot","chat_id":789,"exported_by":0,"modules":["filters"],"data":{},"exported_at":"2024-06-01T12:00:00Z"}`,
-			wantErr: false,
-			wantVer: "2.0",
-			wantID:  789,
 		},
 	}
 

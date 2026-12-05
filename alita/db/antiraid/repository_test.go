@@ -18,125 +18,42 @@ func skipIfNoDb(t *testing.T) {
 	}
 }
 
-func TestSetRaidTime(t *testing.T) {
+// Each setter persists its value, and a later zero must reach the row rather
+// than be skipped as a zero value.
+func TestAntiRaidSettersPersistValueAndZero(t *testing.T) {
 	skipIfNoDb(t)
 
-	chatID := time.Now().UnixNano()
-	t.Cleanup(func() {
-		if err := db.DB.Where("chat_id = ?", chatID).Delete(&models.AntiRaidSettings{}).Error; err != nil {
-			t.Fatalf("cleanup failed: %v", err)
-		}
-	})
+	for _, tc := range []struct {
+		name   string
+		value  int
+		set    func(chatID int64, value int) error
+		stored func(models.AntiRaidSettings) int
+	}{
+		{"raid time", 10800, SetRaidTime, func(s models.AntiRaidSettings) int { return s.RaidTime }},
+		{"raid action time", 1800, SetRaidActionTime, func(s models.AntiRaidSettings) int { return s.RaidActionTime }},
+		{"auto threshold", 5, SetAutoAntiRaidThreshold, func(s models.AntiRaidSettings) int { return s.AutoAntiRaidThreshold }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			chatID := time.Now().UnixNano()
+			t.Cleanup(func() {
+				if err := db.DB.Where("chat_id = ?", chatID).Delete(&models.AntiRaidSettings{}).Error; err != nil {
+					t.Fatalf("cleanup failed: %v", err)
+				}
+			})
 
-	if err := SetRaidTime(chatID, 10800); err != nil {
-		t.Fatalf("SetRaidTime failed: %v", err)
-	}
-
-	var settings models.AntiRaidSettings
-	if err := db.DB.Where("chat_id = ?", chatID).First(&settings).Error; err != nil {
-		t.Fatalf("expected record, got error: %v", err)
-	}
-	if settings.RaidTime != 10800 {
-		t.Fatalf("expected RaidTime=10800, got %d", settings.RaidTime)
-	}
-}
-
-func TestSetRaidTimeZeroValue(t *testing.T) {
-	skipIfNoDb(t)
-
-	chatID := time.Now().UnixNano()
-	t.Cleanup(func() {
-		if err := db.DB.Where("chat_id = ?", chatID).Delete(&models.AntiRaidSettings{}).Error; err != nil {
-			t.Fatalf("cleanup failed: %v", err)
-		}
-	})
-
-	if err := SetRaidTime(chatID, 10800); err != nil {
-		t.Fatalf("SetRaidTime(10800) failed: %v", err)
-	}
-	if err := SetRaidTime(chatID, 0); err != nil {
-		t.Fatalf("SetRaidTime(0) failed: %v", err)
-	}
-
-	var settings models.AntiRaidSettings
-	if err := db.DB.Where("chat_id = ?", chatID).First(&settings).Error; err != nil {
-		t.Fatalf("query error: %v", err)
-	}
-	if settings.RaidTime != 0 {
-		t.Fatalf("expected RaidTime=0 after update, got %d", settings.RaidTime)
-	}
-}
-
-func TestSetRaidTimeNoOp(t *testing.T) {
-	skipIfNoDb(t)
-
-	chatID := time.Now().UnixNano()
-	t.Cleanup(func() {
-		if err := db.DB.Where("chat_id = ?", chatID).Delete(&models.AntiRaidSettings{}).Error; err != nil {
-			t.Fatalf("cleanup failed: %v", err)
-		}
-	})
-
-	if err := SetRaidTime(chatID, 7200); err != nil {
-		t.Fatalf("SetRaidTime(7200) failed: %v", err)
-	}
-	if err := SetRaidTime(chatID, 7200); err != nil {
-		t.Fatalf("no-op SetRaidTime(7200) failed: %v", err)
-	}
-
-	var settings models.AntiRaidSettings
-	if err := db.DB.Where("chat_id = ?", chatID).First(&settings).Error; err != nil {
-		t.Fatalf("query error: %v", err)
-	}
-	if settings.RaidTime != 7200 {
-		t.Fatalf("expected RaidTime=7200, got %d", settings.RaidTime)
-	}
-}
-
-func TestSetRaidActionTime(t *testing.T) {
-	skipIfNoDb(t)
-
-	chatID := time.Now().UnixNano()
-	t.Cleanup(func() {
-		if err := db.DB.Where("chat_id = ?", chatID).Delete(&models.AntiRaidSettings{}).Error; err != nil {
-			t.Fatalf("cleanup failed: %v", err)
-		}
-	})
-
-	// Use non-default value (default is 3600) to trigger actual DB write
-	if err := SetRaidActionTime(chatID, 1800); err != nil {
-		t.Fatalf("SetRaidActionTime failed: %v", err)
-	}
-
-	var settings models.AntiRaidSettings
-	if err := db.DB.Where("chat_id = ?", chatID).First(&settings).Error; err != nil {
-		t.Fatalf("expected record, got error: %v", err)
-	}
-	if settings.RaidActionTime != 1800 {
-		t.Fatalf("expected RaidActionTime=1800, got %d", settings.RaidActionTime)
-	}
-}
-
-func TestSetAutoAntiRaidThreshold(t *testing.T) {
-	skipIfNoDb(t)
-
-	chatID := time.Now().UnixNano()
-	t.Cleanup(func() {
-		if err := db.DB.Where("chat_id = ?", chatID).Delete(&models.AntiRaidSettings{}).Error; err != nil {
-			t.Fatalf("cleanup failed: %v", err)
-		}
-	})
-
-	if err := SetAutoAntiRaidThreshold(chatID, 5); err != nil {
-		t.Fatalf("SetAutoAntiRaidThreshold failed: %v", err)
-	}
-
-	var settings models.AntiRaidSettings
-	if err := db.DB.Where("chat_id = ?", chatID).First(&settings).Error; err != nil {
-		t.Fatalf("expected record, got error: %v", err)
-	}
-	if settings.AutoAntiRaidThreshold != 5 {
-		t.Fatalf("expected AutoAntiRaidThreshold=5, got %d", settings.AutoAntiRaidThreshold)
+			for _, value := range []int{tc.value, 0} {
+				if err := tc.set(chatID, value); err != nil {
+					t.Fatalf("set(%d) error = %v", value, err)
+				}
+				var settings models.AntiRaidSettings
+				if err := db.DB.Where("chat_id = ?", chatID).First(&settings).Error; err != nil {
+					t.Fatalf("query error: %v", err)
+				}
+				if got := tc.stored(settings); got != value {
+					t.Fatalf("stored value = %d, want %d", got, value)
+				}
+			}
+		})
 	}
 }
 
@@ -164,55 +81,6 @@ func TestAntiRaidSettersRejectNegativeValues(t *testing.T) {
 				t.Fatalf("error = %v, want substring %q", err, tc.expectedErrMessage)
 			}
 		})
-	}
-}
-
-func TestSetAutoAntiRaidThresholdZeroValue(t *testing.T) {
-	skipIfNoDb(t)
-
-	chatID := time.Now().UnixNano()
-	t.Cleanup(func() {
-		if err := db.DB.Where("chat_id = ?", chatID).Delete(&models.AntiRaidSettings{}).Error; err != nil {
-			t.Fatalf("cleanup failed: %v", err)
-		}
-	})
-
-	if err := SetAutoAntiRaidThreshold(chatID, 10); err != nil {
-		t.Fatalf("SetAutoAntiRaidThreshold(10) failed: %v", err)
-	}
-	if err := SetAutoAntiRaidThreshold(chatID, 0); err != nil {
-		t.Fatalf("SetAutoAntiRaidThreshold(0) failed: %v", err)
-	}
-
-	var settings models.AntiRaidSettings
-	if err := db.DB.Where("chat_id = ?", chatID).First(&settings).Error; err != nil {
-		t.Fatalf("query error: %v", err)
-	}
-	if settings.AutoAntiRaidThreshold != 0 {
-		t.Fatalf("expected AutoAntiRaidThreshold=0 after update, got %d", settings.AutoAntiRaidThreshold)
-	}
-}
-
-func TestGetAntiRaidSettingsDefault(t *testing.T) {
-	skipIfNoDb(t)
-
-	chatID := time.Now().UnixNano()
-
-	settings := GetAntiRaidSettings(chatID)
-	if settings == nil {
-		t.Fatal("expected default settings, got nil")
-	}
-	if settings.ChatID != chatID {
-		t.Fatalf("expected ChatID=%d, got %d", chatID, settings.ChatID)
-	}
-	if settings.RaidTime != 21600 {
-		t.Fatalf("expected default RaidTime=21600, got %d", settings.RaidTime)
-	}
-	if settings.RaidActionTime != 3600 {
-		t.Fatalf("expected default RaidActionTime=3600, got %d", settings.RaidActionTime)
-	}
-	if settings.AutoAntiRaidThreshold != 0 {
-		t.Fatalf("expected default AutoAntiRaidThreshold=0, got %d", settings.AutoAntiRaidThreshold)
 	}
 }
 

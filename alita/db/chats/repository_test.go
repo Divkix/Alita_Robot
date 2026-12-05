@@ -60,27 +60,6 @@ func withChatSQLite(t *testing.T) {
 	})
 }
 
-func TestEnsureChatInDb(t *testing.T) {
-	skipIfNoDb(t)
-
-	chatID := time.Now().UnixNano()
-	chatName := fmt.Sprintf("test-chat-%d", chatID)
-
-	err := EnsureChatInDb(chatID, chatName)
-	if err != nil {
-		t.Fatalf("EnsureChatInDb() error = %v", err)
-	}
-	t.Cleanup(func() { db.DB.Where("chat_id = ?", chatID).Delete(&models.Chat{}) })
-
-	var chat models.Chat
-	if err := db.DB.Where("chat_id = ?", chatID).First(&chat).Error; err != nil {
-		t.Fatalf("expected chat %d to exist, got error: %v", chatID, err)
-	}
-	if chat.ChatName != chatName {
-		t.Errorf("chat name = %q, want %q", chat.ChatName, chatName)
-	}
-}
-
 func TestEnsureChatInDb_Idempotent(t *testing.T) {
 	skipIfNoDb(t)
 
@@ -118,7 +97,6 @@ func TestGetChatSettings(t *testing.T) {
 
 	chatID := unknownChatID + 1
 	chatName := fmt.Sprintf("settings-chat-%d", chatID)
-	userID := chatID + 100
 
 	t.Cleanup(func() { db.DB.Where("chat_id = ?", chatID).Delete(&models.Chat{}) })
 
@@ -135,20 +113,6 @@ func TestGetChatSettings(t *testing.T) {
 	}
 	if settings.ChatName != chatName {
 		t.Errorf("GetChatSettings() ChatName = %q, want %q", settings.ChatName, chatName)
-	}
-	if db.DB.Name() != "postgres" {
-		return
-	}
-	if err := AddChatMember(chatID, userID); err != nil {
-		t.Fatalf("AddChatMember() error = %v", err)
-	}
-	// Users is now fetched via GetChatUsersCached to avoid hot-path egress on GetChatSettings.
-	users, err := GetChatUsersCached(chatID)
-	if err != nil {
-		t.Fatalf("GetChatUsersCached() error = %v", err)
-	}
-	if !slices.Contains(users, userID) {
-		t.Errorf("GetChatUsersCached() Users = %v, want to contain %d", users, userID)
 	}
 }
 

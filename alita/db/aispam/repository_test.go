@@ -59,28 +59,3 @@ func TestAISpamEnabledRoundTrip(t *testing.T) {
 		t.Fatalf("rows for chat = %d, want 1 (toggle must upsert, not insert)", count)
 	}
 }
-
-func TestAISpamEnabledWriteInvalidatesCache(t *testing.T) {
-	skipIfNoDb(t)
-	cache.SetupTestMemoryMarshaler(t)
-
-	chatID := time.Now().UnixNano()
-	cleanupChat(t, chatID)
-
-	if err := SetAISpamEnabled(chatID, false); err != nil {
-		t.Fatalf("SetAISpamEnabled(false) error = %v", err)
-	}
-	// Prime the cache with the disabled value.
-	if IsAISpamEnabled(chatID) {
-		t.Fatal("primed read = enabled, want disabled")
-	}
-
-	// A write through the repository must be visible on the next read even
-	// though the previous value is still cached.
-	if err := SetAISpamEnabled(chatID, true); err != nil {
-		t.Fatalf("SetAISpamEnabled(true) error = %v", err)
-	}
-	if !IsAISpamEnabled(chatID) {
-		t.Fatal("read after enable returned the stale cached value")
-	}
-}

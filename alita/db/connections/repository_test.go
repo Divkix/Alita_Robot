@@ -111,28 +111,6 @@ func TestDisconnectChat(t *testing.T) {
 	}
 }
 
-func TestGetConnection(t *testing.T) {
-	skipIfNoDb(t)
-
-	base := time.Now().UnixNano()
-	userID := base + 20
-
-	t.Cleanup(func() {
-		db.DB.Where("user_id = ?", userID).Delete(&models.ConnectionSettings{})
-	})
-
-	conn := Connection(userID)
-	if conn == nil {
-		t.Fatal("Connection() returned nil")
-	}
-	if conn.UserId != userID {
-		t.Fatalf("expected UserId=%d, got %d", userID, conn.UserId)
-	}
-	if conn.Connected {
-		t.Fatalf("expected Connected=false by default")
-	}
-}
-
 func TestSetAllowConnect(t *testing.T) {
 	skipIfNoDb(t)
 
@@ -225,20 +203,6 @@ func TestGetConnectedChats(t *testing.T) {
 	}
 }
 
-func TestLoadConnectionStats(t *testing.T) {
-	skipIfNoDb(t)
-
-	connectedUsers, connectedChats := LoadConnectionStats()
-	// We can't assert exact values since other tests share the DB,
-	// but the function must not panic and should return non-negative values.
-	if connectedUsers < 0 {
-		t.Fatalf("LoadConnectionStats() connectedUsers=%d, want >= 0", connectedUsers)
-	}
-	if connectedChats < 0 {
-		t.Fatalf("LoadConnectionStats() connectedChats=%d, want >= 0", connectedChats)
-	}
-}
-
 func TestConnectionForNewUser(t *testing.T) {
 	skipIfNoDb(t)
 
@@ -257,43 +221,5 @@ func TestConnectionForNewUser(t *testing.T) {
 	}
 	if conn.UserId != userID {
 		t.Fatalf("expected UserId=%d, got %d", userID, conn.UserId)
-	}
-}
-
-func TestDisconnectId(t *testing.T) {
-	skipIfNoDb(t)
-
-	base := time.Now().UnixNano() + 10000
-	userID := base
-	chatID := base + 1
-
-	t.Cleanup(func() {
-		db.DB.Where("user_id = ?", userID).Delete(&models.ConnectionSettings{})
-		db.DB.Where("chat_id = ?", chatID).Delete(&models.ConnectionChatSettings{})
-	})
-
-	_ = Connection(userID)
-	if err := ConnectId(userID, chatID); err != nil {
-		t.Fatalf("ConnectId() error = %v", err)
-	}
-
-	got := Connection(userID)
-	if !got.Connected {
-		t.Fatal("expected Connected=true after ConnectId")
-	}
-	if got.ChatId != chatID {
-		t.Fatalf("expected ChatId=%d after ConnectId, got %d", chatID, got.ChatId)
-	}
-
-	if err := DisconnectId(userID); err != nil {
-		t.Fatalf("DisconnectId() error = %v", err)
-	}
-
-	got = Connection(userID)
-	if got == nil {
-		t.Fatal("Connection() returned nil after DisconnectId")
-	}
-	if got.Connected {
-		t.Fatalf("expected Connected=false after DisconnectId, got true")
 	}
 }

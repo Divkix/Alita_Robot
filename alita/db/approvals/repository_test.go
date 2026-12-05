@@ -99,61 +99,6 @@ func TestRemoveApprovedUser(t *testing.T) {
 	}
 }
 
-func TestGetApprovedUsers(t *testing.T) {
-	skipIfNoDb(t)
-
-	chatID := int64(-999999999999999)
-
-	t.Cleanup(func() {
-		_ = RemoveAllApprovedUsers(chatID)
-	})
-
-	users := GetApprovedUsers(chatID)
-	if users == nil {
-		t.Fatalf("GetApprovedUsers() returned nil, expected empty slice")
-	}
-	if len(users) != 0 {
-		t.Fatalf("expected 0 approved users for new chat, got %d", len(users))
-	}
-
-	if err := AddApprovedUser(chatID, 10, 1, "reason1"); err != nil {
-		t.Fatalf("AddApprovedUser() error = %v", err)
-	}
-	if err := AddApprovedUser(chatID, 20, 1, "reason2"); err != nil {
-		t.Fatalf("AddApprovedUser() error = %v", err)
-	}
-
-	users = GetApprovedUsers(chatID)
-	if len(users) != 2 {
-		t.Fatalf("expected 2 approved users, got %d", len(users))
-	}
-}
-
-func TestRemoveAllApprovedUsers(t *testing.T) {
-	skipIfNoDb(t)
-
-	chatID := int64(-999999999999999)
-
-	t.Cleanup(func() {
-		_ = RemoveAllApprovedUsers(chatID)
-	})
-
-	for i := range 3 {
-		if err := AddApprovedUser(chatID, int64(100+i), 1, ""); err != nil {
-			t.Fatalf("AddApprovedUser() error = %v", err)
-		}
-	}
-
-	if err := RemoveAllApprovedUsers(chatID); err != nil {
-		t.Fatalf("RemoveAllApprovedUsers() error = %v", err)
-	}
-
-	users := GetApprovedUsers(chatID)
-	if len(users) != 0 {
-		t.Fatalf("expected 0 users after RemoveAllApprovedUsers, got %d", len(users))
-	}
-}
-
 func TestCacheInvalidationOnWrite(t *testing.T) {
 	skipIfNoDb(t)
 

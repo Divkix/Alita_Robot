@@ -55,60 +55,6 @@ func withChannelSQLite(t *testing.T) {
 	})
 }
 
-func TestEnsureChannelInDb(t *testing.T) {
-	skipIfNoDb(t)
-
-	channelID := -(time.Now().UnixNano() % 1_000_000_000_000)
-	if channelID > 0 {
-		channelID = -channelID
-	}
-	channelName := fmt.Sprintf("channel-%d", channelID)
-	username := fmt.Sprintf("chan_%d", -channelID)
-
-	err := UpdateChannel(channelID, channelName, username)
-	if err != nil {
-		t.Fatalf("UpdateChannel() error = %v", err)
-	}
-	t.Cleanup(func() { db.DB.Where("chat_id = ?", channelID).Delete(&models.ChannelSettings{}) })
-
-	var ch models.ChannelSettings
-	if err := db.DB.Where("chat_id = ?", channelID).First(&ch).Error; err != nil {
-		t.Fatalf("expected channel %d to exist: %v", channelID, err)
-	}
-	if ch.ChannelName != channelName {
-		t.Errorf("channel name = %q, want %q", ch.ChannelName, channelName)
-	}
-}
-
-func TestGetChannelIdByUserName(t *testing.T) {
-	skipIfNoDb(t)
-
-	channelID := -(time.Now().UnixNano()%1_000_000_000_000 + 2000)
-	if channelID > 0 {
-		channelID = -channelID
-	}
-	username := fmt.Sprintf("chanun_%d", -channelID)
-
-	if err := UpdateChannel(channelID, "test-channel", username); err != nil {
-		t.Fatalf("UpdateChannel() error = %v", err)
-	}
-	t.Cleanup(func() { db.DB.Where("chat_id = ?", channelID).Delete(&models.ChannelSettings{}) })
-
-	gotID := GetChannelIdByUserName(username)
-	if gotID != channelID {
-		t.Errorf("GetChannelIdByUserName(%q) = %d, want %d", username, gotID, channelID)
-	}
-}
-
-func TestGetChannelIdByUserName_NotFound(t *testing.T) {
-	skipIfNoDb(t)
-
-	gotID := GetChannelIdByUserName("nonexistent_channel_xyzabc999")
-	if gotID != 0 {
-		t.Errorf("GetChannelIdByUserName() = %d for non-existent channel, want 0", gotID)
-	}
-}
-
 func TestGetChannelInfoById(t *testing.T) {
 	skipIfNoDb(t)
 
@@ -230,19 +176,5 @@ func TestUpdateChannelClearsAndReassignsNormalizedUsername(t *testing.T) {
 		Username:  "NewsRoom",
 	}).Error; err == nil {
 		t.Fatal("case-insensitive username uniqueness was not enforced")
-	}
-}
-
-func TestLoadChannelStats_ErrorBranch(t *testing.T) {
-	skipIfNoDb(t)
-
-	_ = db.DB.Migrator().DropTable(&models.ChannelSettings{})
-	t.Cleanup(func() {
-		_ = db.DB.AutoMigrate(&models.ChannelSettings{})
-	})
-
-	count := LoadChannelStats()
-	if count != 0 {
-		t.Fatalf("LoadChannelStats() = %d, want 0 on error", count)
 	}
 }

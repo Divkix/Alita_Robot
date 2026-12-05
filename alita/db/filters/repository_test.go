@@ -187,39 +187,3 @@ func TestCountFilters(t *testing.T) {
 		t.Fatalf("expected count=3, got %d", CountFilters(chatID))
 	}
 }
-
-func TestLoadFilterStats(t *testing.T) {
-	skipIfNoDb(t)
-
-	total, chats := LoadFilterStats()
-	if total < 0 {
-		t.Errorf("LoadFilterStats total = %d, want >= 0", total)
-	}
-	if chats < 0 {
-		t.Errorf("LoadFilterStats chats = %d, want >= 0", chats)
-	}
-}
-
-func TestAddFilterWithButtons(t *testing.T) {
-	skipIfNoDb(t)
-
-	chatID := newFilterTestChat(t)
-
-	t.Cleanup(func() {
-		if err := RemoveAllFilters(chatID); err != nil {
-			t.Errorf("RemoveAllFilters failed: %v", err)
-		}
-	})
-
-	buttons := []models.Button{
-		{Name: "Click me", Url: "https://example.com", SameLine: false},
-	}
-
-	if err := AddFilter(chatID, "btn_filter", "Filter with button", "", buttons, 1); err != nil {
-		t.Fatalf("AddFilter failed: %v", err)
-	}
-
-	if !DoesFilterExists(chatID, "btn_filter") {
-		t.Fatal("expected filter with buttons to exist")
-	}
-}

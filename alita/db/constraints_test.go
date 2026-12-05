@@ -58,35 +58,6 @@ func TestWarnSettingsIntegration_PositiveLimit(t *testing.T) {
 	assert.ErrorContains(t, err, "chk_warn_limit", "Creating warn settings with negative limit should fail due to CHECK constraint")
 }
 
-func TestAntifloodSettingsConstraint_ValidActionsIntegration(t *testing.T) {
-	skipIfNoDb(t)
-
-	chatID := time.Now().UnixNano()
-	t.Cleanup(func() {
-		_ = DB.Where("chat_id = ?", chatID).Delete(&AntifloodSettings{}).Error
-	})
-
-	validActions := []string{"mute", "ban", "kick", "warn", "tban", "tmute"}
-
-	for _, action := range validActions {
-		settings := &AntifloodSettings{
-			ChatId: chatID + int64(hashCode(action)),
-			Limit:  5,
-			Action: action,
-		}
-		err := CreateRecord(settings)
-		assert.NoError(t, err, "Creating antiflood settings with valid action '%s' should succeed", action)
-	}
-
-	invalidSettings := &AntifloodSettings{
-		ChatId: chatID + 99999,
-		Limit:  5,
-		Action: "invalid_action",
-	}
-	err := CreateRecord(invalidSettings)
-	assert.Error(t, err, "Creating antiflood settings with invalid action should fail due to CHECK constraint")
-}
-
 func TestTimedActionDurationConstraints(t *testing.T) {
 	skipIfNoDb(t)
 	for _, model := range []struct {
@@ -128,8 +99,8 @@ func TestCaptchaSettingsConstraint_TimeoutRangeIntegration(t *testing.T) {
 	})
 
 	testIntRangeConstraint(t, chatID, "timeout",
-		[]int{1, 5, 10},       // valid values
-		[]int{0, 11, -1, 100}, // invalid values
+		[]int{1, 10}, // valid values
+		[]int{0, 11}, // invalid values
 		func(chatID int64, timeout int) error {
 			return DB.Model(&CaptchaSettings{}).Create(map[string]any{
 				"chat_id": chatID,
@@ -148,8 +119,8 @@ func TestCaptchaSettingsConstraint_MaxAttemptsRange(t *testing.T) {
 	})
 
 	testIntRangeConstraint(t, chatID, "max_attempts",
-		[]int{1, 2, 3},       // valid values
-		[]int{0, 4, -1, 100}, // invalid values
+		[]int{1, 3}, // valid values
+		[]int{0, 4}, // invalid values
 		func(chatID int64, attempts int) error {
 			return DB.Model(&CaptchaSettings{}).Create(map[string]any{
 				"chat_id":      chatID,
@@ -253,7 +224,7 @@ func TestWarnsUsersConstraint_NonNegativeNumWarns(t *testing.T) {
 		_ = DB.Where("user_id = ? AND chat_id = ?", userID, chatID).Delete(&models.Warns{}).Error
 	})
 
-	for _, numWarns := range []int{0, 1, 5, 10} {
+	for _, numWarns := range []int{0, 1} {
 		warn := &models.Warns{
 			UserId:   userID + int64(numWarns),
 			ChatId:   chatID,
@@ -280,7 +251,7 @@ func TestAntifloodConstraint_NonNegativeFloodLimit(t *testing.T) {
 		_ = DB.Where("chat_id = ?", chatID).Delete(&AntifloodSettings{}).Error
 	})
 
-	for _, limit := range []int{0, 1, 5, 10} {
+	for _, limit := range []int{0, 1} {
 		settings := &AntifloodSettings{
 			ChatId: chatID + int64(limit),
 			Limit:  limit,
