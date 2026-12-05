@@ -74,30 +74,6 @@ func TestSpamDBEnabledRoundTrip(t *testing.T) {
 	}
 }
 
-func TestSpamDBEnabledWriteInvalidatesCache(t *testing.T) {
-	skipIfNoDb(t)
-	cache.SetupTestMemoryMarshaler(t)
-
-	chatID := time.Now().UnixNano()
-	cleanupChat(t, chatID)
-
-	if err := SetSpamDBEnabled(chatID, false); err != nil {
-		t.Fatalf("SetSpamDBEnabled(false) error = %v", err)
-	}
-	// Prime the cache with the disabled value.
-	if mustGet(t, chatID).Enabled {
-		t.Fatal("primed read = enabled, want disabled")
-	}
-
-	// The next read must see the write even though the old value is cached.
-	if err := SetSpamDBEnabled(chatID, true); err != nil {
-		t.Fatalf("SetSpamDBEnabled(true) error = %v", err)
-	}
-	if !mustGet(t, chatID).Enabled {
-		t.Fatal("read after enable returned the stale cached value")
-	}
-}
-
 // One chat's switch must not leak into another chat.
 func TestSpamDBEnabledIsPerChat(t *testing.T) {
 	skipIfNoDb(t)

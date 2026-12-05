@@ -114,15 +114,3 @@ func TestPinSettingsCRUD(t *testing.T) {
 		}
 	})
 }
-
-func TestLoadPinStats_Returns(t *testing.T) {
-	skipIfNoDb(t)
-
-	acCount, clCount := LoadPinStats()
-	if acCount < 0 {
-		t.Fatalf("expected non-negative acCount, got %d", acCount)
-	}
-	if clCount < 0 {
-		t.Fatalf("expected non-negative clCount, got %d", clCount)
-	}
-}

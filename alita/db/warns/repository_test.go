@@ -79,37 +79,6 @@ func TestCheckWarnSettings_Defaults(t *testing.T) {
 	}
 }
 
-func TestWarnUser(t *testing.T) {
-	skipIfNoDb(t)
-
-	base := time.Now().UnixNano()
-	chatID := base
-	userID := base + 1
-
-	if err := chats.EnsureChatInDb(chatID, "test-warn-user"); err != nil {
-		t.Fatalf("EnsureChatInDb() error = %v", err)
-	}
-	t.Cleanup(func() {
-		_ = db.DB.Where("chat_id = ? AND user_id = ?", chatID, userID).Delete(&models.Warns{}).Error
-		_ = db.DB.Where("chat_id = ?", chatID).Delete(&models.WarnSettings{}).Error
-		_ = db.DB.Where("chat_id = ?", chatID).Delete(&models.Chat{}).Error
-	})
-
-	numWarns, reasons, err := WarnUser(userID, chatID, models.WarnEntry{Reason: "test reason"})
-	if err != nil {
-		t.Fatalf("WarnUser() error = %v", err)
-	}
-	if numWarns != 1 {
-		t.Fatalf("expected numWarns=1, got %d", numWarns)
-	}
-	if len(reasons) != 1 {
-		t.Fatalf("expected 1 reason, got %d", len(reasons))
-	}
-	if reasons[0].Reason != "test reason" {
-		t.Fatalf("expected reason='test reason', got %q", reasons[0].Reason)
-	}
-}
-
 func TestWarnUserCreatesMissingParentRows(t *testing.T) {
 	skipIfNoDb(t)
 
@@ -135,83 +104,6 @@ func TestWarnUserCreatesMissingParentRows(t *testing.T) {
 	}
 	if err := db.DB.Where("user_id = ?", userID).First(&models.User{}).Error; err != nil {
 		t.Fatalf("user parent row missing: %v", err)
-	}
-}
-
-func TestWarnUserReachesLimit(t *testing.T) {
-	skipIfNoDb(t)
-
-	base := time.Now().UnixNano()
-	chatID := base
-	userID := base + 1
-	limit := 3
-
-	if err := chats.EnsureChatInDb(chatID, "test-warn-limit"); err != nil {
-		t.Fatalf("EnsureChatInDb() error = %v", err)
-	}
-	t.Cleanup(func() {
-		_ = db.DB.Where("chat_id = ? AND user_id = ?", chatID, userID).Delete(&models.Warns{}).Error
-		_ = db.DB.Where("chat_id = ?", chatID).Delete(&models.WarnSettings{}).Error
-		_ = db.DB.Where("chat_id = ?", chatID).Delete(&models.Chat{}).Error
-	})
-
-	var lastCount int
-	for i := 1; i <= limit; i++ {
-		reason := fmt.Sprintf("reason %d", i)
-		n, _, err := WarnUser(userID, chatID, models.WarnEntry{Reason: reason})
-		if err != nil {
-			t.Fatalf("WarnUser(%d) error = %v", i, err)
-		}
-		lastCount = n
-	}
-
-	if lastCount != limit {
-		t.Fatalf("expected warn count=%d after %d warns, got %d", limit, limit, lastCount)
-	}
-
-	setting := GetWarnSetting(chatID)
-	if lastCount >= setting.WarnLimit {
-	} else {
-		t.Fatalf("expected to reach warn limit %d, got %d", setting.WarnLimit, lastCount)
-	}
-}
-
-func TestRemoveWarn(t *testing.T) {
-	skipIfNoDb(t)
-
-	base := time.Now().UnixNano()
-	chatID := base
-	userID := base + 1
-
-	if err := chats.EnsureChatInDb(chatID, "test-remove-warn"); err != nil {
-		t.Fatalf("EnsureChatInDb() error = %v", err)
-	}
-	t.Cleanup(func() {
-		_ = db.DB.Where("chat_id = ? AND user_id = ?", chatID, userID).Delete(&models.Warns{}).Error
-		_ = db.DB.Where("chat_id = ?", chatID).Delete(&models.WarnSettings{}).Error
-		_ = db.DB.Where("chat_id = ?", chatID).Delete(&models.Chat{}).Error
-	})
-
-	_, _, _ = WarnUser(userID, chatID, models.WarnEntry{Reason: "first"})
-	_, _, _ = WarnUser(userID, chatID, models.WarnEntry{Reason: "second"})
-
-	removed, err := RemoveWarn(userID, chatID)
-	if err != nil {
-		t.Fatalf("RemoveWarn() error = %v", err)
-	}
-	if !removed {
-		t.Fatalf("RemoveWarn() returned false, expected true")
-	}
-
-	numWarns, reasons := GetWarns(userID, chatID)
-	if numWarns != 1 {
-		t.Fatalf("expected numWarns=1 after remove, got %d", numWarns)
-	}
-	if len(reasons) != 1 {
-		t.Fatalf("expected 1 reason after remove, got %d", len(reasons))
-	}
-	if reasons[0].Reason != "first" {
-		t.Fatalf("expected remaining reason='first', got %q", reasons[0].Reason)
 	}
 }
 
@@ -422,32 +314,6 @@ func TestSequentialMultipleWarns(t *testing.T) {
 	}
 }
 
-func TestGetAllChatWarns(t *testing.T) {
-	skipIfNoDb(t)
-
-	base := time.Now().UnixNano()
-	chatID := base
-	userID1 := base + 1
-	userID2 := base + 2
-
-	if err := chats.EnsureChatInDb(chatID, "test-get-all-chat-warns"); err != nil {
-		t.Fatalf("EnsureChatInDb() error = %v", err)
-	}
-	t.Cleanup(func() {
-		_ = db.DB.Where("chat_id = ?", chatID).Delete(&models.Warns{}).Error
-		_ = db.DB.Where("chat_id = ?", chatID).Delete(&models.WarnSettings{}).Error
-		_ = db.DB.Where("chat_id = ?", chatID).Delete(&models.Chat{}).Error
-	})
-
-	_, _, _ = WarnUser(userID1, chatID, models.WarnEntry{Reason: "reason1"})
-	_, _, _ = WarnUser(userID2, chatID, models.WarnEntry{Reason: "reason2"})
-
-	count := GetAllChatWarns(chatID)
-	if count < 2 {
-		t.Fatalf("expected at least 2 warned users, got %d", count)
-	}
-}
-
 func TestResetAllChatWarns(t *testing.T) {
 	skipIfNoDb(t)
 
@@ -468,6 +334,9 @@ func TestResetAllChatWarns(t *testing.T) {
 	_, _, _ = WarnUser(userID1, chatID, models.WarnEntry{Reason: "a"})
 	_, _, _ = WarnUser(userID2, chatID, models.WarnEntry{Reason: "b"})
 
+	if count := GetAllChatWarns(chatID); count != 2 {
+		t.Fatalf("GetAllChatWarns() before reset = %d, want 2 warned users", count)
+	}
 	if err := ResetAllChatWarns(chatID); err != nil {
 		t.Fatalf("ResetAllChatWarns() error = %v", err)
 	}

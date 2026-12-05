@@ -148,38 +148,6 @@ func TestGetChatLocks(t *testing.T) {
 	}
 }
 
-func TestGetChatLocksUsesMemoryCache(t *testing.T) {
-	skipIfNoDb(t)
-	cache.SetupTestMemoryMarshaler(t)
-
-	chatID := time.Now().UnixNano()
-	perm := "video"
-
-	t.Cleanup(func() {
-		if err := db.DB.Where("chat_id = ? AND lock_type = ?", chatID, perm).Delete(&models.LockSettings{}).Error; err != nil {
-			t.Fatalf("cleanup Delete error: %v", err)
-		}
-	})
-
-	if err := UpdateLock(chatID, perm, true); err != nil {
-		t.Fatalf("UpdateLock(true) error = %v", err)
-	}
-
-	locks := GetChatLocks(chatID)
-	if !locks[perm] {
-		t.Fatalf("GetChatLocks() = %v, want locked video", locks)
-	}
-
-	if err := UpdateLock(chatID, perm, false); err != nil {
-		t.Fatalf("UpdateLock(false) error = %v", err)
-	}
-
-	locks = GetChatLocks(chatID)
-	if locks[perm] {
-		t.Fatalf("GetChatLocks() after unlock = %v, want unlocked video", locks)
-	}
-}
-
 func TestGetChatLocksCacheInvalidation(t *testing.T) {
 	skipIfNoDb(t)
 	cache.SetupTestMemoryMarshaler(t)

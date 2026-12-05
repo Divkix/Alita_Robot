@@ -322,134 +322,90 @@ func seedSignalEvent(t *testing.T, chatID, userID int64, action string, at time.
 	})
 }
 
-func TestReputationSignalCountsDistinctChats(t *testing.T) {
-	now := time.Now().UTC()
-	since := now.Add(-30 * 24 * time.Hour)
-	userID, chats := newSignalFixture(t, 4)
-	otherUserID := newEventChat()
-	// Two bans in the first chat and a kick in the second count as two chats,
-	// never as three removals.
-	seedSignalEvent(t, chats[0], userID, models.ModerationActionBan, now.Add(-5*24*time.Hour))
-	seedSignalEvent(t, chats[0], userID, models.ModerationActionBan, now.Add(-4*24*time.Hour))
-	seedSignalEvent(t, chats[1], userID, models.ModerationActionKick, now.Add(-3*24*time.Hour))
-	// An old removal, another user's removal and a mute are not part of it.
-	seedSignalEvent(t, chats[2], userID, models.ModerationActionBan, now.Add(-31*24*time.Hour))
-	seedSignalEvent(t, chats[3], otherUserID, models.ModerationActionBan, now.Add(-time.Hour))
-	seedSignalEvent(t, chats[2], userID, models.ModerationActionMute, now.Add(-time.Hour))
+// ReputationSignal counts the distinct chats that banned or kicked the user
+// inside a 30-day window, and reports an unban that reversed one of them.
+func TestReputationSignal(t *testing.T) {
+	const day = 24 * time.Hour
+	type event struct {
+		chat   int  // index into the test's four chats
+		other  bool // the event targets another user
+		action string
+		age    time.Duration
+	}
+	// inThreeChats is one action of the same age in each of the first three
+	// chats, followed by extra.
+	inThreeChats := func(action string, age time.Duration, extra ...event) []event {
+		return append([]event{{0, false, action, age}, {1, false, action, age}, {2, false, action, age}}, extra...)
+	}
+	tests := []struct {
+		name         string
+		events       []event
+		wantChats    int
+		wantUnbanned bool
+	}{
+		{
+			// Two bans in the first chat and a kick in the second count as two
+			// chats, never as three removals. An old removal, another user's
+			// removal and a mute are not part of it.
+			name: "counts distinct chats",
+			events: []event{
+				{0, false, models.ModerationActionBan, 5 * day},
+				{0, false, models.ModerationActionBan, 4 * day},
+				{1, false, models.ModerationActionKick, 3 * day},
+				{2, false, models.ModerationActionBan, 31 * day},
+				{3, true, models.ModerationActionBan, time.Hour},
+				{2, false, models.ModerationActionMute, time.Hour},
+			},
+			wantChats: 2,
+		},
+		{name: "ignores events before the window", events: inThreeChats(models.ModerationActionBan, 31*day)},
+		// /unmute records nothing (C1), and the action CHECK rejects "unmute", so a
+		// user's only event can be a mute; it must never count as a removal.
+		{name: "ignores mute events", events: inThreeChats(models.ModerationActionMute, time.Hour)},
+		{
+			name:         "reports an unban inside the window",
+			events:       inThreeChats(models.ModerationActionBan, 5*day, event{0, false, models.ModerationActionUnban, time.Hour}),
+			wantChats:    3,
+			wantUnbanned: true,
+		},
+		{
+			// The fourth chat never banned or kicked the user, so its /unban is a no-op.
+			name:      "ignores an unban in another chat",
+			events:    inThreeChats(models.ModerationActionBan, 5*day, event{3, false, models.ModerationActionUnban, time.Hour}),
+			wantChats: 3,
+		},
+		{
+			// Same chat, but the unban came before the ban, so it reversed nothing.
+			name:      "ignores an unban before the removal",
+			events:    inThreeChats(models.ModerationActionBan, 5*day, event{0, false, models.ModerationActionUnban, 6 * day}),
+			wantChats: 3,
+		},
+		{
+			name:      "ignores an unban before the window",
+			events:    inThreeChats(models.ModerationActionBan, 5*day, event{0, false, models.ModerationActionUnban, 31 * day}),
+			wantChats: 3,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			now := time.Now().UTC()
+			userID, chats := newSignalFixture(t, 4)
+			otherUserID := newEventChat()
+			for _, ev := range tc.events {
+				target := userID
+				if ev.other {
+					target = otherUserID
+				}
+				seedSignalEvent(t, chats[ev.chat], target, ev.action, now.Add(-ev.age))
+			}
 
-	gotChats, unbanned, err := ReputationSignal(userID, since)
-	if err != nil {
-		t.Fatalf("ReputationSignal() error = %v", err)
-	}
-	if gotChats != 2 {
-		t.Fatalf("ReputationSignal() chats = %d, want the 2 distinct chats of removals", gotChats)
-	}
-	if unbanned {
-		t.Fatal("ReputationSignal() unbanned = true, want false when no unban was recorded")
-	}
-}
-
-func TestReputationSignalIgnoresEventsBeforeTheWindow(t *testing.T) {
-	now := time.Now().UTC()
-	since := now.Add(-30 * 24 * time.Hour)
-	userID, chats := newSignalFixture(t, 3)
-	for _, chatID := range chats {
-		seedSignalEvent(t, chatID, userID, models.ModerationActionBan, now.Add(-31*24*time.Hour))
-	}
-
-	gotChats, unbanned, err := ReputationSignal(userID, since)
-	if err != nil {
-		t.Fatalf("ReputationSignal() error = %v", err)
-	}
-	if gotChats != 0 || unbanned {
-		t.Fatalf("ReputationSignal() = %d, %v; want no signal from events older than the window", gotChats, unbanned)
-	}
-}
-
-// /unmute records nothing (C1), and the action CHECK rejects "unmute", so a
-// user's only event can be a mute; it must never count as a removal.
-func TestReputationSignalIgnoresMuteEvents(t *testing.T) {
-	now := time.Now().UTC()
-	userID, chats := newSignalFixture(t, 3)
-	for _, chatID := range chats {
-		seedSignalEvent(t, chatID, userID, models.ModerationActionMute, now.Add(-time.Hour))
-	}
-
-	gotChats, unbanned, err := ReputationSignal(userID, now.Add(-30*24*time.Hour))
-	if err != nil {
-		t.Fatalf("ReputationSignal() error = %v", err)
-	}
-	if gotChats != 0 || unbanned {
-		t.Fatalf("ReputationSignal() = %d, %v; want mutes to count as no signal", gotChats, unbanned)
-	}
-}
-
-func TestReputationSignalReportsAnUnbanInsideTheWindow(t *testing.T) {
-	now := time.Now().UTC()
-	userID, chats := newSignalFixture(t, 3)
-	for _, chatID := range chats {
-		seedSignalEvent(t, chatID, userID, models.ModerationActionBan, now.Add(-5*24*time.Hour))
-	}
-	seedSignalEvent(t, chats[0], userID, models.ModerationActionUnban, now.Add(-time.Hour))
-
-	gotChats, unbanned, err := ReputationSignal(userID, now.Add(-30*24*time.Hour))
-	if err != nil {
-		t.Fatalf("ReputationSignal() error = %v", err)
-	}
-	if gotChats != 3 || !unbanned {
-		t.Fatalf("ReputationSignal() = %d, %v; want the 3 removals and the unban", gotChats, unbanned)
-	}
-}
-
-func TestReputationSignalIgnoresAnUnbanInAnotherChat(t *testing.T) {
-	now := time.Now().UTC()
-	userID, chats := newSignalFixture(t, 4)
-	for _, chatID := range chats[:3] {
-		seedSignalEvent(t, chatID, userID, models.ModerationActionBan, now.Add(-5*24*time.Hour))
-	}
-	// The fourth chat never banned or kicked the user, so its /unban is a no-op.
-	seedSignalEvent(t, chats[3], userID, models.ModerationActionUnban, now.Add(-time.Hour))
-
-	gotChats, unbanned, err := ReputationSignal(userID, now.Add(-30*24*time.Hour))
-	if err != nil {
-		t.Fatalf("ReputationSignal() error = %v", err)
-	}
-	if gotChats != 3 || unbanned {
-		t.Fatalf("ReputationSignal() = %d, %v; want the 3 removals and no clearing unban", gotChats, unbanned)
-	}
-}
-
-func TestReputationSignalIgnoresAnUnbanBeforeTheRemoval(t *testing.T) {
-	now := time.Now().UTC()
-	userID, chats := newSignalFixture(t, 3)
-	for _, chatID := range chats {
-		seedSignalEvent(t, chatID, userID, models.ModerationActionBan, now.Add(-5*24*time.Hour))
-	}
-	// Same chat, but the unban came before the ban, so it reversed nothing.
-	seedSignalEvent(t, chats[0], userID, models.ModerationActionUnban, now.Add(-6*24*time.Hour))
-
-	gotChats, unbanned, err := ReputationSignal(userID, now.Add(-30*24*time.Hour))
-	if err != nil {
-		t.Fatalf("ReputationSignal() error = %v", err)
-	}
-	if gotChats != 3 || unbanned {
-		t.Fatalf("ReputationSignal() = %d, %v; want the 3 removals and no clearing unban", gotChats, unbanned)
-	}
-}
-
-func TestReputationSignalIgnoresAnUnbanBeforeTheWindow(t *testing.T) {
-	now := time.Now().UTC()
-	userID, chats := newSignalFixture(t, 3)
-	for _, chatID := range chats {
-		seedSignalEvent(t, chatID, userID, models.ModerationActionBan, now.Add(-5*24*time.Hour))
-	}
-	seedSignalEvent(t, chats[0], userID, models.ModerationActionUnban, now.Add(-31*24*time.Hour))
-
-	gotChats, unbanned, err := ReputationSignal(userID, now.Add(-30*24*time.Hour))
-	if err != nil {
-		t.Fatalf("ReputationSignal() error = %v", err)
-	}
-	if gotChats != 3 || unbanned {
-		t.Fatalf("ReputationSignal() = %d, %v; want the 3 removals and no unban in the window", gotChats, unbanned)
+			gotChats, unbanned, err := ReputationSignal(userID, now.Add(-30*day))
+			if err != nil {
+				t.Fatalf("ReputationSignal() error = %v", err)
+			}
+			if gotChats != tc.wantChats || unbanned != tc.wantUnbanned {
+				t.Fatalf("ReputationSignal() = %d, %v; want %d, %v", gotChats, unbanned, tc.wantChats, tc.wantUnbanned)
+			}
+		})
 	}
 }

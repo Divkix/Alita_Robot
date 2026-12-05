@@ -11,36 +11,12 @@ import (
 func TestUpdateRecordReturnsErrorOnNoMatch(t *testing.T) {
 	skipIfNoDb(t)
 
-	nonExistentChatID := time.Now().UnixNano()
-
-	err := UpdateRecord(
-		&LockSettings{},
-		LockSettings{ChatId: nonExistentChatID, LockType: "sticker"},
-		map[string]any{"locked": true},
-	)
-	if err == nil {
-		t.Fatalf("expected error for non-existent record, got nil")
+	missing := LockSettings{ChatId: time.Now().UnixNano(), LockType: "sticker"}
+	if err := UpdateRecord(&LockSettings{}, missing, map[string]any{"locked": true}); !errors.Is(err, gorm.ErrRecordNotFound) {
+		t.Fatalf("UpdateRecord() on a missing row error = %v, want gorm.ErrRecordNotFound", err)
 	}
-	if !errors.Is(err, gorm.ErrRecordNotFound) {
-		t.Fatalf("expected gorm.ErrRecordNotFound, got: %v", err)
-	}
-}
-
-func TestUpdateRecordWithZeroValuesReturnsErrorOnNoMatch(t *testing.T) {
-	skipIfNoDb(t)
-
-	nonExistentChatID := time.Now().UnixNano()
-
-	err := UpdateRecordWithZeroValues(
-		&LockSettings{},
-		LockSettings{ChatId: nonExistentChatID, LockType: "url"},
-		map[string]any{"locked": false},
-	)
-	if err == nil {
-		t.Fatalf("expected error for non-existent record, got nil")
-	}
-	if !errors.Is(err, gorm.ErrRecordNotFound) {
-		t.Fatalf("expected gorm.ErrRecordNotFound, got: %v", err)
+	if err := UpdateRecordWithZeroValues(&LockSettings{}, missing, map[string]any{"locked": false}); !errors.Is(err, gorm.ErrRecordNotFound) {
+		t.Fatalf("UpdateRecordWithZeroValues() on a missing row error = %v, want gorm.ErrRecordNotFound", err)
 	}
 }
 

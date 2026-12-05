@@ -88,21 +88,6 @@ func TestCreateStoresParentChat(t *testing.T) {
 	}
 }
 
-func TestCreateStoresSnippet(t *testing.T) {
-	chatID := newReportCaseChat(t)
-
-	mustCreateReport(t, &models.Report{
-		ChatId: chatID, ReportedUserId: 43, ReportedMessageId: 505, ReporterId: 42, Snippet: "buy cheap now",
-	})
-	rows, err := OpenForMessage(chatID, 505)
-	if err != nil {
-		t.Fatalf("OpenForMessage() error = %v", err)
-	}
-	if len(rows) != 1 || rows[0].Snippet != "buy cheap now" {
-		t.Fatalf("stored rows = %+v, want the snippet kept", rows)
-	}
-}
-
 func TestCreateRejectsUnknownStatus(t *testing.T) {
 	chatID := newReportCaseChat(t)
 

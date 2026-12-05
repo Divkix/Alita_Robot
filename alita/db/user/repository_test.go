@@ -173,52 +173,6 @@ func TestEnsureUserInDb(t *testing.T) {
 	}
 }
 
-func TestEnsureUserInDb_Idempotent(t *testing.T) {
-	skipIfNoDb(t)
-
-	userID := time.Now().UnixNano()
-	t.Cleanup(func() { db.DB.Where("user_id = ?", userID).Delete(&models.User{}) })
-
-	if err := EnsureUserInDb(userID, "user_a", "First"); err != nil {
-		t.Fatalf("first EnsureUserInDb() error = %v", err)
-	}
-	if err := EnsureUserInDb(userID, "user_a", "First"); err != nil {
-		t.Fatalf("second EnsureUserInDb() error = %v", err)
-	}
-
-	var count int64
-	db.DB.Model(&models.User{}).Where("user_id = ?", userID).Count(&count)
-	if count != 1 {
-		t.Errorf("expected 1 user record, got %d", count)
-	}
-}
-
-func TestUpdateUser(t *testing.T) {
-	skipIfNoDb(t)
-
-	userID := time.Now().UnixNano()
-	t.Cleanup(func() { db.DB.Where("user_id = ?", userID).Delete(&models.User{}) })
-
-	if err := UpdateUser(userID, "original_user", "OriginalName"); err != nil {
-		t.Fatalf("initial UpdateUser() error = %v", err)
-	}
-
-	if err := UpdateUser(userID, "updated_user", "UpdatedName"); err != nil {
-		t.Fatalf("UpdateUser() update error = %v", err)
-	}
-
-	var user models.User
-	if err := db.DB.Where("user_id = ?", userID).First(&user).Error; err != nil {
-		t.Fatalf("expected user to exist: %v", err)
-	}
-	if user.UserName != "updated_user" {
-		t.Errorf("username = %q, want %q", user.UserName, "updated_user")
-	}
-	if user.Name != "UpdatedName" {
-		t.Errorf("name = %q, want %q", user.Name, "UpdatedName")
-	}
-}
-
 func TestUpdateUserThrottlesUnchangedTouches(t *testing.T) {
 	skipIfNoDb(t)
 

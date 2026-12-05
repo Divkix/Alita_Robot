@@ -20,143 +20,49 @@ func skipIfNoDb(t *testing.T) {
 func TestLanguageCRUD(t *testing.T) {
 	skipIfNoDb(t)
 
-	t.Run("group defaults to en", func(t *testing.T) {
-		chatID := time.Now().UnixNano()
+	scopes := []struct {
+		name    string
+		change  func(id int64, lang string) error
+		get     func(id int64) string
+		cleanup func(id int64)
+	}{
+		{"group", ChangeGroupLanguage, getGroupLanguage, func(id int64) {
+			_ = db.DB.Where("chat_id = ?", id).Delete(&db.Chat{}).Error
+			cache.DeleteCache(cache.CacheKey("chat_lang", id))
+			cache.DeleteCache(cache.CacheKey("chat", id))
+		}},
+		{"user", ChangeUserLanguage, getUserLanguage, func(id int64) {
+			_ = db.DB.Where("user_id = ?", id).Delete(&db.User{}).Error
+			cache.DeleteCache(cache.CacheKey("user_lang", id))
+			cache.DeleteCache(cache.CacheKey("user", id))
+		}},
+	}
+	cases := []struct {
+		name   string
+		writes []string
+		want   string
+	}{
+		{"defaults to en", nil, "en"},
+		{"set and get", []string{"es"}, "es"},
+		{"overwrite", []string{"en", "hi"}, "hi"},
+	}
+	for _, scope := range scopes {
+		for _, tc := range cases {
+			t.Run(scope.name+" "+tc.name, func(t *testing.T) {
+				id := time.Now().UnixNano()
+				t.Cleanup(func() { scope.cleanup(id) })
 
-		t.Cleanup(func() {
-			_ = db.DB.Where("chat_id = ?", chatID).Delete(&db.Chat{}).Error
-			cache.DeleteCache(cache.CacheKey("chat_lang", chatID))
-		})
-
-		lang := getGroupLanguage(chatID)
-		if lang != "en" {
-			t.Fatalf("expected default language 'en', got %q", lang)
+				for _, lang := range tc.writes {
+					if err := scope.change(id, lang); err != nil {
+						t.Fatalf("change language to %q error = %v", lang, err)
+					}
+				}
+				if got := scope.get(id); got != tc.want {
+					t.Fatalf("language = %q, want %q", got, tc.want)
+				}
+			})
 		}
-	})
-
-	t.Run("user defaults to en", func(t *testing.T) {
-		userID := time.Now().UnixNano()
-
-		t.Cleanup(func() {
-			_ = db.DB.Where("user_id = ?", userID).Delete(&db.User{}).Error
-			cache.DeleteCache(cache.CacheKey("user_lang", userID))
-		})
-
-		lang := getUserLanguage(userID)
-		if lang != "en" {
-			t.Fatalf("expected default language 'en', got %q", lang)
-		}
-	})
-
-	t.Run("group set and get", func(t *testing.T) {
-		chatID := time.Now().UnixNano()
-
-		t.Cleanup(func() {
-			_ = db.DB.Where("chat_id = ?", chatID).Delete(&db.Chat{}).Error
-			cache.DeleteCache(cache.CacheKey("chat_lang", chatID))
-			cache.DeleteCache(cache.CacheKey("chat", chatID))
-		})
-
-		_ = ChangeGroupLanguage(chatID, "es")
-
-		lang := getGroupLanguage(chatID)
-		if lang != "es" {
-			t.Fatalf("expected language 'es', got %q", lang)
-		}
-	})
-
-	t.Run("user set and get", func(t *testing.T) {
-		userID := time.Now().UnixNano()
-
-		t.Cleanup(func() {
-			_ = db.DB.Where("user_id = ?", userID).Delete(&db.User{}).Error
-			cache.DeleteCache(cache.CacheKey("user_lang", userID))
-			cache.DeleteCache(cache.CacheKey("user", userID))
-		})
-
-		_ = ChangeUserLanguage(userID, "fr")
-
-		lang := getUserLanguage(userID)
-		if lang != "fr" {
-			t.Fatalf("expected language 'fr', got %q", lang)
-		}
-	})
-
-	t.Run("group overwrite", func(t *testing.T) {
-		chatID := time.Now().UnixNano()
-
-		t.Cleanup(func() {
-			_ = db.DB.Where("chat_id = ?", chatID).Delete(&db.Chat{}).Error
-			cache.DeleteCache(cache.CacheKey("chat_lang", chatID))
-			cache.DeleteCache(cache.CacheKey("chat", chatID))
-		})
-
-		_ = ChangeGroupLanguage(chatID, "en")
-
-		_ = ChangeGroupLanguage(chatID, "hi")
-
-		lang := getGroupLanguage(chatID)
-		if lang != "hi" {
-			t.Fatalf("expected language 'hi', got %q", lang)
-		}
-	})
-
-	t.Run("user overwrite", func(t *testing.T) {
-		userID := time.Now().UnixNano()
-
-		t.Cleanup(func() {
-			_ = db.DB.Where("user_id = ?", userID).Delete(&db.User{}).Error
-			cache.DeleteCache(cache.CacheKey("user_lang", userID))
-			cache.DeleteCache(cache.CacheKey("user", userID))
-		})
-
-		_ = ChangeUserLanguage(userID, "en")
-
-		_ = ChangeUserLanguage(userID, "es")
-
-		lang := getUserLanguage(userID)
-		if lang != "es" {
-			t.Fatalf("expected language 'es', got %q", lang)
-		}
-	})
-
-	t.Run("group noop when same", func(t *testing.T) {
-		chatID := time.Now().UnixNano()
-
-		t.Cleanup(func() {
-			_ = db.DB.Where("chat_id = ?", chatID).Delete(&db.Chat{}).Error
-			cache.DeleteCache(cache.CacheKey("chat_lang", chatID))
-			cache.DeleteCache(cache.CacheKey("chat", chatID))
-		})
-
-		_ = ChangeGroupLanguage(chatID, "en")
-		// Calling again with same value should be a no-op (no error)
-		_ = ChangeGroupLanguage(chatID, "en")
-
-		lang := getGroupLanguage(chatID)
-		if lang != "en" {
-			t.Fatalf("expected language 'en', got %q", lang)
-		}
-	})
-
-	t.Run("user noop when same", func(t *testing.T) {
-		userID := time.Now().UnixNano()
-
-		t.Cleanup(func() {
-			_ = db.DB.Where("user_id = ?", userID).Delete(&db.User{}).Error
-			cache.DeleteCache(cache.CacheKey("user_lang", userID))
-			cache.DeleteCache(cache.CacheKey("user", userID))
-		})
-
-		_ = ChangeUserLanguage(userID, "fr")
-		// Calling again with same value should be a no-op
-		_ = ChangeUserLanguage(userID, "fr")
-
-		lang := getUserLanguage(userID)
-		if lang != "fr" {
-			t.Fatalf("expected language 'fr', got %q", lang)
-		}
-	})
+	}
 }
 
 func TestGetLanguageFromPrivateAndGroupContexts(t *testing.T) {
