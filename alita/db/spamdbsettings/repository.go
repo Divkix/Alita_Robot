@@ -173,8 +173,7 @@ func isLastDatabaseViolation(err error) bool {
 	if err == nil {
 		return false
 	}
-	var pgErr *pgconn.PgError
-	if errors.As(err, &pgErr) {
+	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok {
 		return pgErr.Code == "23514" && pgErr.ConstraintName == databasesCheck
 	}
 	return strings.Contains(err.Error(), "CHECK constraint failed: "+databasesCheck)

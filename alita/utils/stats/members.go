@@ -1,6 +1,7 @@
 package stats
 
 import (
+	"maps"
 	"sync"
 	"sync/atomic"
 
@@ -87,9 +88,7 @@ func drainMembers() map[memberKey]int64 {
 		shard.mu.Unlock()
 
 		memberKeys.Add(-int64(len(counts)))
-		for key, delta := range counts {
-			deltas[key] = delta
-		}
+		maps.Copy(deltas, counts)
 	}
 	return deltas
 }

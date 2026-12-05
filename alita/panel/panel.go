@@ -210,8 +210,7 @@ func (p *Panel) authenticate(w http.ResponseWriter, r *http.Request) (Session, b
 	)
 	if err != nil {
 		code := CodeMissingInitData
-		var authErr *AuthError
-		if errors.As(err, &authErr) {
+		if authErr, ok := errors.AsType[*AuthError](err); ok {
 			code = authErr.Code
 		}
 		writeJSONError(w, http.StatusUnauthorized, code, err.Error())

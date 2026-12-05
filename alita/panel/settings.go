@@ -355,8 +355,7 @@ func decodeSettingValue(field settingsField, raw json.RawMessage) (any, string) 
 }
 
 func settingError(err error) string {
-	var inputError *chatsettings.NightModeInputError
-	if errors.As(err, &inputError) {
+	if inputError, ok := errors.AsType[*chatsettings.NightModeInputError](err); ok {
 		return settingsRefusal(string(inputError.Refusal), i18n.TranslationParams{
 			"input": html.EscapeString(inputError.Input), "type": html.EscapeString(inputError.LockType),
 		})

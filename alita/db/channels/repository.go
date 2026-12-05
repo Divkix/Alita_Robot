@@ -39,7 +39,7 @@ func UpdateChannel(channelId int64, channelName, username string) error {
 
 	var reassignedChatIDs []int64
 	var err error
-	for attempt := 0; attempt < 3; attempt++ {
+	for range 3 {
 		reassignedChatIDs = nil
 		err = db.DB.Transaction(func(tx *gorm.DB) error {
 			if username != "" {

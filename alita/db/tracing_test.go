@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -138,10 +139,5 @@ func TestQueryTracingDropsDriverErrorText(t *testing.T) {
 }
 
 func hasAttribute(attrs []attribute.KeyValue, want attribute.KeyValue) bool {
-	for _, kv := range attrs {
-		if kv == want {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(attrs, want)
 }

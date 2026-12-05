@@ -129,8 +129,7 @@ func LogHandlerError(ctx *ext.Context, err error) {
 	if ctx != nil && ctx.EffectiveChat != nil {
 		fields["chat_id"] = ctx.EffectiveChat.Id
 	}
-	var wrappedErr *errors.WrappedError
-	if stderrors.As(err, &wrappedErr) {
+	if wrappedErr, ok := stderrors.AsType[*errors.WrappedError](err); ok {
 		fields["file"] = wrappedErr.File
 		fields["line"] = wrappedErr.Line
 		fields["function"] = wrappedErr.Function

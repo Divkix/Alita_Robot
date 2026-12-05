@@ -39,11 +39,11 @@ func storedWarnEntries(t *testing.T, chatID, userID int64) []storedWarnEntry {
 	return out
 }
 
-func importWarnsBackup(t *testing.T, chatID int64, warns, entries []interface{}) error {
+func importWarnsBackup(t *testing.T, chatID int64, warns, entries []any) error {
 	t.Helper()
 	bkp := NewBackupFormat(chatID, "warn_entries", 1, []string{BackupModuleWarns})
-	data := map[string]interface{}{
-		"warn_settings": map[string]interface{}{"warn_limit": 3, "warn_mode": "mute"},
+	data := map[string]any{
+		"warn_settings": map[string]any{"warn_limit": 3, "warn_mode": "mute"},
 		"warns":         warns,
 	}
 	if entries != nil {
@@ -70,8 +70,8 @@ func TestImportLegacyWarnsBuildsEntries(t *testing.T) {
 	userID := chatID + 1
 	cleanupWarnEntriesChat(t, chatID, userID)
 
-	require.NoError(t, importWarnsBackup(t, chatID, []interface{}{
-		map[string]interface{}{"user_id": userID, "num_warns": 2, "warns": []interface{}{"first", "second"}},
+	require.NoError(t, importWarnsBackup(t, chatID, []any{
+		map[string]any{"user_id": userID, "num_warns": 2, "warns": []any{"first", "second"}},
 	}, nil))
 
 	got := storedWarnEntries(t, chatID, userID)
@@ -93,10 +93,10 @@ func TestWarnEntriesRoundTripThroughBackup(t *testing.T) {
 	cleanupWarnEntriesChat(t, dstChat, userID)
 	warnedAt := time.Date(2026, 10, 1, 10, 0, 0, 0, time.UTC)
 
-	require.NoError(t, importWarnsBackup(t, srcChat, []interface{}{
-		map[string]interface{}{"user_id": userID, "num_warns": 1, "warns": []interface{}{"flood"}},
-	}, []interface{}{
-		map[string]interface{}{
+	require.NoError(t, importWarnsBackup(t, srcChat, []any{
+		map[string]any{"user_id": userID, "num_warns": 1, "warns": []any{"flood"}},
+	}, []any{
+		map[string]any{
 			"user_id": userID, "reason": "flood", "warned_by": 77, "anonymous": true,
 			"warned_at": warnedAt.Format(time.RFC3339),
 		},
@@ -119,21 +119,21 @@ func TestWarnEntriesRoundTripThroughBackup(t *testing.T) {
 	assert.True(t, got[0].WarnedAt.Time.Equal(warnedAt), "warned_at = %v, want %v", got[0].WarnedAt.Time, warnedAt)
 
 	// The legacy reasons array is still exported for bots that predate entries.
-	var generic map[string]interface{}
+	var generic map[string]any
 	require.NoError(t, json.Unmarshal(raw, &generic))
-	rows := generic["data"].(map[string]interface{})[BackupModuleWarns].(map[string]interface{})["warns"].([]interface{})
-	assert.Equal(t, []interface{}{"flood"}, rows[0].(map[string]interface{})["warns"])
+	rows := generic["data"].(map[string]any)[BackupModuleWarns].(map[string]any)["warns"].([]any)
+	assert.Equal(t, []any{"flood"}, rows[0].(map[string]any)["warns"])
 }
 
-func exportedWarnEntries(t *testing.T, raw []byte) []map[string]interface{} {
+func exportedWarnEntries(t *testing.T, raw []byte) []map[string]any {
 	t.Helper()
-	var generic map[string]interface{}
+	var generic map[string]any
 	require.NoError(t, json.Unmarshal(raw, &generic))
-	module := generic["data"].(map[string]interface{})[BackupModuleWarns].(map[string]interface{})
-	list, _ := module["entries"].([]interface{})
-	out := make([]map[string]interface{}, len(list))
+	module := generic["data"].(map[string]any)[BackupModuleWarns].(map[string]any)
+	list, _ := module["entries"].([]any)
+	out := make([]map[string]any, len(list))
 	for i, e := range list {
-		out[i] = e.(map[string]interface{})
+		out[i] = e.(map[string]any)
 	}
 	return out
 }
@@ -144,11 +144,11 @@ func TestExportHidesAnonymousWarnIssuer(t *testing.T) {
 	userID := chatID + 1
 	cleanupWarnEntriesChat(t, chatID, userID)
 
-	require.NoError(t, importWarnsBackup(t, chatID, []interface{}{
-		map[string]interface{}{"user_id": userID, "num_warns": 2, "warns": []interface{}{"hidden", "public"}},
-	}, []interface{}{
-		map[string]interface{}{"user_id": userID, "reason": "hidden", "warned_by": 555123, "anonymous": true},
-		map[string]interface{}{"user_id": userID, "reason": "public", "warned_by": 66},
+	require.NoError(t, importWarnsBackup(t, chatID, []any{
+		map[string]any{"user_id": userID, "num_warns": 2, "warns": []any{"hidden", "public"}},
+	}, []any{
+		map[string]any{"user_id": userID, "reason": "hidden", "warned_by": 555123, "anonymous": true},
+		map[string]any{"user_id": userID, "reason": "public", "warned_by": 66},
 	}))
 
 	exported, err := ExportChatData(chatID, "src", 1, []string{BackupModuleWarns}, 0)
@@ -172,11 +172,11 @@ func TestExportMarksBotWarnsAutomatic(t *testing.T) {
 	cleanupWarnEntriesChat(t, srcChat, userID)
 	cleanupWarnEntriesChat(t, dstChat, userID)
 
-	require.NoError(t, importWarnsBackup(t, srcChat, []interface{}{
-		map[string]interface{}{"user_id": userID, "num_warns": 2, "warns": []interface{}{"blacklisted", "by hand"}},
-	}, []interface{}{
-		map[string]interface{}{"user_id": userID, "reason": "blacklisted", "warned_by": botID},
-		map[string]interface{}{"user_id": userID, "reason": "by hand", "warned_by": 66},
+	require.NoError(t, importWarnsBackup(t, srcChat, []any{
+		map[string]any{"user_id": userID, "num_warns": 2, "warns": []any{"blacklisted", "by hand"}},
+	}, []any{
+		map[string]any{"user_id": userID, "reason": "blacklisted", "warned_by": botID},
+		map[string]any{"user_id": userID, "reason": "by hand", "warned_by": 66},
 	}))
 
 	exported, err := ExportChatData(srcChat, "src", 1, []string{BackupModuleWarns}, botID)
@@ -202,10 +202,10 @@ func TestOwnBackupImportsWithOrphanedEntries(t *testing.T) {
 	cleanupWarnEntriesChat(t, srcChat, kept, orphan, cleared)
 	cleanupWarnEntriesChat(t, dstChat, kept, orphan, cleared)
 
-	require.NoError(t, importWarnsBackup(t, srcChat, []interface{}{
-		map[string]interface{}{"user_id": kept, "num_warns": 1, "warns": []interface{}{"kept"}},
-		map[string]interface{}{"user_id": orphan, "num_warns": 1, "warns": []interface{}{"orphan"}},
-		map[string]interface{}{"user_id": cleared, "num_warns": 1, "warns": []interface{}{"cleared"}},
+	require.NoError(t, importWarnsBackup(t, srcChat, []any{
+		map[string]any{"user_id": kept, "num_warns": 1, "warns": []any{"kept"}},
+		map[string]any{"user_id": orphan, "num_warns": 1, "warns": []any{"orphan"}},
+		map[string]any{"user_id": cleared, "num_warns": 1, "warns": []any{"cleared"}},
 	}, nil))
 	// An older release resets warns_users alone and leaves the entries behind.
 	require.NoError(t, db.DB.Exec("DELETE FROM warns_users WHERE chat_id = ? AND user_id = ?", srcChat, orphan).Error)
@@ -232,11 +232,11 @@ func TestImportWarnsReplacesEntries(t *testing.T) {
 	userID := chatID + 1
 	cleanupWarnEntriesChat(t, chatID, userID)
 
-	require.NoError(t, importWarnsBackup(t, chatID, []interface{}{
-		map[string]interface{}{"user_id": userID, "num_warns": 1, "warns": []interface{}{"stale"}},
+	require.NoError(t, importWarnsBackup(t, chatID, []any{
+		map[string]any{"user_id": userID, "num_warns": 1, "warns": []any{"stale"}},
 	}, nil))
-	require.NoError(t, importWarnsBackup(t, chatID, []interface{}{
-		map[string]interface{}{"user_id": userID, "num_warns": 1, "warns": []interface{}{"fresh"}},
+	require.NoError(t, importWarnsBackup(t, chatID, []any{
+		map[string]any{"user_id": userID, "num_warns": 1, "warns": []any{"fresh"}},
 	}, nil))
 
 	got := storedWarnEntries(t, chatID, userID)
@@ -250,14 +250,14 @@ func TestImportReconcilesDriftedWarnEntries(t *testing.T) {
 	drifted, extra := chatID+1, chatID+2
 	cleanupWarnEntriesChat(t, chatID, drifted, extra)
 
-	require.NoError(t, importWarnsBackup(t, chatID, []interface{}{
-		map[string]interface{}{"user_id": drifted, "num_warns": 2, "warns": []interface{}{"a", "c"}},
-		map[string]interface{}{"user_id": extra, "num_warns": 1, "warns": []interface{}{"spam"}},
-	}, []interface{}{
-		map[string]interface{}{"user_id": drifted, "reason": "a", "warned_by": 77},
-		map[string]interface{}{"user_id": drifted, "reason": "b", "warned_by": 78},
-		map[string]interface{}{"user_id": extra, "reason": "x", "warned_by": 77},
-		map[string]interface{}{"user_id": extra, "reason": "y", "warned_by": 77},
+	require.NoError(t, importWarnsBackup(t, chatID, []any{
+		map[string]any{"user_id": drifted, "num_warns": 2, "warns": []any{"a", "c"}},
+		map[string]any{"user_id": extra, "num_warns": 1, "warns": []any{"spam"}},
+	}, []any{
+		map[string]any{"user_id": drifted, "reason": "a", "warned_by": 77},
+		map[string]any{"user_id": drifted, "reason": "b", "warned_by": 78},
+		map[string]any{"user_id": extra, "reason": "x", "warned_by": 77},
+		map[string]any{"user_id": extra, "reason": "y", "warned_by": 77},
 	}))
 
 	got := storedWarnEntries(t, chatID, drifted)
@@ -273,10 +273,10 @@ func TestImportWarnsRejectsEntryForUnknownUser(t *testing.T) {
 	userID := chatID + 1
 	cleanupWarnEntriesChat(t, chatID, userID, userID+1)
 
-	err := importWarnsBackup(t, chatID, []interface{}{
-		map[string]interface{}{"user_id": userID, "num_warns": 1, "warns": []interface{}{"ok"}},
-	}, []interface{}{
-		map[string]interface{}{"user_id": userID + 1, "reason": "orphan"},
+	err := importWarnsBackup(t, chatID, []any{
+		map[string]any{"user_id": userID, "num_warns": 1, "warns": []any{"ok"}},
+	}, []any{
+		map[string]any{"user_id": userID + 1, "reason": "orphan"},
 	})
 	require.Error(t, err)
 }
@@ -290,8 +290,8 @@ func TestWarnsImportAndClearWaitForTheChatLock(t *testing.T) {
 	}
 	ops := map[string]func(chatID, userID int64) error{
 		"import": func(chatID, userID int64) error {
-			return importWarnsBackup(t, chatID, []interface{}{
-				map[string]interface{}{"user_id": userID, "num_warns": 1, "warns": []interface{}{"a"}},
+			return importWarnsBackup(t, chatID, []any{
+				map[string]any{"user_id": userID, "num_warns": 1, "warns": []any{"a"}},
 			}, nil)
 		},
 		"clear": func(chatID, _ int64) error { return ClearModuleData(chatID, BackupModuleWarns) },
@@ -333,8 +333,8 @@ func TestClearWarnsModuleDeletesEntries(t *testing.T) {
 	chatID := time.Now().UnixNano()
 	userID := chatID + 1
 	cleanupWarnEntriesChat(t, chatID, userID)
-	require.NoError(t, importWarnsBackup(t, chatID, []interface{}{
-		map[string]interface{}{"user_id": userID, "num_warns": 1, "warns": []interface{}{"gone"}},
+	require.NoError(t, importWarnsBackup(t, chatID, []any{
+		map[string]any{"user_id": userID, "num_warns": 1, "warns": []any{"gone"}},
 	}, nil))
 	require.Len(t, storedWarnEntries(t, chatID, userID), 1)
 

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -136,12 +137,7 @@ func (c *httpServerBotClient) called(method string) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	for _, got := range c.methods {
-		if got == method {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(c.methods, method)
 }
 
 func newHTTPServerTestBot(client *httpServerBotClient) *gotgbot.Bot {

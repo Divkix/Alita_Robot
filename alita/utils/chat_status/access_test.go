@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"testing"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
@@ -104,9 +105,7 @@ type paramRecordingChatStatusClient struct {
 
 func (c *paramRecordingChatStatusClient) RequestWithContext(_ context.Context, _ string, method string, params map[string]any, _ *gotgbot.RequestOpts) (json.RawMessage, error) {
 	copied := make(map[string]any, len(params))
-	for key, value := range params {
-		copied[key] = value
-	}
+	maps.Copy(copied, params)
 	c.calls = append(c.calls, struct {
 		method string
 		params map[string]any

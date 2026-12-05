@@ -2,8 +2,6 @@ package punishment
 
 import (
 	"github.com/PaulSonOfLars/gotgbot/v2"
-
-	"github.com/divkix/Alita_Robot/alita/utils/helpers"
 )
 
 // MutedPermissions represents a fully restricted user - all sending capabilities disabled
@@ -19,7 +17,7 @@ var MutedPermissions = gotgbot.ChatPermissions{
 	CanChangeInfo:         false,
 	CanInviteUsers:        false,
 	CanPinMessages:        false,
-	CanManageTopics:       helpers.Ptr(false),
+	CanManageTopics:       new(false),
 	CanSendPolls:          false,
 	CanSendOtherMessages:  false,
 }
@@ -38,7 +36,7 @@ func defaultUnmutePermissions() gotgbot.ChatPermissions {
 		CanChangeInfo:         false,
 		CanInviteUsers:        true,
 		CanPinMessages:        false,
-		CanManageTopics:       helpers.Ptr(false),
+		CanManageTopics:       new(false),
 		CanSendPolls:          true,
 		CanSendOtherMessages:  true,
 	}

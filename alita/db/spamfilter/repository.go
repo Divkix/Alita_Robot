@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -183,9 +184,7 @@ func upsertSettings(chatID int64, row map[string]any, updates clause.Set) error 
 		"created_at": now,
 		"updated_at": now,
 	}
-	for column, value := range row {
-		insert[column] = value
-	}
+	maps.Copy(insert, row)
 	err := db.DB.Model(&models.SpamFilterSettings{}).Clauses(clause.OnConflict{
 		Columns:   []clause.Column{{Name: "chat_id"}},
 		DoUpdates: updates,

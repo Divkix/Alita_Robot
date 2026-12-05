@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -35,9 +36,7 @@ type extractionBotClient struct {
 
 func (c *extractionBotClient) RequestWithContext(_ context.Context, _ string, method string, params map[string]any, _ *gotgbot.RequestOpts) (json.RawMessage, error) {
 	copied := make(map[string]any, len(params))
-	for key, value := range params {
-		copied[key] = value
-	}
+	maps.Copy(copied, params)
 	c.calls = append(c.calls, extractionBotCall{method: method, params: copied})
 
 	if err := c.errors[method]; err != nil {
@@ -651,7 +650,6 @@ func TestParseTemporaryDuration(t *testing.T) {
 	}
 
 	for _, tc := range tests {
-		tc := tc
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 

@@ -65,7 +65,7 @@ func floodError(retryAfter int64) error {
 // burst of 5 at 25/s take 20 sends' worth of spacing, 0.8s.
 func TestSendLimiterPacesSendsAtTheRate(t *testing.T) {
 	l, clock := newTestSendLimiter(25, 5)
-	for i := 0; i < 25; i++ {
+	for i := range 25 {
 		if err := l.wait(context.Background(), math.MaxInt64); err != nil {
 			t.Fatalf("Wait() #%d error = %v", i, err)
 		}
@@ -78,7 +78,7 @@ func TestSendLimiterPacesSendsAtTheRate(t *testing.T) {
 // The burst goes out at once after the limiter has been idle.
 func TestSendLimiterLetsTheBurstThroughWithoutWaiting(t *testing.T) {
 	l, clock := newTestSendLimiter(25, 5)
-	for i := 0; i < 5; i++ {
+	for range 5 {
 		if err := l.wait(context.Background(), math.MaxInt64); err != nil {
 			t.Fatalf("Wait() error = %v", err)
 		}
@@ -225,7 +225,7 @@ func TestSendLimiterDoPausesOnASecond429(t *testing.T) {
 func TestSendLimiterSendsNoBurstAfterAPause(t *testing.T) {
 	l, clock := newTestSendLimiter(25, 5)
 	l.Pause(10 * time.Second)
-	for i := 0; i < 5; i++ {
+	for range 5 {
 		if err := l.wait(context.Background(), math.MaxInt64); err != nil {
 			t.Fatalf("Wait() error = %v", err)
 		}
@@ -241,14 +241,12 @@ func TestSendLimiterSendsNoBurstAfterAPause(t *testing.T) {
 func TestSendLimiterIsSafeForConcurrentSenders(t *testing.T) {
 	l, clock := newTestSendLimiter(25, 5)
 	var wg sync.WaitGroup
-	for i := 0; i < 30; i++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+	for range 30 {
+		wg.Go(func() {
 			if err := l.wait(context.Background(), math.MaxInt64); err != nil {
 				t.Errorf("Wait() error = %v", err)
 			}
-		}()
+		})
 	}
 	wg.Wait()
 	// The fake clock adds every sleep, so concurrent sleeps sum: the bound

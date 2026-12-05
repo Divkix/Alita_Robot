@@ -134,7 +134,7 @@ func verifyHandWrittenCommandCoverage(docsRoot string, commands []Command, pages
 
 		var stale []string
 		staleSeen := make(map[string]bool)
-		for _, line := range strings.Split(content, "\n") {
+		for line := range strings.SplitSeq(content, "\n") {
 			match := commandRowRe.FindStringSubmatch(line)
 			if match == nil || known[match[1]] || staleSeen[match[1]] {
 				continue
@@ -333,7 +333,7 @@ func convertTelegramMarkdown(text string) string {
 		trimmed := strings.TrimSpace(line)
 
 		// × bullet conversion
-		if strings.HasPrefix(trimmed, "×") {
+		if after, ok := strings.CutPrefix(trimmed, "×"); ok {
 			if crossBulletCommandRe.MatchString(trimmed) {
 				// × /cmd ... : desc → - `/cmd ...`: desc
 				rest := strings.TrimPrefix(trimmed, "× ")
@@ -349,7 +349,7 @@ func convertTelegramMarkdown(text string) string {
 				}
 			} else {
 				// × plain text → - plain text
-				rest := strings.TrimPrefix(trimmed, "×")
+				rest := after
 				lines[i] = "-" + rest
 			}
 			continue

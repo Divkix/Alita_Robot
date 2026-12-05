@@ -317,12 +317,12 @@ func keptRestrictionOf(member gotgbot.ChatMember) *models.CaptchaKeptRestriction
 		CanSendPolls:          m.CanSendPolls,
 		CanSendOtherMessages:  m.CanSendOtherMessages,
 		CanAddWebPagePreviews: m.CanAddWebPagePreviews,
-		CanReactToMessages:    helpers.Ptr(m.CanReactToMessages),
-		CanEditTag:            helpers.Ptr(m.CanEditTag),
+		CanReactToMessages:    new(m.CanReactToMessages),
+		CanEditTag:            new(m.CanEditTag),
 		CanChangeInfo:         m.CanChangeInfo,
 		CanInviteUsers:        m.CanInviteUsers,
 		CanPinMessages:        m.CanPinMessages,
-		CanManageTopics:       helpers.Ptr(m.CanManageTopics),
+		CanManageTopics:       new(m.CanManageTopics),
 	})
 	if err != nil {
 		return nil

@@ -37,7 +37,7 @@ import (
 
 // ExportModuleData exports one module. botID is the exporting bot's own id;
 // the warns module stores the warns it issued as models.WarnedByBot.
-func ExportModuleData(chatID int64, module string, botID int64) (interface{}, error) {
+func ExportModuleData(chatID int64, module string, botID int64) (any, error) {
 	switch module {
 	case BackupModuleAdmin:
 		return exportAdminData(chatID)
@@ -244,7 +244,7 @@ func replaceChatSetting[T any](tx *gorm.DB, chatID int64, setting *T) error {
 	if err := stmt.Parse(&desired); err != nil {
 		return err
 	}
-	m := make(map[string]interface{}, len(stmt.Schema.Fields))
+	m := make(map[string]any, len(stmt.Schema.Fields))
 	rv := reflect.ValueOf(&desired).Elem()
 	for _, field := range stmt.Schema.Fields {
 		if field.Name == "ID" || field.DBName == "created_at" {
@@ -271,13 +271,13 @@ func replaceChatRows[T any](tx *gorm.DB, chatID int64, rows []T) error {
 	if err := json.Unmarshal(raw, &desired); err != nil {
 		return err
 	}
-	maps := make([]map[string]interface{}, len(desired))
+	maps := make([]map[string]any, len(desired))
 	for i := range desired {
 		stmt := &gorm.Statement{DB: tx}
 		if err := stmt.Parse(&desired[i]); err != nil {
 			return err
 		}
-		m := make(map[string]interface{}, len(stmt.Schema.Fields))
+		m := make(map[string]any, len(stmt.Schema.Fields))
 		rv := reflect.ValueOf(&desired[i]).Elem()
 		for _, field := range stmt.Schema.Fields {
 			if field.Name == "ID" || field.DBName == "created_at" {
@@ -291,8 +291,8 @@ func replaceChatRows[T any](tx *gorm.DB, chatID int64, rows []T) error {
 	return tx.Model(new(T)).Create(&maps).Error
 }
 
-func decodeModuleData(data interface{}, module string, target interface{}) error {
-	if _, ok := data.(map[string]interface{}); !ok {
+func decodeModuleData(data any, module string, target any) error {
+	if _, ok := data.(map[string]any); !ok {
 		return fmt.Errorf("invalid %s data format", module)
 	}
 	raw, err := json.Marshal(data)
@@ -508,7 +508,7 @@ func exportLogChannelsData(chatID int64) (*LogChannelsBackup, error) {
 
 // importModuleData imports one module in tx, appending to notices any part it
 // skipped without failing.
-func importModuleData(tx *gorm.DB, chatID int64, module string, data interface{}, preserveLegacyOmissions bool, notices *[]ImportNotice) ([]string, error) {
+func importModuleData(tx *gorm.DB, chatID int64, module string, data any, preserveLegacyOmissions bool, notices *[]ImportNotice) ([]string, error) {
 	created, err := ensureBackupChat(tx, chatID)
 	if err != nil {
 		return nil, err
@@ -524,7 +524,7 @@ func importModuleData(tx *gorm.DB, chatID int64, module string, data interface{}
 }
 
 // importModule dispatches module's data to its importer.
-func importModule(tx *gorm.DB, chatID int64, module string, data interface{}, preserveLegacyOmissions bool, notices *[]ImportNotice) ([]string, error) {
+func importModule(tx *gorm.DB, chatID int64, module string, data any, preserveLegacyOmissions bool, notices *[]ImportNotice) ([]string, error) {
 	switch module {
 	case BackupModuleAdmin:
 		return importAdmin(tx, chatID, data)
@@ -569,7 +569,7 @@ func importModule(tx *gorm.DB, chatID int64, module string, data interface{}, pr
 	}
 }
 
-func importAdmin(tx *gorm.DB, chatID int64, payload interface{}) ([]string, error) {
+func importAdmin(tx *gorm.DB, chatID int64, payload any) ([]string, error) {
 	var data AdminBackup
 	if err := decodeModuleData(payload, BackupModuleAdmin, &data); err != nil {
 		return nil, err
@@ -623,7 +623,7 @@ func importAdmin(tx *gorm.DB, chatID int64, payload interface{}) ([]string, erro
 	return keys, nil
 }
 
-func importAntiflood(tx *gorm.DB, chatID int64, payload interface{}) ([]string, error) {
+func importAntiflood(tx *gorm.DB, chatID int64, payload any) ([]string, error) {
 	var data AntifloodBackup
 	if err := decodeModuleData(payload, BackupModuleAntiflood, &data); err != nil {
 		return nil, err
@@ -644,7 +644,7 @@ func importAntiflood(tx *gorm.DB, chatID int64, payload interface{}) ([]string, 
 	return antiflood.ChatKeys(chatID), nil
 }
 
-func importAntiraid(tx *gorm.DB, chatID int64, payload interface{}) ([]string, error) {
+func importAntiraid(tx *gorm.DB, chatID int64, payload any) ([]string, error) {
 	var data AntiraidBackup
 	if err := decodeModuleData(payload, BackupModuleAntiraid, &data); err != nil {
 		return nil, err
@@ -661,7 +661,7 @@ func importAntiraid(tx *gorm.DB, chatID int64, payload interface{}) ([]string, e
 	return antiraid.ChatKeys(chatID), nil
 }
 
-func importApprovals(tx *gorm.DB, chatID int64, payload interface{}) ([]string, error) {
+func importApprovals(tx *gorm.DB, chatID int64, payload any) ([]string, error) {
 	var data ApprovalsBackup
 	if err := decodeModuleData(payload, BackupModuleApprovals, &data); err != nil {
 		return nil, err
@@ -678,7 +678,7 @@ func importApprovals(tx *gorm.DB, chatID int64, payload interface{}) ([]string, 
 	return approvals.ChatKeys(chatID), nil
 }
 
-func importBlacklists(tx *gorm.DB, chatID int64, payload interface{}) ([]string, error) {
+func importBlacklists(tx *gorm.DB, chatID int64, payload any) ([]string, error) {
 	var data BlacklistsBackup
 	if err := decodeModuleData(payload, BackupModuleBlacklists, &data); err != nil {
 		return nil, err
@@ -713,7 +713,7 @@ func importBlacklists(tx *gorm.DB, chatID int64, payload interface{}) ([]string,
 	return blacklists.ChatKeys(chatID), nil
 }
 
-func importCaptcha(tx *gorm.DB, chatID int64, payload interface{}) ([]string, error) {
+func importCaptcha(tx *gorm.DB, chatID int64, payload any) ([]string, error) {
 	var data CaptchaBackup
 	if err := decodeModuleData(payload, BackupModuleCaptcha, &data); err != nil {
 		return nil, err
@@ -727,7 +727,7 @@ func importCaptcha(tx *gorm.DB, chatID int64, payload interface{}) ([]string, er
 	return captcha.ChatKeys(chatID), nil
 }
 
-func importConnections(tx *gorm.DB, chatID int64, payload interface{}) ([]string, error) {
+func importConnections(tx *gorm.DB, chatID int64, payload any) ([]string, error) {
 	var data ConnectionsBackup
 	if err := decodeModuleData(payload, BackupModuleConnections, &data); err != nil {
 		return nil, err
@@ -741,7 +741,7 @@ func importConnections(tx *gorm.DB, chatID int64, payload interface{}) ([]string
 	return connections.ChatKeys(chatID), nil
 }
 
-func importDisabling(tx *gorm.DB, chatID int64, payload interface{}) ([]string, error) { //nolint:dupl // module-specific schema
+func importDisabling(tx *gorm.DB, chatID int64, payload any) ([]string, error) { //nolint:dupl // module-specific schema
 	var data DisablingBackup
 	if err := decodeModuleData(payload, BackupModuleDisabling, &data); err != nil {
 		return nil, err
@@ -771,7 +771,7 @@ func importDisabling(tx *gorm.DB, chatID int64, payload interface{}) ([]string, 
 	return disabling.ChatKeys(chatID), nil
 }
 
-func importFilters(tx *gorm.DB, chatID int64, payload interface{}) ([]string, error) { //nolint:dupl // module-specific schema
+func importFilters(tx *gorm.DB, chatID int64, payload any) ([]string, error) { //nolint:dupl // module-specific schema
 	var data FiltersBackup
 	if err := decodeModuleData(payload, BackupModuleFilters, &data); err != nil {
 		return nil, err
@@ -788,7 +788,7 @@ func importFilters(tx *gorm.DB, chatID int64, payload interface{}) ([]string, er
 	return filters.ChatKeys(chatID), nil
 }
 
-func importGreetings(tx *gorm.DB, chatID int64, payload interface{}) ([]string, error) {
+func importGreetings(tx *gorm.DB, chatID int64, payload any) ([]string, error) {
 	var data GreetingsBackup
 	if err := decodeModuleData(payload, BackupModuleGreetings, &data); err != nil {
 		return nil, err
@@ -802,7 +802,7 @@ func importGreetings(tx *gorm.DB, chatID int64, payload interface{}) ([]string, 
 	return greetings.ChatKeys(chatID), nil
 }
 
-func importLocks(tx *gorm.DB, chatID int64, payload interface{}) ([]string, error) { //nolint:dupl // module-specific schema
+func importLocks(tx *gorm.DB, chatID int64, payload any) ([]string, error) { //nolint:dupl // module-specific schema
 	var data LocksBackup
 	if err := decodeModuleData(payload, BackupModuleLocks, &data); err != nil {
 		return nil, err
@@ -819,7 +819,7 @@ func importLocks(tx *gorm.DB, chatID int64, payload interface{}) ([]string, erro
 	return locks.ChatKeys(chatID), nil
 }
 
-func importNotes(tx *gorm.DB, chatID int64, payload interface{}, preserveLegacyOmissions bool) ([]string, error) { //nolint:dupl // module-specific schema
+func importNotes(tx *gorm.DB, chatID int64, payload any, preserveLegacyOmissions bool) ([]string, error) { //nolint:dupl // module-specific schema
 	restoreSettings := !preserveLegacyOmissions || moduleFieldPresent(payload, "settings")
 	var data NotesBackup
 	if err := decodeModuleData(payload, BackupModuleNotes, &data); err != nil {
@@ -845,7 +845,7 @@ func importNotes(tx *gorm.DB, chatID int64, payload interface{}, preserveLegacyO
 	return notes.ChatKeys(chatID), nil
 }
 
-func importPins(tx *gorm.DB, chatID int64, payload interface{}) ([]string, error) {
+func importPins(tx *gorm.DB, chatID int64, payload any) ([]string, error) {
 	var data PinsBackup
 	if err := decodeModuleData(payload, BackupModulePins, &data); err != nil {
 		return nil, err
@@ -859,7 +859,7 @@ func importPins(tx *gorm.DB, chatID int64, payload interface{}) ([]string, error
 	return pins.ChatKeys(chatID), nil
 }
 
-func importReactions(tx *gorm.DB, chatID int64, payload interface{}) ([]string, error) {
+func importReactions(tx *gorm.DB, chatID int64, payload any) ([]string, error) {
 	var data ReactionsBackup
 	if err := decodeModuleData(payload, BackupModuleReactions, &data); err != nil {
 		return nil, err
@@ -876,7 +876,7 @@ func importReactions(tx *gorm.DB, chatID int64, payload interface{}) ([]string, 
 	return reactions.ChatKeys(chatID), nil
 }
 
-func importReports(tx *gorm.DB, chatID int64, payload interface{}) ([]string, error) {
+func importReports(tx *gorm.DB, chatID int64, payload any) ([]string, error) {
 	var data ReportsBackup
 	if err := decodeModuleData(payload, BackupModuleReports, &data); err != nil {
 		return nil, err
@@ -891,7 +891,7 @@ func importReports(tx *gorm.DB, chatID int64, payload interface{}) ([]string, er
 	return reports.ChatKeys(chatID), nil
 }
 
-func importRules(tx *gorm.DB, chatID int64, payload interface{}) ([]string, error) {
+func importRules(tx *gorm.DB, chatID int64, payload any) ([]string, error) {
 	var data RulesBackup
 	if err := decodeModuleData(payload, BackupModuleRules, &data); err != nil {
 		return nil, err
@@ -905,7 +905,7 @@ func importRules(tx *gorm.DB, chatID int64, payload interface{}) ([]string, erro
 	return rules.ChatKeys(chatID), nil
 }
 
-func importWarns(tx *gorm.DB, chatID int64, payload interface{}, preserveLegacyOmissions bool) ([]string, error) {
+func importWarns(tx *gorm.DB, chatID int64, payload any, preserveLegacyOmissions bool) ([]string, error) {
 	restoreWarns := !preserveLegacyOmissions || moduleFieldPresent(payload, "warns")
 	var data WarnsBackup
 	if err := decodeModuleData(payload, BackupModuleWarns, &data); err != nil {
@@ -1015,7 +1015,7 @@ func restoredWarnEntries(chatID int64, data WarnsBackup) ([]models.WarnEntry, er
 	return entries, nil
 }
 
-func moduleFieldPresent(payload interface{}, field string) bool {
+func moduleFieldPresent(payload any, field string) bool {
 	raw, err := json.Marshal(payload)
 	if err != nil {
 		return false
@@ -1219,7 +1219,7 @@ func clearWarns(tx *gorm.DB, chatID int64) ([]string, error) {
 // rather than failing the import on the foreign key. The check holds a key
 // share lock, as the foreign key would, so the federation cannot be deleted
 // before the insert.
-func importFederations(tx *gorm.DB, chatID int64, payload interface{}, notices *[]ImportNotice) ([]string, error) {
+func importFederations(tx *gorm.DB, chatID int64, payload any, notices *[]ImportNotice) ([]string, error) {
 	var data FederationsBackup
 	if err := decodeModuleData(payload, BackupModuleFederations, &data); err != nil {
 		return nil, err
@@ -1252,7 +1252,7 @@ func importFederations(tx *gorm.DB, chatID int64, payload interface{}, notices *
 	return federations.ChatKeys(chatID), nil
 }
 
-func importLogChannels(tx *gorm.DB, chatID int64, payload interface{}) ([]string, error) {
+func importLogChannels(tx *gorm.DB, chatID int64, payload any) ([]string, error) {
 	var data LogChannelsBackup
 	if err := decodeModuleData(payload, BackupModuleLogChannels, &data); err != nil {
 		return nil, err

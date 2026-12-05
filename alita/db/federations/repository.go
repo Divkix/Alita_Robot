@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/google/uuid"
@@ -351,12 +352,7 @@ func IsFedAdmin(fedID string, userID int64) bool {
 	if IsFedOwner(fedID, userID) {
 		return true
 	}
-	for _, id := range ListFedAdmins(fedID) {
-		if id == userID {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(ListFedAdmins(fedID), userID)
 }
 
 func listCachedColumn[Row any, ID any](cacheKey, op string, filter Row, pick func(Row) ID) []ID {
@@ -627,10 +623,8 @@ func SubscribeFed(subscriberFedID, targetFedID string) error {
 		return gorm.ErrRecordNotFound
 	}
 	subs := ListSubscribedFedIDs(subscriberFedID)
-	for _, id := range subs {
-		if id == targetFedID {
-			return ErrAlreadySub
-		}
+	if slices.Contains(subs, targetFedID) {
+		return ErrAlreadySub
 	}
 	if len(subs) >= maxFedSubs {
 		return ErrSubLimit

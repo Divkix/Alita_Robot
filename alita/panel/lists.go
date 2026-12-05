@@ -416,7 +416,7 @@ func readDeleteNames(w http.ResponseWriter, r *http.Request) ([]string, bool) {
 	}
 
 	names := make([]string, 0)
-	for _, line := range strings.Split(text, "\n") {
+	for line := range strings.SplitSeq(text, "\n") {
 		line = strings.TrimSpace(line)
 		if line != "" {
 			names = append(names, line)
@@ -446,7 +446,7 @@ func splitImportLines(text string, kind listKind) []listEntry {
 		return nil
 	}
 	entries := make([]listEntry, 0)
-	for _, line := range strings.Split(text, "\n") {
+	for line := range strings.SplitSeq(text, "\n") {
 		line = strings.TrimSpace(line)
 		if line == "" {
 			continue

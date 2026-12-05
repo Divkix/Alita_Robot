@@ -98,12 +98,10 @@ func TestRunMigrationsSerializesConcurrentRunners(t *testing.T) {
 	errs := make([]error, len(runners))
 	var wg sync.WaitGroup
 	for i, runner := range runners {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			<-start
 			errs[i] = runner.RunMigrations()
-		}()
+		})
 	}
 	close(start)
 	wg.Wait()

@@ -580,8 +580,7 @@ func TestLoadAdminCachePanicIsReportedOnceWhenTheCallerLeavesAsItFails(t *testin
 
 		_, err := LoadAdminCacheWithContext(ctx, bot, chatID)
 		received := 0
-		var loadPanic *AdminLoadPanicError
-		if errors.As(err, &loadPanic) {
+		if _, ok := errors.AsType[*AdminLoadPanicError](err); ok {
 			received = 1
 		}
 		deadline := time.Now().Add(time.Second)
@@ -724,11 +723,9 @@ func TestClearAdminCacheMidLoadHandsLaterLookupsToAFreshLoad(t *testing.T) {
 	results := make([]AdminCache, 3)
 	errs := make([]error, 3)
 	lookup := func(i int, bot *gotgbot.Bot) {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			results[i], errs[i] = LoadAdminCacheWithContext(context.Background(), bot, chatID)
-		}()
+		})
 	}
 
 	// One lookup starts the fresh load and another joins it.
@@ -818,8 +815,7 @@ func TestLoadAdminCacheSurvivesALoadEndedByGoexit(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 	_, err := LoadAdminCacheWithContext(ctx, bot, chatID)
-	var loadPanic *AdminLoadPanicError
-	if !errors.As(err, &loadPanic) {
+	if _, ok := errors.AsType[*AdminLoadPanicError](err); !ok {
 		t.Fatalf("lookup whose load called Goexit: error = %v, want *AdminLoadPanicError", err)
 	}
 

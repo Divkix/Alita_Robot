@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"time"
 
@@ -78,10 +79,8 @@ func parseOverviewDays(raw string) (int, bool) {
 	if err != nil {
 		return 0, false
 	}
-	for _, window := range overviewWindows {
-		if days == window {
-			return days, true
-		}
+	if slices.Contains(overviewWindows, days) {
+		return days, true
 	}
 	return 0, false
 }

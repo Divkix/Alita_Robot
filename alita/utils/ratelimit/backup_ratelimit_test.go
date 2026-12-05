@@ -72,13 +72,11 @@ func TestBackupRateLimiter_AcquireExportIsAtomic(t *testing.T) {
 	results := make(chan bool, contenders)
 	var wg sync.WaitGroup
 	for range contenders {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			<-start
 			allowed, _ := limiter.AcquireExport(chatID)
 			results <- allowed
-		}()
+		})
 	}
 	close(start)
 	wg.Wait()

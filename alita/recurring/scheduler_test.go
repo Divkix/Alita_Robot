@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"strings"
 	"sync"
@@ -62,9 +63,7 @@ func (c *recurringBotClient) RequestWithContext(_ context.Context, _ string, met
 	defer c.mu.Unlock()
 
 	copied := make(map[string]any, len(params))
-	for key, value := range params {
-		copied[key] = value
-	}
+	maps.Copy(copied, params)
 	c.calls = append(c.calls, botCall{Method: method, Params: copied})
 
 	if strings.HasPrefix(method, "send") {

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"strings"
 	"sync"
@@ -158,9 +159,7 @@ func (c *digestBotClient) RequestWithContext(_ context.Context, _ string, method
 	defer c.mu.Unlock()
 
 	copied := make(map[string]any, len(params))
-	for key, value := range params {
-		copied[key] = value
-	}
+	maps.Copy(copied, params)
 	c.calls = append(c.calls, digestBotCall{Method: method, Params: copied})
 
 	if method == "sendMessage" {
