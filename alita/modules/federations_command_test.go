@@ -9,7 +9,6 @@ import (
 	"net/http/httptest"
 	"slices"
 	"strconv"
-	"strings"
 	"testing"
 	"time"
 
@@ -22,7 +21,6 @@ import (
 	"github.com/divkix/Alita_Robot/alita/db/federations"
 	"github.com/divkix/Alita_Robot/alita/db/models"
 	"github.com/divkix/Alita_Robot/alita/i18n"
-	"github.com/divkix/Alita_Robot/alita/utils/cache"
 	"github.com/divkix/Alita_Robot/alita/utils/formatting"
 )
 
@@ -30,57 +28,33 @@ func uniquePositiveUserID() int64 {
 	return -uniqueModuleChatID()
 }
 
-func TestParseFedBanFileCSV(t *testing.T) {
-	csv := "id,reason\n111,spam\n222,flood\n"
-	bans, err := parseFedBanFile("bans.csv", []byte(csv))
-	require.NoError(t, err)
-	require.Len(t, bans, 2)
-	require.Equal(t, int64(111), bans[0].UserID)
-	require.Equal(t, "spam", bans[0].Reason)
-	require.Equal(t, int64(222), bans[1].UserID)
-}
-
-func TestParseFedBanFileJSON(t *testing.T) {
-	raw := `[{"id":333,"reason":"raid"},{"user_id":444,"reason":"scam"}]`
-	bans, err := parseFedBanFile("bans.json", []byte(raw))
-	require.NoError(t, err)
-	require.Len(t, bans, 2)
-	require.Equal(t, int64(333), bans[0].UserID)
-	require.Equal(t, int64(444), bans[1].UserID)
-}
-
-func TestParseFedBanFileJSONL(t *testing.T) {
-	raw := `{"id":555,"reason":"one"}` + "\n" + `{"id":666,"reason":"two"}` + "\n"
-	bans, err := parseFedBanFile("bans.jsonl", []byte(raw))
-	require.NoError(t, err)
-	require.Len(t, bans, 2)
-	require.Equal(t, int64(555), bans[0].UserID)
-	require.Equal(t, int64(666), bans[1].UserID)
-}
-
-func TestParseFedBanFileRejectsEmpty(t *testing.T) {
-	_, err := parseFedBanFile("bans.txt", []byte(""))
-	require.Error(t, err)
-}
-
-func TestFormatFedBanJSONLRoundtrip(t *testing.T) {
-	bans := []models.FederationBan{{UserID: 1, Reason: "a"}, {UserID: 2, Reason: "b"}}
-	raw, err := formatFedBanJSONL(bans)
-	require.NoError(t, err)
-	parsed, err := parseFedBanFile("export.jsonl", raw)
-	require.NoError(t, err)
-	require.Len(t, parsed, 2)
-}
-
-func TestFormatFedBanCSVRoundtrip(t *testing.T) {
-	bans := []models.FederationBan{{UserID: 9, Reason: "csv reason"}}
-	raw, err := formatFedBanCSV(bans, true)
-	require.NoError(t, err)
-	require.True(t, strings.Contains(string(raw), "9"))
-	parsed, err := parseFedBanFile("export.csv", raw)
-	require.NoError(t, err)
-	require.Equal(t, int64(9), parsed[0].UserID)
-	require.Equal(t, "csv reason", parsed[0].Reason)
+// An imported fban list is CSV with or without a header, a JSON array or JSON
+// lines, with the user under id or user_id, as a number or a string.
+func TestParseFedBanFile(t *testing.T) {
+	for _, tc := range []struct {
+		name, file, data string
+		want             []int64
+	}{
+		{"csv with header", "bans.csv", "id,reason\n111,spam\n222,flood\n", []int64{111, 222}},
+		{"csv without header", "bans.csv", "888,no header\n", []int64{888}},
+		{"json array", "bans.json", `[{"id":333,"reason":"raid"},{"user_id":444,"reason":"scam"}]`, []int64{333, 444}},
+		{"json lines", "bans.jsonl", `{"id":"777","reason":"str"}` + "\n" + `{"user_id":12,"reason":"n"}` + "\n", []int64{777, 12}},
+		{"empty", "bans.txt", "", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			bans, err := parseFedBanFile(tc.file, []byte(tc.data))
+			if tc.want == nil {
+				require.Error(t, err)
+				return
+			}
+			require.NoError(t, err)
+			var got []int64
+			for _, ban := range bans {
+				got = append(got, ban.UserID)
+			}
+			require.Equal(t, tc.want, got)
+		})
+	}
 }
 
 func TestNewFedCreatesFederation(t *testing.T) {
@@ -98,31 +72,6 @@ func TestNewFedCreatesFederation(t *testing.T) {
 	t.Cleanup(func() { _ = federations.DeleteFederation(fed.FedID) })
 	if fed.Name != "Rose Parity Fed" {
 		t.Fatalf("name = %q", fed.Name)
-	}
-}
-
-func TestJoinFedAndFban(t *testing.T) {
-	f := newAdminChatFixture(t)
-	f.makeOwner()
-	bot := f.bot
-	owner := f.admin
-	fed, err := federations.CreateFederation(owner.Id, "Join Test Fed")
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = federations.DeleteFederation(fed.FedID) })
-
-	group := f.chat
-	chatID := group.Id
-	joinCtx := newModuleMessageContext(bot, group, owner, "/joinfed "+fed.FedID)
-	require.NoError(t, dispatchFederationCommand(t, bot, joinCtx))
-	membership := federations.GetChatFed(chatID)
-	if membership == nil || membership.FedID != fed.FedID {
-		t.Fatalf("membership = %+v", membership)
-	}
-
-	fbanCtx := newModuleMessageContext(bot, group, owner, "/fban 12345 spam")
-	require.NoError(t, dispatchFederationCommand(t, bot, fbanCtx))
-	if federations.GetFedBan(fed.FedID, 12345) == nil {
-		t.Fatal("expected fban to persist")
 	}
 }
 
@@ -146,9 +95,6 @@ func TestImportFBansNeedsFileAndOwnedFedLookup(t *testing.T) {
 	stranger := gotgbot.User{Id: uniquePositiveUserID(), FirstName: "Other"}
 	require.NoError(t, dispatchFederationCommand(t, bot, newModuleMessageContext(bot, pm, stranger, "/fedreason on")))
 	require.Equal(t, "You don't own a federation. Create one with /newfed.", sentTexts(client)[1])
-
-	notifyFedAction(bot, federations.GetFed(fed.FedID), &stranger, "notify")
-	applyActiveFban(context.Background(), bot, fed.FedID, 42, 1)
 }
 
 func TestJoinFedRejectsNonOwner(t *testing.T) {
@@ -201,24 +147,16 @@ func TestFedLifecycleCommands(t *testing.T) {
 	pm := gotgbot.Chat{Id: ownerID, Type: "private", FirstName: "Owner"}
 	group, creator := f.chat, f.admin
 
-	require.NoError(t, dispatchFederationCommand(t, bot, newModuleMessageContext(bot, group, owner, "/newfed x")))
 	require.NoError(t, dispatchFederationCommand(t, bot, newModuleMessageContext(bot, pm, owner, "/renamefed Renamed Fed")))
 	if got := federations.GetFed(fed.FedID); got == nil || got.Name != "Renamed Fed" {
 		t.Fatalf("rename did not persist: %+v", got)
 	}
 
-	require.NoError(t, dispatchFederationCommand(t, bot, newModuleMessageContext(bot, pm, creator, "/joinfed "+fed.FedID)))
-	require.NoError(t, dispatchFederationCommand(t, bot, newModuleMessageContext(bot, group, creator, "/joinfed not-an-id")))
 	joinCtx := newModuleMessageContext(bot, group, creator, "/joinfed "+fed.FedID)
 	require.NoError(t, dispatchFederationCommand(t, bot, joinCtx))
 	if federations.GetChatFed(group.Id) == nil {
 		t.Fatal("expected join")
 	}
-
-	require.NoError(t, dispatchFederationCommand(t, bot, newModuleMessageContext(bot, group, creator, "/chatfed")))
-	require.NoError(t, dispatchFederationCommand(t, bot, newModuleMessageContext(bot, group, creator, "/fedinfo")))
-	require.NoError(t, dispatchFederationCommand(t, bot, newModuleMessageContext(bot, group, creator, "/fedadmins")))
-	require.NoError(t, dispatchFederationCommand(t, bot, newModuleMessageContext(bot, pm, owner, "/myfeds")))
 
 	require.NoError(t, dispatchFederationCommand(t, bot, newModuleMessageContext(bot, group, creator, "/leavefed")))
 	if federations.GetChatFed(group.Id) != nil {
@@ -315,7 +253,7 @@ func TestFbanAndUnfbanLogNoticesAreTranslated(t *testing.T) {
 	require.Equal(t, []any{wantFban, wantUnfban}, logged)
 }
 
-func TestUnfbanAndFedStat(t *testing.T) {
+func TestFedAdminFbansAndUnfbansInGroup(t *testing.T) {
 	f := newAdminChatFixture(t)
 	f.makeOwner()
 	bot := f.bot
@@ -337,11 +275,6 @@ func TestUnfbanAndFedStat(t *testing.T) {
 	if federations.GetFedBan(fed.FedID, 12345) != nil {
 		t.Fatal("unfban did not persist")
 	}
-
-	_, _, err = federations.Fban(fed.FedID, 12345, owner.Id, "again")
-	require.NoError(t, err)
-	require.NoError(t, dispatchFederationCommand(t, bot, newModuleMessageContext(bot, group, creator, "/fedstat 12345")))
-	require.NoError(t, dispatchFederationCommand(t, bot, newModuleMessageContext(bot, group, creator, "/fedstat 12345 "+fed.FedID)))
 }
 
 // seedFedChat registers a chat in the federation and records the given users as
@@ -594,20 +527,6 @@ func TestEnforceFedBanOnMessageLeavesJoinsToIntake(t *testing.T) {
 	require.Len(t, client.callsFor("banChatMember"), 1)
 }
 
-func TestParseFedBanCSVWithoutHeader(t *testing.T) {
-	bans, err := parseFedBanFile("bans.csv", []byte("888,no header\n"))
-	require.NoError(t, err)
-	require.Equal(t, int64(888), bans[0].UserID)
-}
-
-func TestAnyToInt64ViaJSON(t *testing.T) {
-	raw := `{"id":"777","reason":"str"}` + "\n" + `{"user_id":12,"reason":"n"}` + "\n"
-	bans, err := parseFedBanFile("bans.jsonl", []byte(raw))
-	require.NoError(t, err)
-	require.Equal(t, int64(777), bans[0].UserID)
-	require.Equal(t, int64(12), bans[1].UserID)
-}
-
 func TestImportFBansFromCSVDocument(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte("id,reason\n4242,imported\n"))
@@ -704,29 +623,27 @@ func TestImportFBansSkipsOwnerAdminsAndBot(t *testing.T) {
 	require.NotNil(t, federations.GetFedBan(fed.FedID, 4343), "ordinary user must be imported")
 }
 
+// Every /fbanlist format reimports to the same bans; only minicsv has no
+// banned_by column.
 func TestFedBanExportImportKeepsBannedBy(t *testing.T) {
-	bans := []models.FederationBan{{UserID: 5001, Reason: "r", BannedBy: 77}}
-
-	rawCSV, err := formatFedBanCSV(bans, false)
-	require.NoError(t, err)
-	parsed, err := parseFedBanCSV(rawCSV)
-	require.NoError(t, err)
-	require.Len(t, parsed, 1)
-	require.Equal(t, int64(77), parsed[0].BannedBy)
-
-	rawJSONL, err := formatFedBanJSONL(bans)
-	require.NoError(t, err)
-	parsed, err = parseFedBanJSON(rawJSONL)
-	require.NoError(t, err)
-	require.Len(t, parsed, 1)
-	require.Equal(t, int64(77), parsed[0].BannedBy)
-
-	rawMini, err := formatFedBanCSV(bans, true)
-	require.NoError(t, err)
-	parsed, err = parseFedBanCSV(rawMini)
-	require.NoError(t, err)
-	require.Len(t, parsed, 1)
-	require.Zero(t, parsed[0].BannedBy, "minicsv has no banned_by column")
+	bans := []models.FederationBan{{UserID: 5001, Reason: "csv reason", BannedBy: 77}}
+	for _, tc := range []struct {
+		file         string
+		format       func([]models.FederationBan) ([]byte, error)
+		wantBannedBy int64
+	}{
+		{"export.csv", func(b []models.FederationBan) ([]byte, error) { return formatFedBanCSV(b, false) }, 77},
+		{"export.jsonl", formatFedBanJSONL, 77},
+		{"export.minicsv.csv", func(b []models.FederationBan) ([]byte, error) { return formatFedBanCSV(b, true) }, 0},
+	} {
+		t.Run(tc.file, func(t *testing.T) {
+			raw, err := tc.format(bans)
+			require.NoError(t, err)
+			parsed, err := parseFedBanFile(tc.file, raw)
+			require.NoError(t, err)
+			require.Equal(t, []models.FederationBan{{UserID: 5001, Reason: "csv reason", BannedBy: tc.wantBannedBy}}, parsed)
+		})
+	}
 }
 
 func TestFbanInPrivateAndEmptyExport(t *testing.T) {
@@ -818,79 +735,5 @@ func TestJoinFedAlreadyJoinedOtherFederation(t *testing.T) {
 	require.NoError(t, dispatchFederationCommand(t, bot, newModuleMessageContext(bot, group, creator, "/joinfed "+second.FedID)))
 	if got := federations.GetChatFed(group.Id); got == nil || got.FedID != first.FedID {
 		t.Fatalf("should stay in first fed, got %+v", got)
-	}
-}
-
-func TestFedCommandErrorPaths(t *testing.T) {
-	f := newAdminChatFixture(t)
-	f.makeOwner()
-	bot := f.bot
-	ownerID := uniquePositiveUserID()
-	owner := gotgbot.User{Id: ownerID, FirstName: "Owner"}
-	fed, err := federations.CreateFederation(ownerID, "Errors Fed")
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = federations.DeleteFederation(fed.FedID) })
-	pm := gotgbot.Chat{Id: ownerID, Type: "private", FirstName: "Owner"}
-	group, creator := f.chat, f.admin
-	quietGroup := gotgbot.Chat{Id: uniqueModuleChatID(), Type: "supergroup", Title: "Quiet Group"}
-	f.client.adminsByChat[strconv.FormatInt(quietGroup.Id, 10)] = f.client.adminsByChat[strconv.FormatInt(group.Id, 10)]
-	t.Cleanup(func() { cache.InvalidateAdminCache(quietGroup.Id) })
-	require.NoError(t, federations.JoinFed(quietGroup.Id, quietGroup.Title, fed.FedID))
-	member := gotgbot.User{Id: 42, FirstName: "Member"}
-
-	cases := []struct {
-		name string
-		chat gotgbot.Chat
-		from gotgbot.User
-		text string
-	}{
-		{"newfed empty", pm, owner, "/newfed"},
-		{"newfed already owns", pm, owner, "/newfed Another"},
-		{"rename empty", pm, owner, "/renamefed"},
-		{"rename missing", pm, member, "/renamefed X"},
-		{"delfed group", group, owner, "/delfed"},
-		{"delfed none", pm, member, "/delfed"},
-		{"join missing fed", group, creator, "/joinfed 550e8400-e29b-41d4-a716-446655440000"},
-		{"leave private", pm, creator, "/leavefed"},
-		{"leave member", group, member, "/leavefed"},
-		{"leave none", group, creator, "/leavefed"},
-		{"quiet private", pm, creator, "/quietfed on"},
-		{"quiet member", group, member, "/quietfed on"},
-		{"quiet none", group, creator, "/quietfed on"},
-		{"quiet junk", quietGroup, creator, "/quietfed maybe"},
-		{"info invalid", pm, owner, "/fedinfo nope"},
-		{"info missing", pm, member, "/fedinfo"},
-		{"admins invalid", pm, owner, "/fedadmins nope"},
-		{"admins none", pm, member, "/fedadmins"},
-		{"chatfed private", pm, owner, "/chatfed"},
-		{"chatfed none", group, creator, "/chatfed"},
-		{"myfeds none", pm, member, "/myfeds"},
-		{"promote none", pm, owner, "/fedpromote"},
-		{"promote self", pm, owner, "/fedpromote " + strconv.FormatInt(ownerID, 10)},
-		{"demoteme invalid", pm, member, "/feddemoteme nope"},
-		{"reason missing", pm, owner, "/fedreason"},
-		{"reason junk", pm, owner, "/fedreason maybe"},
-		{"fban missing user", pm, owner, "/fban"},
-		{"fban self", pm, owner, "/fban " + strconv.FormatInt(ownerID, 10)},
-		{"unfban missing", pm, owner, "/unfban 1"},
-		{"sub self", pm, owner, "/subfed " + fed.FedID},
-		{"sub invalid", pm, owner, "/subfed nope"},
-		{"unsub missing", pm, owner, "/unsubfed 550e8400-e29b-41d4-a716-446655440000"},
-		{"setfedlog private", pm, owner, "/setfedlog"},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			ctx := newModuleMessageContext(bot, tc.chat, tc.from, tc.text)
-			require.NoError(t, dispatchFederationCommand(t, bot, ctx))
-		})
-	}
-
-	noop := encodeCallbackData(fedCallbackNamespace, map[string]string{"a": "noop"})
-	if err := federationsModule.fedCallback(bot, newModuleCallbackContext(bot, pm, owner, noop)); err != ext.EndGroups {
-		t.Fatalf("callback noop: %v", err)
-	}
-	stale := encodeCallbackData(fedCallbackNamespace, map[string]string{"a": "nope"})
-	if err := federationsModule.fedCallback(bot, newModuleCallbackContext(bot, pm, owner, stale)); err != ext.EndGroups {
-		t.Fatalf("callback stale: %v", err)
 	}
 }

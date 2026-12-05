@@ -941,70 +941,33 @@ func TestJoinRequestCallbacksHandleDeclineBanAndInvalidData(t *testing.T) {
 		})
 	}
 
-	t.Run("invalid callback data is answered without lookup", func(t *testing.T) {
-		f := newAdminChatFixture(t)
-		client, bot, chat, admin := f.client, f.bot, f.chat, f.admin
-		seedCallbackAdmins(t, chat.Id,
-			gotgbot.MergedChatMember{Status: "administrator", User: gotgbot.User{Id: bot.Id, IsBot: true}, CanInviteUsers: true, CanRestrictMembers: true},
-			gotgbot.MergedChatMember{Status: "administrator", User: admin, CanInviteUsers: true, CanRestrictMembers: true},
-		)
+	for _, tt := range []struct{ name, data string }{
+		{"invalid callback data", "join_request.invalid"},
+		{"invalid join user id", encodeCallbackData("join_request", map[string]string{"a": "accept", "u": "nan"})},
+		{"unknown action", encodeCallbackData("join_request", map[string]string{"a": "crafted", "u": "5151"})},
+	} {
+		t.Run(tt.name+" is answered without lookup", func(t *testing.T) {
+			f := newAdminChatFixture(t)
+			client, bot, chat, admin := f.client, f.bot, f.chat, f.admin
+			seedCallbackAdmins(t, chat.Id,
+				gotgbot.MergedChatMember{Status: "administrator", User: gotgbot.User{Id: bot.Id, IsBot: true}, CanInviteUsers: true, CanRestrictMembers: true},
+				gotgbot.MergedChatMember{Status: "administrator", User: admin, CanInviteUsers: true, CanRestrictMembers: true},
+			)
 
-		ctx := newModuleCallbackContext(bot, chat, admin, "join_request.invalid")
-		if err := greetingsModule.joinRequestHandler(bot, ctx); err != ext.EndGroups {
-			t.Fatalf("joinRequestHandler invalid data error = %v, want EndGroups", err)
-		}
-		if calls := client.callsFor("getChat"); len(calls) != 0 {
-			t.Fatalf("getChat calls = %d, want no user lookup for invalid data", len(calls))
-		}
-		if calls := client.callsFor("answerCallbackQuery"); len(calls) != 1 {
-			t.Fatalf("answerCallbackQuery calls = %d, want invalid request acknowledgement", len(calls))
-		}
-	})
-
-	t.Run("invalid join user id is answered without lookup", func(t *testing.T) {
-		f := newAdminChatFixture(t)
-		client, bot, chat, admin := f.client, f.bot, f.chat, f.admin
-		seedCallbackAdmins(t, chat.Id,
-			gotgbot.MergedChatMember{Status: "administrator", User: gotgbot.User{Id: bot.Id, IsBot: true}, CanInviteUsers: true, CanRestrictMembers: true},
-			gotgbot.MergedChatMember{Status: "administrator", User: admin, CanInviteUsers: true, CanRestrictMembers: true},
-		)
-
-		data := encodeCallbackData("join_request", map[string]string{"a": "accept", "u": "nan"})
-		ctx := newModuleCallbackContext(bot, chat, admin, data)
-		if err := greetingsModule.joinRequestHandler(bot, ctx); err != ext.EndGroups {
-			t.Fatalf("joinRequestHandler invalid user error = %v, want EndGroups", err)
-		}
-		if calls := client.callsFor("getChat"); len(calls) != 0 {
-			t.Fatalf("getChat calls = %d, want no user lookup for invalid user id", len(calls))
-		}
-		if calls := client.callsFor("answerCallbackQuery"); len(calls) != 1 {
-			t.Fatalf("answerCallbackQuery calls = %d, want invalid request acknowledgement", len(calls))
-		}
-	})
-
-	t.Run("unknown action is answered without lookup", func(t *testing.T) {
-		f := newAdminChatFixture(t)
-		client, bot, chat, admin := f.client, f.bot, f.chat, f.admin
-		seedCallbackAdmins(t, chat.Id,
-			gotgbot.MergedChatMember{Status: "administrator", User: gotgbot.User{Id: bot.Id, IsBot: true}, CanInviteUsers: true, CanRestrictMembers: true},
-			gotgbot.MergedChatMember{Status: "administrator", User: admin, CanInviteUsers: true, CanRestrictMembers: true},
-		)
-
-		data := encodeCallbackData("join_request", map[string]string{"a": "crafted", "u": "5151"})
-		ctx := newModuleCallbackContext(bot, chat, admin, data)
-		if err := greetingsModule.joinRequestHandler(bot, ctx); err != ext.EndGroups {
-			t.Fatalf("joinRequestHandler unknown action error = %v, want EndGroups", err)
-		}
-		if calls := client.callsFor("getChat"); len(calls) != 0 {
-			t.Fatalf("getChat calls = %d, want no user lookup for unknown action", len(calls))
-		}
-		if calls := client.callsFor("editMessageText"); len(calls) != 0 {
-			t.Fatalf("editMessageText calls = %d, want callback message unchanged", len(calls))
-		}
-		if calls := client.callsFor("answerCallbackQuery"); len(calls) != 1 {
-			t.Fatalf("answerCallbackQuery calls = %d, want invalid request acknowledgement", len(calls))
-		}
-	})
+			ctx := newModuleCallbackContext(bot, chat, admin, tt.data)
+			if err := greetingsModule.joinRequestHandler(bot, ctx); err != ext.EndGroups {
+				t.Fatalf("joinRequestHandler error = %v, want EndGroups", err)
+			}
+			for _, method := range []string{"getChat", "approveChatJoinRequest", "declineChatJoinRequest", "banChatMember", "editMessageText"} {
+				if calls := client.callsFor(method); len(calls) != 0 {
+					t.Fatalf("%s calls = %d, want none for an invalid request", method, len(calls))
+				}
+			}
+			if calls := client.callsFor("answerCallbackQuery"); len(calls) != 1 {
+				t.Fatalf("answerCallbackQuery calls = %d, want invalid request acknowledgement", len(calls))
+			}
+		})
+	}
 }
 
 func TestAutoApproveJoinRequestSkipsAdminNotice(t *testing.T) {

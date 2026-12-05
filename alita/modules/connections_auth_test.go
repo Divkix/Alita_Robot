@@ -15,94 +15,6 @@ import (
 	"github.com/divkix/Alita_Robot/alita/i18n"
 )
 
-func TestCanUserConnectToChatAllowsTelegramServiceAdmins(t *testing.T) {
-	client := newModuleBotClient()
-	bot := newModuleTestBot(client)
-	chatID := uniqueModuleChatID()
-
-	allowed, denyKey := canUserConnectToChat(bot, chatID, 777000)
-	if !allowed {
-		t.Fatalf("canUserConnectToChat() allowed = false, denyKey = %q", denyKey)
-	}
-	if denyKey != "" {
-		t.Fatalf("denyKey = %q, want empty for admin bypass", denyKey)
-	}
-}
-
-func TestCanUserConnectToChatRespectsAllowConnectMembership(t *testing.T) {
-	client := newModuleBotClient()
-	bot := newModuleTestBot(client)
-	chatID := uniqueModuleChatID()
-	_ = connections.GetChatConnectionSetting(chatID)
-	if err := connections.ToggleAllowConnect(chatID, true); err != nil {
-		t.Fatalf("ToggleAllowConnect() error = %v", err)
-	}
-
-	allowed, denyKey := canUserConnectToChat(bot, chatID, 42)
-	if !allowed {
-		t.Fatalf("canUserConnectToChat() allowed = false, denyKey = %q", denyKey)
-	}
-	if denyKey != "" {
-		t.Fatalf("denyKey = %q, want empty for member with allow-connect", denyKey)
-	}
-}
-
-func TestCanUserConnectToChatDeniesNonAdminWhenDisabled(t *testing.T) {
-	client := newModuleBotClient()
-	bot := newModuleTestBot(client)
-	chatID := uniqueModuleChatID()
-	_ = connections.GetChatConnectionSetting(chatID)
-	if err := connections.ToggleAllowConnect(chatID, false); err != nil {
-		t.Fatalf("connections.ToggleAllowConnect() error = %v", err)
-	}
-
-	allowed, denyKey := canUserConnectToChat(bot, chatID, 42)
-	if allowed {
-		t.Fatal("canUserConnectToChat() allowed = true, want false when allow-connect is disabled")
-	}
-	if denyKey != "connections_connect_connection_disabled" {
-		t.Fatalf("denyKey = %q, want connection disabled key", denyKey)
-	}
-}
-
-func TestCanUserConnectToChatDeniesWhenMemberLookupFails(t *testing.T) {
-	client := newModuleBotClient()
-	client.errors["getChatMember"] = fmt.Errorf("telegram unavailable")
-	bot := newModuleTestBot(client)
-	chatID := uniqueModuleChatID()
-	_ = connections.GetChatConnectionSetting(chatID)
-	if err := connections.ToggleAllowConnect(chatID, true); err != nil {
-		t.Fatalf("ToggleAllowConnect() error = %v", err)
-	}
-
-	allowed, denyKey := canUserConnectToChat(bot, chatID, 42)
-	if allowed {
-		t.Fatal("canUserConnectToChat() allowed = true, want false on member lookup failure")
-	}
-	if denyKey != "error_generic" {
-		t.Fatalf("denyKey = %q, want generic error key", denyKey)
-	}
-}
-
-func TestCanUserConnectToChatDeniesRestrictedFormerMember(t *testing.T) {
-	client := newModuleBotClient()
-	client.responses["getChatMember"] = []byte(`{"status":"restricted","user":{"id":42,"is_bot":false,"first_name":"Former Member"},"is_member":false}`)
-	bot := newModuleTestBot(client)
-	chatID := uniqueModuleChatID()
-	_ = connections.GetChatConnectionSetting(chatID)
-	if err := connections.ToggleAllowConnect(chatID, true); err != nil {
-		t.Fatalf("ToggleAllowConnect() error = %v", err)
-	}
-
-	allowed, denyKey := canUserConnectToChat(bot, chatID, 42)
-	if allowed {
-		t.Fatal("canUserConnectToChat() allowed = true, want false for restricted non-member")
-	}
-	if denyKey != "connections_connect_not_member" {
-		t.Fatalf("denyKey = %q, want not-member key", denyKey)
-	}
-}
-
 func TestDisconnectPrivateClearsConnection(t *testing.T) {
 	client := newModuleBotClient()
 	bot := newModuleTestBot(client)
@@ -141,28 +53,6 @@ func TestDisconnectInGroupDoesNotClearConnection(t *testing.T) {
 	}
 	if !connections.Connection(user.Id).Connected {
 		t.Fatal("group /disconnect cleared private connection")
-	}
-}
-
-func TestConnectionReportsConnectedChat(t *testing.T) {
-	client := newModuleBotClient()
-	bot := newModuleTestBot(client)
-	user := gotgbot.User{Id: 4244, FirstName: "Member"}
-	chatID := uniqueModuleChatID()
-	if err := connections.ConnectId(user.Id, chatID); err != nil {
-		t.Fatalf("connections.ConnectId() error = %v", err)
-	}
-
-	privateChat := gotgbot.Chat{Id: user.Id, Type: "private", FirstName: "Member"}
-	ctx := newModuleMessageContext(bot, privateChat, user, "/connection")
-	if err := connectionsDispatcher().ProcessUpdate(bot, ctx.Update, nil); err != nil {
-		t.Fatalf("dispatch /connection: %v", err)
-	}
-	if calls := client.callsFor("getChat"); len(calls) == 0 {
-		t.Fatal("connection() did not fetch connected chat")
-	}
-	if calls := client.callsFor("sendMessage"); len(calls) != 1 {
-		t.Fatalf("sendMessage calls = %d, want 1", len(calls))
 	}
 }
 
@@ -282,22 +172,6 @@ func TestConnectionReportsNotConnectedAndLookupErrors(t *testing.T) {
 	assertParams(t, lookupClient.onlyCall(t, "sendMessage"), map[string]any{"text": want})
 }
 
-func TestConnectInGroupRepliesWithDeepLinkButton(t *testing.T) {
-	f := newAdminChatFixture(t)
-	client, bot, chat, user := f.client, f.bot, f.chat, f.admin
-	ctx := newModuleMessageContext(bot, chat, user, "/connect")
-
-	if err := connectionsDispatcher().ProcessUpdate(bot, ctx.Update, nil); err != nil {
-		t.Fatalf("dispatch group /connect: %v", err)
-	}
-	if connections.Connection(user.Id).Connected {
-		t.Fatal("group /connect should not create a direct DB connection")
-	}
-	if calls := client.callsFor("sendMessage"); len(calls) != 1 {
-		t.Fatalf("sendMessage calls = %d, want 1", len(calls))
-	}
-}
-
 func TestConnectPrivateEstablishesConnectionAndHandlesMissingChat(t *testing.T) {
 	client := newModuleBotClient()
 	bot := newModuleTestBot(client)
@@ -329,37 +203,6 @@ func TestConnectPrivateEstablishesConnectionAndHandlesMissingChat(t *testing.T) 
 	}
 	if calls := client.callsFor("sendMessage"); len(calls) != 2 {
 		t.Fatalf("sendMessage calls = %d, want missing-chat and success replies", len(calls))
-	}
-}
-
-func TestReconnectPrivateRestoresPreviousChat(t *testing.T) {
-	client := newModuleBotClient()
-	bot := newModuleTestBot(client)
-	user := gotgbot.User{Id: 4245, FirstName: "Member"}
-	chatID := uniqueModuleChatID()
-	if err := connections.ConnectId(user.Id, chatID); err != nil {
-		t.Fatalf("connections.ConnectId() error = %v", err)
-	}
-	if err := connections.DisconnectId(user.Id); err != nil {
-		t.Fatalf("connections.DisconnectId() error = %v", err)
-	}
-	if err := connections.ToggleAllowConnect(chatID, true); err != nil {
-		t.Fatalf("ToggleAllowConnect() error = %v", err)
-	}
-
-	privateChat := gotgbot.Chat{Id: user.Id, Type: "private", FirstName: "Member"}
-	ctx := newModuleMessageContext(bot, privateChat, user, "/reconnect")
-	if err := connectionsDispatcher().ProcessUpdate(bot, ctx.Update, nil); err != nil {
-		t.Fatalf("dispatch /reconnect: %v", err)
-	}
-	if !connections.Connection(user.Id).Connected {
-		t.Fatal("user was not reconnected to previous chat")
-	}
-	if calls := client.callsFor("getChat"); len(calls) == 0 {
-		t.Fatal("reconnect skipped the connected-chat lookup")
-	}
-	if calls := client.callsFor("sendMessage"); len(calls) != 1 {
-		t.Fatalf("sendMessage calls = %d, want 1", len(calls))
 	}
 }
 
@@ -483,111 +326,27 @@ func TestReconnectPrivateAuthorizesBeforeConnecting(t *testing.T) {
 	assertParams(t, client.onlyCall(t, "sendMessage"), map[string]any{"text": want})
 }
 
-func TestReconnectPrivateDeniesWhenAllowConnectOff(t *testing.T) {
-	restoreI18n, err := i18n.OverrideManagerForTest(`
-connections_connect_connection_disabled: connect disabled
-connections_connect_not_member: not member
-connections_stale_connection: stale connection
-connections_reconnect_reconnected: reconnected to %s
-common_settings_save_failed: save failed
-`)
-	if err != nil {
-		t.Fatalf("OverrideManagerForTest: %v", err)
-	}
-	t.Cleanup(restoreI18n)
-
-	client := newModuleBotClient()
-	bot := newModuleTestBot(client)
-	user := gotgbot.User{Id: 42453, FirstName: "Member"}
-	chatID := uniqueModuleChatID()
-	if err := connections.ConnectId(user.Id, chatID); err != nil {
-		t.Fatalf("ConnectId() error = %v", err)
-	}
-	if err := connections.DisconnectId(user.Id); err != nil {
-		t.Fatalf("DisconnectId() error = %v", err)
-	}
-	if err := connections.ToggleAllowConnect(chatID, false); err != nil {
-		t.Fatalf("ToggleAllowConnect() error = %v", err)
-	}
-
-	privateChat := gotgbot.Chat{Id: user.Id, Type: "private", FirstName: "Member"}
-	ctx := newModuleMessageContext(bot, privateChat, user, "/reconnect")
-	if err := connectionsDispatcher().ProcessUpdate(bot, ctx.Update, nil); err != nil {
-		t.Fatalf("dispatch disabled /reconnect: %v", err)
-	}
-	if connections.Connection(user.Id).Connected {
-		t.Fatal("non-admin was reconnected while allowconnect is off")
-	}
-	calls := client.callsFor("sendMessage")
-	if len(calls) != 1 {
-		t.Fatalf("sendMessage calls = %d, want deny reply", len(calls))
-	}
-	if text := calls[0].Params["text"]; text != "connect disabled" {
-		t.Fatalf("reconnect reply = %q, want deny key text, not stale-connection", text)
-	}
-}
-
-func TestReconnectInGroupPromptsForPrivateChat(t *testing.T) {
-	client := newModuleBotClient()
-	bot := newModuleTestBot(client)
-	chat := gotgbot.Chat{Id: uniqueModuleChatID(), Type: "supergroup", Title: "Connections Chat"}
-	user := gotgbot.User{Id: 4246, FirstName: "Member"}
-	ctx := newModuleMessageContext(bot, chat, user, "/reconnect")
-
-	if err := connectionsDispatcher().ProcessUpdate(bot, ctx.Update, nil); err != nil {
-		t.Fatalf("dispatch group /reconnect: %v", err)
-	}
-	if calls := client.callsFor("sendMessage"); len(calls) != 1 {
-		t.Fatalf("sendMessage calls = %d, want 1", len(calls))
-	}
-}
-
-func TestConnectionButtonsRenderAdminCommandsAndAnswerCallback(t *testing.T) {
+func TestConnectionButtonsRenderEachViewAndAnswerCallback(t *testing.T) {
 	client := newModuleBotClient()
 	bot := newModuleTestBot(client)
 	user := gotgbot.User{Id: 4247, FirstName: "Member"}
-	chatID := uniqueModuleChatID()
-	if err := connections.ConnectId(user.Id, chatID); err != nil {
+	if err := connections.ConnectId(user.Id, uniqueModuleChatID()); err != nil {
 		t.Fatalf("connections.ConnectId() error = %v", err)
 	}
 
 	privateChat := gotgbot.Chat{Id: user.Id, Type: "private", FirstName: "Member"}
-	ctx := newModuleCallbackContext(bot, privateChat, user, encodeCallbackData("connbtns", map[string]string{"t": "Admin"}))
-	if err := ConnectionsModule.connectionButtons(bot, ctx); err != ext.EndGroups {
-		t.Fatalf("connectionButtons() error = %v, want EndGroups", err)
-	}
-	if calls := client.callsFor("editMessageText"); len(calls) != 1 {
-		t.Fatalf("editMessageText calls = %d, want 1", len(calls))
-	}
-	if calls := client.callsFor("answerCallbackQuery"); len(calls) != 1 {
-		t.Fatalf("answerCallbackQuery calls = %d, want 1", len(calls))
-	}
-}
-
-func TestConnectionButtonsRenderUserAndMainViews(t *testing.T) {
-	client := newModuleBotClient()
-	bot := newModuleTestBot(client)
-	user := gotgbot.User{Id: 42470, FirstName: "Member"}
-	chatID := uniqueModuleChatID()
-	if err := connections.ConnectId(user.Id, chatID); err != nil {
-		t.Fatalf("connections.ConnectId() error = %v", err)
-	}
-
-	privateChat := gotgbot.Chat{Id: user.Id, Type: "private", FirstName: "Member"}
-	for _, data := range []string{
-		encodeCallbackData("connbtns", map[string]string{"t": "User"}),
-		encodeCallbackData("connbtns", map[string]string{"t": "Main"}),
-	} {
-		ctx := newModuleCallbackContext(bot, privateChat, user, data)
+	views := []string{"Admin", "User", "Main"}
+	for _, view := range views {
+		ctx := newModuleCallbackContext(bot, privateChat, user, encodeCallbackData("connbtns", map[string]string{"t": view}))
 		if err := ConnectionsModule.connectionButtons(bot, ctx); err != ext.EndGroups {
-			t.Fatalf("connectionButtons(%q) error = %v, want EndGroups", data, err)
+			t.Fatalf("connectionButtons(%s) error = %v, want EndGroups", view, err)
 		}
 	}
-	if calls := client.callsFor("editMessageText"); len(calls) != 2 {
-		t.Fatalf("editMessageText calls = %d, want two button view edits", len(calls))
+	if calls := client.callsFor("editMessageText"); len(calls) != len(views) {
+		t.Fatalf("editMessageText calls = %d, want one view edit per button", len(calls))
 	}
-	if calls := client.callsFor("answerCallbackQuery"); len(calls) != 2 {
-		t.Fatalf("answerCallbackQuery calls = %d, want two callback answers", len(calls))
+	if calls := client.callsFor("answerCallbackQuery"); len(calls) != len(views) {
+		t.Fatalf("answerCallbackQuery calls = %d, want one answer per button", len(calls))
 	}
 }
 

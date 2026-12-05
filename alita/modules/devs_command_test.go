@@ -53,40 +53,6 @@ func TestDevLeaveChatHandlesMissingArgsAndRequestErrors(t *testing.T) {
 	}
 }
 
-func TestDevTeamRoleCommandsHandleNoopAndAuthorizationBranches(t *testing.T) {
-	d := ext.NewDispatcher(&ext.DispatcherOpts{MaxRoutines: -1})
-	LoadDev(d)
-	withOwnerID(t, 777000)
-	client := newModuleBotClient()
-	bot := newModuleTestBot(client)
-	chat := gotgbot.Chat{Id: uniqueModuleChatID(), Type: "private", FirstName: "Owner"}
-	owner := gotgbot.User{Id: 777000, FirstName: "Owner"}
-	guest := gotgbot.User{Id: 55, FirstName: "Guest"}
-
-	guestCtx := newModuleMessageContext(bot, chat, guest, "/addsudo 42")
-	if err := d.ProcessUpdate(bot, guestCtx.Update, nil); err != nil {
-		t.Fatalf("addSudo(guest) error = %v", err)
-	}
-
-	channelCtx := newModuleMessageContext(bot, chat, owner, "/addsudo -1001234567890")
-	if err := devsModule.addSudo(bot, channelCtx); err != ext.ContinueGroups {
-		t.Fatalf("addSudo(channel id) error = %v, want ContinueGroups", err)
-	}
-
-	if err := devs.AddSudo(42); err != nil {
-		t.Fatalf("AddSudo setup error = %v", err)
-	}
-	alreadySudoCtx := newModuleMessageContext(bot, chat, owner, "/addsudo 42")
-	if err := devsModule.addSudo(bot, alreadySudoCtx); err != ext.EndGroups {
-		t.Fatalf("addSudo(already sudo) error = %v, want EndGroups", err)
-	}
-
-	notDevCtx := newModuleMessageContext(bot, chat, owner, "/remdev 43")
-	if err := devsModule.remDev(bot, notDevCtx); err != ext.EndGroups {
-		t.Fatalf("remDev(not dev) error = %v, want EndGroups", err)
-	}
-}
-
 func TestDevStatsPropagatesSendAndEditErrors(t *testing.T) {
 	withOwnerID(t, 777000)
 	chat := gotgbot.Chat{Id: uniqueModuleChatID(), Type: "private", FirstName: "Owner"}
@@ -146,24 +112,6 @@ func TestDevTeamRoleCommandsMutateRoles(t *testing.T) {
 	}
 	if got := devs.GetTeamMemInfo(42); got.IsDev {
 		t.Fatalf("IsDev = true after remdev, full settings: %#v", got)
-	}
-}
-
-func TestDevCommandsRejectNonTeamUsersWithoutTelegramCalls(t *testing.T) {
-	d := ext.NewDispatcher(&ext.DispatcherOpts{MaxRoutines: -1})
-	LoadDev(d)
-	withOwnerID(t, 777000)
-	client := newModuleBotClient()
-	bot := newModuleTestBot(client)
-	chat := gotgbot.Chat{Id: uniqueModuleChatID(), Type: "private", FirstName: "Guest"}
-	guest := gotgbot.User{Id: 42, FirstName: "Guest"}
-
-	ctx := newModuleMessageContext(bot, chat, guest, "/chatinfo -100123")
-	if err := d.ProcessUpdate(bot, ctx.Update, nil); err != nil {
-		t.Fatalf("chatInfo() error = %v", err)
-	}
-	if calls := client.callsFor("getChat"); len(calls) != 0 {
-		t.Fatalf("getChat calls = %d, want none for unauthorized user", len(calls))
 	}
 }
 

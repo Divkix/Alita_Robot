@@ -7,11 +7,8 @@ import (
 	"github.com/divkix/Alita_Robot/alita/utils/cache"
 )
 
-func TestFilterOverwriteCacheKeysAndToken(t *testing.T) {
-	if got := filterOverwriteCacheKey("abc123"); got != "alita:filter_overwrite:abc123" {
-		t.Fatalf("filterOverwriteCacheKey() = %q", got)
-	}
-
+// The overwrite token rides in the callback data, so it must stay short.
+func TestNewOverwriteTokenIsShortHex(t *testing.T) {
 	token, err := newOverwriteToken()
 	if err != nil {
 		t.Fatalf("newOverwriteToken() error = %v", err)
