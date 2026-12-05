@@ -43,7 +43,7 @@ func cleanupDigestChat(t *testing.T, chatID int64) {
 
 func digestSettingsFor(t *testing.T, chatID int64) *models.DigestSettings {
 	t.Helper()
-	settings, err := digestsettings.Get(chatID)
+	settings, err := digestsettings.GetContext(t.Context(), chatID)
 	if err != nil {
 		t.Fatalf("digestsettings.Get(%d) error = %v", chatID, err)
 	}
@@ -53,7 +53,7 @@ func digestSettingsFor(t *testing.T, chatID int64) *models.DigestSettings {
 // seedDailyStats writes counter rows and removes them after the test.
 func seedDailyStats(t *testing.T, rows ...models.ChatDailyStat) {
 	t.Helper()
-	if err := chatstats.AddDaily(rows); err != nil {
+	if err := chatstats.AddContext(t.Context(), chatstats.Batch{Daily: rows}); err != nil {
 		t.Fatalf("AddDaily() error = %v", err)
 	}
 	if len(rows) == 0 {

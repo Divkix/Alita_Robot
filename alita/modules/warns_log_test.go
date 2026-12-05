@@ -151,7 +151,7 @@ func TestFailedWarnActionsLogNothing(t *testing.T) {
 		f := newWarnsLogFixture(t, true)
 		f.addAdmins(`{"status":"administrator","user":{"id":42,"is_bot":false,"first_name":"Member"}}`)
 		processWarnCommand(t, f, "/warn spam")
-		if numWarns, _ := warns.GetWarns(f.member.Id, f.chat.Id); numWarns != 0 {
+		if numWarns, _ := warns.GetWarnsContext(t.Context(), f.member.Id, f.chat.Id); numWarns != 0 {
 			t.Fatalf("numWarns = %d, want the warn refused", numWarns)
 		}
 		requireNoLogEntry(t, f)
@@ -204,7 +204,7 @@ func TestBlacklistWarnLogsNothingUnderWarns(t *testing.T) {
 	}
 	_ = blacklistsModule.blacklistWatcher(f.bot, newModuleMessageContext(f.bot, f.chat, f.member, "this has spam inside"))
 
-	if numWarns, _ := warns.GetWarns(f.member.Id, f.chat.Id); numWarns != 1 {
+	if numWarns, _ := warns.GetWarnsContext(t.Context(), f.member.Id, f.chat.Id); numWarns != 1 {
 		t.Fatalf("numWarns = %d, want the blacklist warn", numWarns)
 	}
 	requireNoLogEntry(t, f)

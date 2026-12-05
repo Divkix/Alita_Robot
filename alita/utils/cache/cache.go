@@ -43,12 +43,6 @@ func GetMarshal() *marshaler.Marshaler {
 	return marshal
 }
 
-func SetMarshal(m *marshaler.Marshaler) {
-	marshalMu.Lock()
-	defer marshalMu.Unlock()
-	marshal = m
-}
-
 // GetCacheManager returns the gocache manager under the same lock as the
 // marshaler: split direct Manager reads/writes race InitCache and health probes.
 func GetCacheManager() *cache.Cache[any] {
@@ -64,12 +58,6 @@ func SetCacheState(m *marshaler.Marshaler, mgr *cache.Cache[any], client *redis.
 	marshal = m
 	Manager = mgr
 	redisClient = client
-}
-
-func GetCacheState() (*marshaler.Marshaler, *cache.Cache[any], *redis.Client) {
-	marshalMu.RLock()
-	defer marshalMu.RUnlock()
-	return marshal, Manager, redisClient
 }
 
 type AdminCache struct {
@@ -185,14 +173,6 @@ func clearOnStartup(client *redis.Client) {
 	}
 }
 
-func ClearAllCaches() error {
-	client := GetRedisClient()
-	if client == nil {
-		return fmt.Errorf("redis client not initialized")
-	}
-	return clearWithClient(client)
-}
-
 // clearWithClient deletes every DataCachePrefix key. Each SCAN and UNLINK gets
 // its own ContextWithTimeout: a done context fails the next command at the pool
 // wait, so one budget for the whole walk would abort a large keyspace midway.
@@ -234,22 +214,4 @@ func GetRedisClient() *redis.Client {
 	marshalMu.RLock()
 	defer marshalMu.RUnlock()
 	return redisClient
-}
-
-func IsRedisAvailable() bool {
-	marshalMu.RLock()
-	defer marshalMu.RUnlock()
-	return redisClient != nil
-}
-
-func DisableRedisForTest() (restore func()) {
-	marshalMu.Lock()
-	previous := redisClient
-	redisClient = nil
-	marshalMu.Unlock()
-	return func() {
-		marshalMu.Lock()
-		redisClient = previous
-		marshalMu.Unlock()
-	}
 }

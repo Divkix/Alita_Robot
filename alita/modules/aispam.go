@@ -89,12 +89,6 @@ var (
 	aispamFailed  atomic.Int64
 )
 
-// GetAISpamStats reports the AI spam filter's counters. checked counts the
-// checks that produced a verdict; shed and failed count the ones that did not.
-func GetAISpamStats() (checked, deleted, kept, shed, failed int64) {
-	return aispamChecked.Load(), aispamDeleted.Load(), aispamKept.Load(), aispamShed.Load(), aispamFailed.Load()
-}
-
 var aispamModule = moduleStruct{
 	moduleName:   "AISpam",
 	handlerGroup: aispamHandlerGroup,
@@ -524,13 +518,6 @@ func DrainAISpamChecksContext(ctx context.Context) error {
 	aispamCancel()
 	<-done
 	return ctx.Err()
-}
-
-// DrainAISpamChecks is DrainAISpamChecksContext with a background context, for
-// callers that have no deadline. Production shutdown registers the context
-// version.
-func DrainAISpamChecks() {
-	_ = DrainAISpamChecksContext(context.Background())
 }
 
 //

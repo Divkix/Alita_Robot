@@ -21,13 +21,13 @@ func TestAddSumsHourlyRowsAcrossReplicaFlushes(t *testing.T) {
 	chatID := testChatID(t)
 
 	// Each call stands in for one replica flushing the same hours.
-	if err := Add(Batch{Hourly: []models.ChatHourlyStat{
+	if err := AddContext(t.Context(), Batch{Hourly: []models.ChatHourlyStat{
 		{ChatID: chatID, Day: "2026-10-21", Hour: 9, Messages: 2},
 		{ChatID: chatID, Day: "2026-10-21", Hour: 23, Messages: 1},
 	}}); err != nil {
 		t.Fatalf("first Add() error = %v", err)
 	}
-	if err := Add(Batch{Hourly: []models.ChatHourlyStat{
+	if err := AddContext(t.Context(), Batch{Hourly: []models.ChatHourlyStat{
 		{ChatID: chatID, Day: "2026-10-21", Hour: 9, Messages: 3},
 		{ChatID: chatID, Day: "2026-10-22", Hour: 0, Messages: 4},
 	}}); err != nil {
@@ -55,7 +55,7 @@ func TestAddWritesNothingWhenAnyTableFails(t *testing.T) {
 
 	// Hour 24 breaks the hour check, after the daily rows are already
 	// inserted in the same transaction.
-	err := Add(Batch{
+	err := AddContext(t.Context(), Batch{
 		Daily:  []models.ChatDailyStat{{ChatID: chatID, Day: "2026-10-21", Messages: 1}},
 		Hourly: []models.ChatHourlyStat{{ChatID: chatID, Day: "2026-10-21", Hour: 24, Messages: 1}},
 	})
@@ -70,7 +70,7 @@ func TestAddWritesNothingWhenAnyTableFails(t *testing.T) {
 
 func TestDeleteHourlyBeforeKeepsRowsInsideRetention(t *testing.T) {
 	chatID := testChatID(t)
-	if err := Add(Batch{Hourly: []models.ChatHourlyStat{
+	if err := AddContext(t.Context(), Batch{Hourly: []models.ChatHourlyStat{
 		{ChatID: chatID, Day: "2026-07-01", Hour: 5, Messages: 1},
 		{ChatID: chatID, Day: "2026-10-20", Hour: 5, Messages: 1},
 	}}); err != nil {

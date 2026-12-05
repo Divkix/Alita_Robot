@@ -153,7 +153,7 @@ func TestWarnExpiresOnceItsExpiryHasPassed(t *testing.T) {
 		models.WarnEntry{Reason: "just under", WarnedBy: 77, WarnedAt: &justUnder},
 	)
 
-	num, entries := GetWarns(userID, chatID)
+	num, entries := GetWarnsContext(t.Context(), userID, chatID)
 
 	if want := []string{"just under"}; num != 1 || !equalStrings(reasonsOf(entries), want) {
 		t.Fatalf("GetWarns() = %d, %v; want 1, %v", num, reasonsOf(entries), want)
@@ -168,7 +168,7 @@ func TestGetWarnsHidesExpiredWithoutWriting(t *testing.T) {
 		models.WarnEntry{Reason: "recent", WarnedBy: 77, WarnedAt: timeAgo(time.Hour)},
 	)
 
-	num, entries := GetWarns(userID, chatID)
+	num, entries := GetWarnsContext(t.Context(), userID, chatID)
 
 	if want := []string{"recent"}; num != 1 || !equalStrings(reasonsOf(entries), want) {
 		t.Fatalf("GetWarns() = %d, %v; want 1, %v", num, reasonsOf(entries), want)
@@ -185,13 +185,13 @@ func TestGetWarnsAppliesExpiryToCachedWarns(t *testing.T) {
 		models.WarnEntry{Reason: "old", WarnedBy: 77, WarnedAt: timeAgo(40 * 24 * time.Hour)},
 		models.WarnEntry{Reason: "recent", WarnedBy: 77, WarnedAt: timeAgo(time.Hour)},
 	)
-	if num, _ := GetWarns(userID, chatID); num != 2 {
+	if num, _ := GetWarnsContext(t.Context(), userID, chatID); num != 2 {
 		t.Fatalf("GetWarns() without expiry = %d, want 2", num)
 	}
 
 	// Leaves the cached warns in place, as a warn ageing past the expiry does.
 	setExpiry(t, chatID, thirtyDays)
-	num, entries := GetWarns(userID, chatID)
+	num, entries := GetWarnsContext(t.Context(), userID, chatID)
 
 	if want := []string{"recent"}; num != 1 || !equalStrings(reasonsOf(entries), want) {
 		t.Fatalf("GetWarns() = %d, %v; want 1, %v", num, reasonsOf(entries), want)
@@ -227,7 +227,7 @@ func TestRemoveWarnWithOnlyExpiredWarnsRemovesNothing(t *testing.T) {
 	seedWarns(t, chatID, userID,
 		models.WarnEntry{Reason: "old", WarnedBy: 77, WarnedAt: timeAgo(40 * 24 * time.Hour)},
 	)
-	if num, _ := GetWarns(userID, chatID); num != 0 {
+	if num, _ := GetWarnsContext(t.Context(), userID, chatID); num != 0 {
 		t.Fatalf("GetWarns() before = %d, want 0", num)
 	}
 
@@ -241,7 +241,7 @@ func TestRemoveWarnWithOnlyExpiredWarnsRemovesNothing(t *testing.T) {
 	// With expiry off again, a cache left from before the cleanup would bring
 	// the deleted warn back.
 	setExpiry(t, chatID, 0)
-	if num, entries := GetWarns(userID, chatID); num != 0 || len(entries) != 0 {
+	if num, entries := GetWarnsContext(t.Context(), userID, chatID); num != 0 || len(entries) != 0 {
 		t.Fatalf("GetWarns() after = %d, %+v; want no warns", num, entries)
 	}
 }
@@ -250,7 +250,7 @@ func TestSetWarnExpiryKeepsLimitAndMode(t *testing.T) {
 	chatID, _ := newEntriesFixture(t)
 
 	setExpiry(t, chatID, 86400)
-	if s := GetWarnSetting(chatID); s.WarnExpiry != 86400 || s.WarnLimit != 3 || s.WarnMode != "mute" {
+	if s := GetWarnSettingContext(t.Context(), chatID); s.WarnExpiry != 86400 || s.WarnLimit != 3 || s.WarnMode != "mute" {
 		t.Fatalf("settings = %+v, want expiry 86400 with default limit and mode", s)
 	}
 	if err := SetWarnLimit(chatID, 6); err != nil {
@@ -259,12 +259,12 @@ func TestSetWarnExpiryKeepsLimitAndMode(t *testing.T) {
 	if err := SetWarnMode(chatID, "tban", 3600); err != nil {
 		t.Fatalf("SetWarnMode() error = %v", err)
 	}
-	if s := GetWarnSetting(chatID); s.WarnExpiry != 86400 {
+	if s := GetWarnSettingContext(t.Context(), chatID); s.WarnExpiry != 86400 {
 		t.Fatalf("expiry after limit and mode = %d, want 86400", s.WarnExpiry)
 	}
 
 	setExpiry(t, chatID, 0)
-	if s := GetWarnSetting(chatID); s.WarnExpiry != 0 || s.WarnLimit != 6 || s.WarnMode != "tban" || s.WarnActionTime != 3600 {
+	if s := GetWarnSettingContext(t.Context(), chatID); s.WarnExpiry != 0 || s.WarnLimit != 6 || s.WarnMode != "tban" || s.WarnActionTime != 3600 {
 		t.Fatalf("settings = %+v, want expiry off with limit 6, tban 3600", s)
 	}
 }
@@ -338,7 +338,7 @@ func TestGetWarnsClampsWhenExpiredEntriesOutnumberWarns(t *testing.T) {
 	}
 	dbcache.ResetLocalForTest()
 
-	num, entries := GetWarns(userID, chatID)
+	num, entries := GetWarnsContext(t.Context(), userID, chatID)
 
 	if num != 0 || len(entries) != 0 {
 		t.Fatalf("GetWarns() = %d, %v; want 0 and no entries", num, reasonsOf(entries))

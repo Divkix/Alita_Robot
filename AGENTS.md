@@ -73,7 +73,7 @@ CGO_ENABLED=0 go build ./...   # compile check
 ## Permissions and replies
 
 - `chat_status` predicates return bools and send nothing; refuse through `PermissionResponder`. These reply
-  themselves, so keep them out of watchers: `CanUser*` and `CanInvite` (the anonymous-admin proof keyboard),
+  themselves, so keep them out of watchers: `CanUser*` and `CanInviteAnswered` (the anonymous-admin proof keyboard),
   `IsUserConnected`, `UserHasPermissionForUpdate`.
 - `helpers.CheckFunc` replies and needs a `*helpers.CommandContext`: list unconditional checks in the descriptor's
   `RequiredChecks`; run argument-dependent checks through `helpers.RunChecks` at the argument branch.

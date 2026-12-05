@@ -1,6 +1,7 @@
 package lang
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -23,15 +24,15 @@ func TestLanguageCRUD(t *testing.T) {
 	scopes := []struct {
 		name    string
 		change  func(id int64, lang string) error
-		get     func(id int64) string
+		get     func(ctx context.Context, id int64) string
 		cleanup func(id int64)
 	}{
-		{"group", ChangeGroupLanguage, getGroupLanguage, func(id int64) {
+		{"group", ChangeGroupLanguage, getGroupLanguageContext, func(id int64) {
 			_ = db.DB.Where("chat_id = ?", id).Delete(&db.Chat{}).Error
 			cache.DeleteCache(cache.CacheKey("chat_lang", id))
 			cache.DeleteCache(cache.CacheKey("chat", id))
 		}},
-		{"user", ChangeUserLanguage, getUserLanguage, func(id int64) {
+		{"user", ChangeUserLanguage, getUserLanguageContext, func(id int64) {
 			_ = db.DB.Where("user_id = ?", id).Delete(&db.User{}).Error
 			cache.DeleteCache(cache.CacheKey("user_lang", id))
 			cache.DeleteCache(cache.CacheKey("user", id))
@@ -57,7 +58,7 @@ func TestLanguageCRUD(t *testing.T) {
 						t.Fatalf("change language to %q error = %v", lang, err)
 					}
 				}
-				if got := scope.get(id); got != tc.want {
+				if got := scope.get(t.Context(), id); got != tc.want {
 					t.Fatalf("language = %q, want %q", got, tc.want)
 				}
 			})

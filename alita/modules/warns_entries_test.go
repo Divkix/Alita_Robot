@@ -114,7 +114,7 @@ func TestWarnsListShowsIssuerAndTime(t *testing.T) {
 	}
 	// Compare with the stored warned_at rather than time.Now(), which can fall
 	// on the next day when the test runs across midnight UTC.
-	_, entries := warns.GetWarns(target.Id, chat.Id)
+	_, entries := warns.GetWarnsContext(t.Context(), target.Id, chat.Id)
 	if len(entries) != 1 || entries[0].WarnedAt == nil {
 		t.Fatalf("stored entries = %+v, want one with warned_at", entries)
 	}

@@ -183,10 +183,10 @@ func TestPanelRemoveWarningMatchesCommandRemove(t *testing.T) {
 	seedChatWarns(t, commandChatID, panelTestUserID, 3600, entries)
 
 	// Prime both caches so the write's invalidation is observable.
-	if count, _ := warns.GetWarns(panelTestUserID, panelChatID); count != 2 {
+	if count, _ := warns.GetWarnsContext(t.Context(), panelTestUserID, panelChatID); count != 2 {
 		t.Fatalf("panel chat seeded count = %d, want 2", count)
 	}
-	if count, _ := warns.GetWarns(panelTestUserID, commandChatID); count != 2 {
+	if count, _ := warns.GetWarnsContext(t.Context(), panelTestUserID, commandChatID); count != 2 {
 		t.Fatalf("command chat seeded count = %d, want 2", count)
 	}
 
@@ -205,10 +205,10 @@ func TestPanelRemoveWarningMatchesCommandRemove(t *testing.T) {
 	if got, want := warnStateString(t, panelChatID, panelTestUserID), warnStateString(t, commandChatID, panelTestUserID); got != want {
 		t.Fatalf("panel state %q != command state %q", got, want)
 	}
-	if count, _ := warns.GetWarns(panelTestUserID, panelChatID); count != 1 {
+	if count, _ := warns.GetWarnsContext(t.Context(), panelTestUserID, panelChatID); count != 1 {
 		t.Fatalf("panel chat count after remove = %d, want 1", count)
 	}
-	if count, _ := warns.GetWarns(panelTestUserID, commandChatID); count != 1 {
+	if count, _ := warns.GetWarnsContext(t.Context(), panelTestUserID, commandChatID); count != 1 {
 		t.Fatalf("command chat count after remove = %d, want 1", count)
 	}
 }
@@ -228,7 +228,7 @@ func TestNonAdminCannotRemoveWarning(t *testing.T) {
 	recorder := panelRequest(t, fixture.handler, http.MethodDelete, listTarget(chatID, "warnings"), readFixture(t, "initdata_main.txt"), body, "application/json")
 	requireAPIError(t, recorder, http.StatusForbidden, "not_admin")
 
-	if count, _ := warns.GetWarns(panelTestUserID, chatID); count != 1 {
+	if count, _ := warns.GetWarnsContext(t.Context(), panelTestUserID, chatID); count != 1 {
 		t.Fatalf("warns after refused remove = %d, want 1", count)
 	}
 	requireAPIError(t,
@@ -278,7 +278,7 @@ func TestRemoveWarningRequiresBotAdmin(t *testing.T) {
 	recorder := panelRequest(t, fixture.handler, http.MethodDelete, listTarget(chatID, "warnings"), readFixture(t, "initdata_main.txt"), body, "application/json")
 	requireAPIError(t, recorder, http.StatusConflict, "bot_not_admin")
 
-	if count, _ := warns.GetWarns(panelTestUserID, chatID); count != 1 {
+	if count, _ := warns.GetWarnsContext(t.Context(), panelTestUserID, chatID); count != 1 {
 		t.Fatalf("warns after refused remove = %d, want 1", count)
 	}
 }

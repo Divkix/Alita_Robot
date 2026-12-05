@@ -60,16 +60,8 @@ func GetUserLanguage(ctx context.Context, userID int64) string {
 	return getUserLanguageContext(ctx, userID)
 }
 
-func getGroupLanguage(GroupID int64) string {
-	return getGroupLanguageContext(context.Background(), GroupID)
-}
-
 func getGroupLanguageContext(ctx context.Context, groupID int64) string {
 	return getCachedLanguage(ctx, chats.ChatLangProjection.Key(groupID), &models.Chat{}, "chat_id", groupID)
-}
-
-func getUserLanguage(userID int64) string {
-	return getUserLanguageContext(context.Background(), userID)
 }
 
 func getUserLanguageContext(ctx context.Context, userID int64) string {

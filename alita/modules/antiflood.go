@@ -119,8 +119,9 @@ func (a *antifloodStruct) cleanupOnce(now int64) {
 		if !ok || floodData == nil || now-floodData.lastActivity <= 600 {
 			return true
 		}
-		// Delete only if still stale: a concurrent updateFlood CAS-stores a fresh
-		// value and CompareAndDelete fails, keeping the new burst intact.
+		// Delete only if still stale: a concurrent updateFloodWithSettings
+		// CAS-stores a fresh value and CompareAndDelete fails, keeping the new
+		// burst intact.
 		a.syncHelperMap.CompareAndDelete(key, value)
 		return true
 	})
@@ -172,14 +173,8 @@ func (a *antifloodStruct) adminCheckWithTimeout(b *gotgbot.Bot, chatId, userId i
 	}
 }
 
-func (a *antifloodStruct) updateFlood(chatId, userId, msgId int64) (shouldPunish bool, floodCrc floodControl, floodSettings *db.AntifloodSettings) {
-	floodSettings = chatsettings.ReadFlood(chatId)
-	shouldPunish, floodCrc = a.updateFloodWithSettings(chatId, userId, msgId, floodSettings)
-	return
-}
-
-// updateFloodWithSettings is updateFlood with the settings row already in hand,
-// so callers that loaded it (checkFlood) do not read the cache a second time.
+// updateFloodWithSettings takes the settings row already in hand, so callers
+// that loaded it (checkFlood) do not read the cache a second time.
 func (a *antifloodStruct) updateFloodWithSettings(chatId, userId, msgId int64, floodSettings *db.AntifloodSettings) (shouldPunish bool, floodCrc floodControl) {
 	if floodSettings.Limit != 0 {
 		currentTime := time.Now().Unix()

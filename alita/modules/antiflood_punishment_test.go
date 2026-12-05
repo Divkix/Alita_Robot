@@ -54,10 +54,10 @@ func TestAntifloodDispatcherDecidesPunishment(t *testing.T) {
 			t.Run(fmt.Sprintf("%s/%d/%s", tc.action, tc.stored, actor), func(t *testing.T) {
 				resetAntifloodState(t)
 				f := newAdminChatFixture(t)
-				if err := antiflood.SetFlood(f.chat.Id, 3); err != nil {
+				if err := antiflood.SetFloodContext(t.Context(), f.chat.Id, 3); err != nil {
 					t.Fatal(err)
 				}
-				if err := antiflood.SetFloodMode(f.chat.Id, tc.action, tc.stored); err != nil {
+				if err := antiflood.SetFloodModeContext(t.Context(), f.chat.Id, tc.action, tc.stored); err != nil {
 					t.Fatal(err)
 				}
 				if actor == "approved" {
@@ -133,10 +133,10 @@ func TestAntifloodBanKeepsNoticeAndLog(t *testing.T) {
 	resetAntifloodState(t)
 	f := newAdminChatFixture(t)
 	withBanLogChannel(t, f)
-	if err := antiflood.SetFlood(f.chat.Id, 3); err != nil {
+	if err := antiflood.SetFloodContext(t.Context(), f.chat.Id, 3); err != nil {
 		t.Fatal(err)
 	}
-	if err := antiflood.SetFloodMode(f.chat.Id, "tban", 600); err != nil {
+	if err := antiflood.SetFloodModeContext(t.Context(), f.chat.Id, "tban", 600); err != nil {
 		t.Fatal(err)
 	}
 	d := ext.NewDispatcher(&ext.DispatcherOpts{MaxRoutines: -1})

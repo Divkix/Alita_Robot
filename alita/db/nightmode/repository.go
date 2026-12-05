@@ -44,11 +44,7 @@ func cacheKey(chatID int64) string {
 	return SettingsProjection.Key(chatID)
 }
 
-// Get returns the chat's night mode. A missing row reads as disabled.
-func Get(chatID int64) (*models.NightModeSettings, error) {
-	return GetContext(context.Background(), chatID)
-}
-
+// GetContext returns the chat's night mode. A missing row reads as disabled.
 func GetContext(ctx context.Context, chatID int64) (*models.NightModeSettings, error) {
 	return cache.GetFromCacheOrLoad(ctx, cacheKey(chatID), cache.CacheTTLNightMode,
 		func(ctx context.Context) (*models.NightModeSettings, error) {

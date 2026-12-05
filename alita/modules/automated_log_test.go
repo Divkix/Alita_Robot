@@ -95,10 +95,10 @@ func TestAntifloodLogsItsActionToTheLogChannel(t *testing.T) {
 		name: "tban", tag: "ANTIFLOOD", userID: 61, want: []string{"tban", "10m"}, failMethod: "banChatMember",
 		run: func(t *testing.T, _ *moduleBotClient, bot *gotgbot.Bot, chat gotgbot.Chat) {
 			resetAntifloodState(t)
-			if err := antiflood.SetFlood(chat.Id, 3); err != nil {
+			if err := antiflood.SetFloodContext(t.Context(), chat.Id, 3); err != nil {
 				t.Fatalf("SetFlood() error = %v", err)
 			}
-			if err := antiflood.SetFloodMode(chat.Id, "tban", 600); err != nil {
+			if err := antiflood.SetFloodModeContext(t.Context(), chat.Id, "tban", 600); err != nil {
 				t.Fatalf("SetFloodMode() error = %v", err)
 			}
 			member := gotgbot.User{Id: 61, FirstName: "Flooder"}

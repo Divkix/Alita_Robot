@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
 	"github.com/PaulSonOfLars/gotgbot/v2/ext"
@@ -515,7 +516,7 @@ func TestExtractTimeParsesValidInputAndRepliesForErrors(t *testing.T) {
 	bot := newExtractionBot(client)
 	ctx := newExtractionContext(bot, "/tban 2h reason")
 
-	banTime, timeStr, reason := ExtractTime(bot, ctx, "2h reason")
+	banTime, timeStr, reason := ExtractTimeAt(bot, ctx, "2h reason", time.Now().Unix())
 	if banTime <= 0 {
 		t.Fatalf("banTime = %d, want future unix timestamp", banTime)
 	}
@@ -530,7 +531,7 @@ func TestExtractTimeParsesValidInputAndRepliesForErrors(t *testing.T) {
 	}
 
 	for _, input := range []string{"", "xh", "2y", "53w"} {
-		ExtractTime(bot, ctx, input)
+		ExtractTimeAt(bot, ctx, input, time.Now().Unix())
 	}
 	if calls := client.callsFor("sendMessage"); len(calls) != 4 {
 		t.Fatalf("sendMessage calls = %d, want one reply per invalid duration", len(calls))

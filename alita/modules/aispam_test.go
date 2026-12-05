@@ -24,6 +24,18 @@ import (
 	"github.com/divkix/Alita_Robot/alita/utils/cache"
 )
 
+// GetAISpamStats reports the AI spam filter's counters. checked counts the
+// checks that produced a verdict; shed and failed count the ones that did not.
+func GetAISpamStats() (checked, deleted, kept, shed, failed int64) {
+	return aispamChecked.Load(), aispamDeleted.Load(), aispamKept.Load(), aispamShed.Load(), aispamFailed.Load()
+}
+
+// DrainAISpamChecks is DrainAISpamChecksContext with a background context,
+// for tests that wait for the checks they started.
+func DrainAISpamChecks() {
+	_ = DrainAISpamChecksContext(context.Background())
+}
+
 // withAISpamTestConfig points the module at a test key and target dump chat.
 func withAISpamTestConfig(t *testing.T, apiKey string, globallyEnabled bool, messageDump int64) {
 	t.Helper()
@@ -556,7 +568,7 @@ func TestCheckAISpamFailsOpenOnProviderErrors(t *testing.T) {
 	if deletes := client.callsFor("deleteMessage"); len(deletes) != 0 {
 		t.Fatalf("deleteMessage calls = %d, want 0 (fail open)", len(deletes))
 	}
-	if !aispam.IsAISpamEnabled(chat.Id) {
+	if !aispam.IsAISpamEnabledContext(t.Context(), chat.Id) {
 		t.Fatal("a provider error disabled the chat's filter")
 	}
 	_, _, _, _, failed := GetAISpamStats()

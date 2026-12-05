@@ -670,7 +670,7 @@ func TestMembershipPredicatesRejectInvalidTargetsWithoutRequests(t *testing.T) {
 				t.Error("invalid target received a user permission")
 			}
 			msg := &gotgbot.Message{From: &gotgbot.User{Id: userID}}
-			if CanInvite(bot, ctx, chat, msg) {
+			if allowed, _ := CanInviteAnswered(bot, ctx, chat, msg); allowed {
 				t.Error("invalid target received invite permission")
 			}
 			// Only the two pre-existing trusted synthetic admins retain the
@@ -813,7 +813,8 @@ func TestSharedMembershipLookupsKeepUpdateTraceParent(t *testing.T) {
 			return RequireUserOwner(b, ctx, chat, 701)
 		},
 		"invite": func(b *gotgbot.Bot, ctx *ext.Context, chat *gotgbot.Chat) bool {
-			return CanInvite(b, ctx, chat, ctx.EffectiveMessage)
+			allowed, _ := CanInviteAnswered(b, ctx, chat, ctx.EffectiveMessage)
+			return allowed
 		},
 		"ban protection": func(b *gotgbot.Bot, ctx *ext.Context, chat *gotgbot.Chat) bool {
 			return IsUserBanProtected(b, ctx, chat, 701)

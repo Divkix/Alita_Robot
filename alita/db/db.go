@@ -3,7 +3,6 @@ package db
 import (
 	"context"
 	"errors"
-	"fmt"
 
 	log "github.com/sirupsen/logrus"
 	"go.opentelemetry.io/otel/attribute"
@@ -44,14 +43,6 @@ const (
 	DefaultWelcome = "Hey {first}, how are you?"
 	DefaultGoodbye = "Sad to see you leaving {first}"
 )
-
-func getSpanAttributes(model any) []attribute.KeyValue {
-	attrs := []attribute.KeyValue{}
-	if model != nil {
-		attrs = append(attrs, attribute.String("db.model", fmt.Sprintf("%T", model)))
-	}
-	return attrs
-}
 
 func withSpan(ctx context.Context, op string, model any, fn func(ctx context.Context, span trace.Span) error) error {
 	ctx, span := tracing.StartDBSpan(ctx, op, model)

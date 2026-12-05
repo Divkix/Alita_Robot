@@ -149,7 +149,7 @@ func TestUpdateChat(t *testing.T) {
 	if chat.ChatName != chatName {
 		t.Errorf("chat name = %q, want %q", chat.ChatName, chatName)
 	}
-	users, err := GetChatUsersCached(chatID)
+	users, err := GetChatUsersCachedContext(t.Context(), chatID)
 	if err != nil {
 		t.Fatalf("GetChatUsersCached() error = %v", err)
 	}
@@ -168,7 +168,7 @@ func TestUpdateChat(t *testing.T) {
 
 	recordActivity(updatedName, userID2)
 
-	users, err = GetChatUsersCached(chatID)
+	users, err = GetChatUsersCachedContext(t.Context(), chatID)
 	if err != nil {
 		t.Fatalf("GetChatUsersCached() error = %v", err)
 	}
@@ -184,7 +184,7 @@ func TestUpdateChat(t *testing.T) {
 	if err := db.DB.Where("chat_id = ?", chatID).First(&chat).Error; err != nil {
 		t.Fatalf("expected chat to exist after re-adding member: %v", err)
 	}
-	users, err = GetChatUsersCached(chatID)
+	users, err = GetChatUsersCachedContext(t.Context(), chatID)
 	if err != nil {
 		t.Fatalf("GetChatUsersCached() error = %v", err)
 	}
@@ -227,7 +227,7 @@ func TestAddChatMemberIsIdempotent(t *testing.T) {
 		t.Errorf("legacy chats.users = %v, want untouched: new memberships go only to chat_members", chat.Users)
 	}
 
-	users, err := GetChatUsersCached(chatID)
+	users, err := GetChatUsersCachedContext(t.Context(), chatID)
 	if err != nil {
 		t.Fatalf("GetChatUsersCached() error = %v", err)
 	}
@@ -259,7 +259,7 @@ func TestAddChatMemberInvalidatesUsersCache(t *testing.T) {
 		t.Fatalf("EnsureChatInDb() error = %v", err)
 	}
 
-	users, err := GetChatUsersCached(chatID)
+	users, err := GetChatUsersCachedContext(t.Context(), chatID)
 	if err != nil {
 		t.Fatalf("prime GetChatUsersCached() error = %v", err)
 	}
@@ -271,7 +271,7 @@ func TestAddChatMemberInvalidatesUsersCache(t *testing.T) {
 		t.Fatalf("AddChatMember() error = %v", err)
 	}
 
-	users, err = GetChatUsersCached(chatID)
+	users, err = GetChatUsersCachedContext(t.Context(), chatID)
 	if err != nil {
 		t.Fatalf("GetChatUsersCached() after insert error = %v", err)
 	}
@@ -310,7 +310,7 @@ func TestChatMembersBackfillFromLegacyJSONB(t *testing.T) {
 		}
 	}
 
-	got, err := GetChatUsersCached(chatID)
+	got, err := GetChatUsersCachedContext(t.Context(), chatID)
 	if err != nil {
 		t.Fatalf("GetChatUsersCached() error = %v", err)
 	}

@@ -40,47 +40,6 @@ func TestIsApproved(t *testing.T) {
 	}
 }
 
-func TestCanInvite(t *testing.T) {
-	bot := newChatStatusBot(999)
-	chat := &gotgbot.Chat{Id: -1001, Type: "supergroup", Title: "Permission Chat"}
-
-	if CanInvite(bot, nil, nil, nil) {
-		t.Fatal("CanInvite(nil, nil, nil) should be false")
-	}
-
-	publicChat := &gotgbot.Chat{Id: -1001, Type: "supergroup", Username: "public_group"}
-	if !CanInvite(bot, nil, publicChat, nil) {
-		t.Fatal("CanInvite should be true for public chats")
-	}
-
-	limitedBot := newChatStatusBot(998)
-	ctx := makeCtxWithMessage("supergroup")
-	msg := &gotgbot.Message{From: &gotgbot.User{Id: 10}}
-	if CanInvite(limitedBot, ctx, chat, msg) {
-		t.Fatal("CanInvite should be false if bot lacks invite permission")
-	}
-
-	nilFromMsg := &gotgbot.Message{From: nil}
-	if CanInvite(bot, ctx, chat, nilFromMsg) {
-		t.Fatal("CanInvite should be false if msg.From is nil")
-	}
-
-	fullAdminMsg := &gotgbot.Message{From: &gotgbot.User{Id: 10}}
-	if !CanInvite(bot, ctx, chat, fullAdminMsg) {
-		t.Fatal("CanInvite should be true for Full Admin user")
-	}
-
-	limitedAdminMsg := &gotgbot.Message{From: &gotgbot.User{Id: 11}}
-	if CanInvite(bot, ctx, chat, limitedAdminMsg) {
-		t.Fatal("CanInvite should be false for Limited Admin user")
-	}
-
-	ownerMsg := &gotgbot.Message{From: &gotgbot.User{Id: 12}}
-	if !CanInvite(bot, ctx, chat, ownerMsg) {
-		t.Fatal("CanInvite should be true for Owner")
-	}
-}
-
 func TestGetMessageLinkFromMessageId(t *testing.T) {
 	t.Parallel()
 
@@ -199,6 +158,38 @@ func TestIsBotAdminUsesCacheAndStatus(t *testing.T) {
 	privateCtx := makeCtxForBot(memberBot, "private")
 	if !IsBotAdmin(memberBot, privateCtx, privateChat) {
 		t.Error("IsBotAdmin(private chat) = false, want true (private always true)")
+	}
+}
+
+func TestCanInviteAnswered(t *testing.T) {
+	chat := &gotgbot.Chat{Id: -1001, Type: "supergroup", Title: "Permission Chat"}
+	publicChat := &gotgbot.Chat{Id: -1001, Type: "supergroup", Username: "public_group"}
+	ctx := makeCtxWithMessage("supergroup")
+	sender := func(id int64) *gotgbot.Message { return &gotgbot.Message{From: &gotgbot.User{Id: id}} }
+
+	tests := []struct {
+		name string
+		bot  *gotgbot.Bot
+		ctx  *ext.Context
+		chat *gotgbot.Chat
+		msg  *gotgbot.Message
+		want bool
+	}{
+		{"no chat", newChatStatusBot(999), nil, nil, nil, false},
+		{"public chat needs no rights", newChatStatusBot(999), nil, publicChat, nil, true},
+		{"bot without invite right", newChatStatusBot(998), ctx, chat, sender(10), false},
+		{"message without sender", newChatStatusBot(999), ctx, chat, &gotgbot.Message{}, false},
+		{"admin with invite right", newChatStatusBot(999), ctx, chat, sender(10), true},
+		{"admin without invite right", newChatStatusBot(999), ctx, chat, sender(11), false},
+		{"owner", newChatStatusBot(999), ctx, chat, sender(12), true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			allowed, answered := CanInviteAnswered(tt.bot, tt.ctx, tt.chat, tt.msg)
+			if allowed != tt.want || answered {
+				t.Fatalf("CanInviteAnswered() = (%v, %v), want (%v, false)", allowed, answered, tt.want)
+			}
+		})
 	}
 }
 

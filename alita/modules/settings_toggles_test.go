@@ -157,7 +157,7 @@ func TestSettingsCaptchaTogglesPreserveChatTitle(t *testing.T) {
 				if got := settingsRowValue(t, f.chat.Id, toggle.command); got != toggle.value {
 					t.Fatalf("%s after toggle = %q, want %q", toggle.command, got, toggle.value)
 				}
-				if settings, err := captcha.GetCaptchaSettings(f.chat.Id); err != nil || settings == nil {
+				if settings, err := captcha.GetCaptchaSettingsContext(t.Context(), f.chat.Id); err != nil || settings == nil {
 					t.Fatalf("GetCaptchaSettings() = (%+v, %v), want saved settings", settings, err)
 				}
 			})

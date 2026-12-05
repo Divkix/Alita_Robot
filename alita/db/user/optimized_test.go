@@ -22,7 +22,7 @@ func TestGetUserBasicInfo_NilDB(t *testing.T) {
 		db.DB = originalDB
 	})
 
-	user, err := GetUserBasicInfo(123)
+	user, err := GetUserBasicInfoContext(t.Context(), 123)
 	if err == nil {
 		t.Fatal("GetUserBasicInfo() with nil db expected error, got nil")
 	}
@@ -49,7 +49,7 @@ func TestGetUserBasicInfo(t *testing.T) {
 		t.Fatalf("EnsureUserInDb() error = %v", err)
 	}
 
-	user, err := GetUserBasicInfo(userID)
+	user, err := GetUserBasicInfoContext(t.Context(), userID)
 	if err != nil {
 		t.Fatalf("GetUserBasicInfo() error = %v", err)
 	}
@@ -58,7 +58,7 @@ func TestGetUserBasicInfo(t *testing.T) {
 	}
 
 	nonExistentID := userID + 999999
-	_, err = GetUserBasicInfo(nonExistentID)
+	_, err = GetUserBasicInfoContext(t.Context(), nonExistentID)
 	if err == nil {
 		t.Fatal("GetUserBasicInfo() nonexistent expected error, got nil")
 	}

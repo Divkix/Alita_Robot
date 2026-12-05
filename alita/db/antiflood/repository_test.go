@@ -69,9 +69,9 @@ func TestFloodSettersPropagateReadFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, set := range map[string]func() error{
-		"disable": func() error { return SetFlood(-1001, 0) },
-		"mode":    func() error { return SetFloodMode(-1001, "mute", 0) },
-		"delete":  func() error { return SetFloodMsgDel(-1001, false) },
+		"disable": func() error { return SetFloodContext(t.Context(), -1001, 0) },
+		"mode":    func() error { return SetFloodModeContext(t.Context(), -1001, "mute", 0) },
+		"delete":  func() error { return SetFloodMsgDelContext(t.Context(), -1001, false) },
 	} {
 		t.Run(name, func(t *testing.T) {
 			if err := set(); !errors.Is(err, want) {
@@ -98,7 +98,7 @@ func TestSetFloodMsgDelZeroValueBoolean(t *testing.T) {
 		}
 	})
 
-	if err := SetFloodMsgDel(chatID, true); err != nil {
+	if err := SetFloodMsgDelContext(t.Context(), chatID, true); err != nil {
 		t.Fatalf("SetFloodMsgDel(true) failed: %v", err)
 	}
 
@@ -111,7 +111,7 @@ func TestSetFloodMsgDelZeroValueBoolean(t *testing.T) {
 	}
 
 	// Now set to false — this was the bug: zero value was silently skipped
-	if err := SetFloodMsgDel(chatID, false); err != nil {
+	if err := SetFloodMsgDelContext(t.Context(), chatID, false); err != nil {
 		t.Fatalf("SetFloodMsgDel(false) failed: %v", err)
 	}
 
@@ -134,7 +134,7 @@ func TestSetFloodZeroValueLimit(t *testing.T) {
 		}
 	})
 
-	if err := SetFlood(chatID, 5); err != nil {
+	if err := SetFloodContext(t.Context(), chatID, 5); err != nil {
 		t.Fatalf("SetFlood(5) failed: %v", err)
 	}
 
@@ -147,7 +147,7 @@ func TestSetFloodZeroValueLimit(t *testing.T) {
 	}
 
 	// Set limit to 0 (disable) — this was the bug: zero value was silently skipped
-	if err := SetFlood(chatID, 0); err != nil {
+	if err := SetFloodContext(t.Context(), chatID, 0); err != nil {
 		t.Fatalf("SetFlood(0) failed: %v", err)
 	}
 
@@ -171,7 +171,7 @@ func TestSetFloodMode(t *testing.T) {
 		})
 
 		// Default action is "mute"; on a fresh chat this should be a no-op
-		if err := SetFloodMode(chatID, "mute", 0); err != nil {
+		if err := SetFloodModeContext(t.Context(), chatID, "mute", 0); err != nil {
 			t.Fatalf("SetFloodMode failed: %v", err)
 		}
 
@@ -192,7 +192,7 @@ func TestSetFloodMode(t *testing.T) {
 			}
 		})
 
-		err := SetFloodMode(chatID, "invalid", 0)
+		err := SetFloodModeContext(t.Context(), chatID, "invalid", 0)
 		if err == nil {
 			t.Fatalf("expected error for invalid mode, got nil")
 		}
@@ -224,28 +224,28 @@ func TestLoadAntifloodStats(t *testing.T) {
 			}
 		})
 
-		if err := SetFlood(chat1, 5); err != nil {
+		if err := SetFloodContext(t.Context(), chat1, 5); err != nil {
 			t.Fatalf("SetFlood failed: %v", err)
 		}
-		if err := SetFloodMode(chat1, "ban", 0); err != nil {
+		if err := SetFloodModeContext(t.Context(), chat1, "ban", 0); err != nil {
 			t.Fatalf("SetFloodMode failed: %v", err)
 		}
 
 		// chat2: disabled (limit = 0) — must create record with non-zero limit first
-		if err := SetFlood(chat2, 5); err != nil {
+		if err := SetFloodContext(t.Context(), chat2, 5); err != nil {
 			t.Fatalf("SetFlood failed: %v", err)
 		}
-		if err := SetFlood(chat2, 0); err != nil {
+		if err := SetFloodContext(t.Context(), chat2, 0); err != nil {
 			t.Fatalf("SetFlood failed: %v", err)
 		}
-		if err := SetFloodMode(chat2, "mute", 0); err != nil {
+		if err := SetFloodModeContext(t.Context(), chat2, "mute", 0); err != nil {
 			t.Fatalf("SetFloodMode failed: %v", err)
 		}
 
-		if err := SetFlood(chat3, 10); err != nil {
+		if err := SetFloodContext(t.Context(), chat3, 10); err != nil {
 			t.Fatalf("SetFlood failed: %v", err)
 		}
-		if err := SetFloodMode(chat3, "kick", 0); err != nil {
+		if err := SetFloodModeContext(t.Context(), chat3, "kick", 0); err != nil {
 			t.Fatalf("SetFloodMode failed: %v", err)
 		}
 
@@ -260,8 +260,8 @@ func TestFloodSettersOnFreshChatKeepAntifloodDisabled(t *testing.T) {
 	skipIfNoDb(t)
 
 	for name, set := range map[string]func(chatID int64) error{
-		"mode":   func(chatID int64) error { return SetFloodMode(chatID, "ban", 0) },
-		"delete": func(chatID int64) error { return SetFloodMsgDel(chatID, true) },
+		"mode":   func(chatID int64) error { return SetFloodModeContext(t.Context(), chatID, "ban", 0) },
+		"delete": func(chatID int64) error { return SetFloodMsgDelContext(t.Context(), chatID, true) },
 	} {
 		t.Run(name, func(t *testing.T) {
 			chatID := time.Now().UnixNano()
@@ -275,7 +275,7 @@ func TestFloodSettersOnFreshChatKeepAntifloodDisabled(t *testing.T) {
 				t.Fatalf("setter failed: %v", err)
 			}
 
-			if limit := GetFlood(chatID).Limit; limit != 0 {
+			if limit := GetFloodContext(t.Context(), chatID).Limit; limit != 0 {
 				t.Fatalf("expected antiflood to stay disabled (Limit=0) after setter on a fresh chat, got %d", limit)
 			}
 		})
@@ -286,8 +286,8 @@ func TestFloodSettersPreserveExistingLimit(t *testing.T) {
 	skipIfNoDb(t)
 
 	for name, set := range map[string]func(chatID int64) error{
-		"mode":   func(chatID int64) error { return SetFloodMode(chatID, "ban", 0) },
-		"delete": func(chatID int64) error { return SetFloodMsgDel(chatID, true) },
+		"mode":   func(chatID int64) error { return SetFloodModeContext(t.Context(), chatID, "ban", 0) },
+		"delete": func(chatID int64) error { return SetFloodMsgDelContext(t.Context(), chatID, true) },
 	} {
 		t.Run(name, func(t *testing.T) {
 			chatID := time.Now().UnixNano()
@@ -297,14 +297,14 @@ func TestFloodSettersPreserveExistingLimit(t *testing.T) {
 				}
 			})
 
-			if err := SetFlood(chatID, 7); err != nil {
+			if err := SetFloodContext(t.Context(), chatID, 7); err != nil {
 				t.Fatalf("SetFlood(7) failed: %v", err)
 			}
 			if err := set(chatID); err != nil {
 				t.Fatalf("setter failed: %v", err)
 			}
 
-			settings := GetFlood(chatID)
+			settings := GetFloodContext(t.Context(), chatID)
 			if settings.Limit != 7 {
 				t.Fatalf("expected Limit=7 to survive setter, got %d", settings.Limit)
 			}
@@ -329,7 +329,7 @@ func TestFloodActionTimePersistsAndInvalidatesCache(t *testing.T) {
 	})
 
 	// Prime the default cache before creating the row.
-	_ = GetFlood(chatID)
+	_ = GetFloodContext(t.Context(), chatID)
 	for _, step := range []struct {
 		mode       string
 		actionTime int
@@ -344,7 +344,7 @@ func TestFloodActionTimePersistsAndInvalidatesCache(t *testing.T) {
 		if err := SetFloodModeContext(context.Background(), chatID, step.mode, step.actionTime); err != nil {
 			t.Fatal(err)
 		}
-		cached := GetFlood(chatID)
+		cached := GetFloodContext(t.Context(), chatID)
 		if cached.Action != step.mode || cached.FloodActionTime != step.wantTime || cached.Limit != 0 {
 			t.Fatalf("cached settings = %+v, want %s/%d with antiflood disabled", cached, step.mode, step.wantTime)
 		}
@@ -356,16 +356,16 @@ func TestFloodActionTimePersistsAndInvalidatesCache(t *testing.T) {
 			t.Fatalf("stored settings = %+v, want %s/%d with antiflood disabled", stored, step.mode, step.wantTime)
 		}
 	}
-	if err := SetFlood(chatID, 7); err != nil {
+	if err := SetFloodContext(t.Context(), chatID, 7); err != nil {
 		t.Fatal(err)
 	}
-	if err := SetFloodMsgDel(chatID, true); err != nil {
+	if err := SetFloodMsgDelContext(t.Context(), chatID, true); err != nil {
 		t.Fatal(err)
 	}
-	if err := SetFloodMode(chatID, "tmute", 600); err != nil {
+	if err := SetFloodModeContext(t.Context(), chatID, "tmute", 600); err != nil {
 		t.Fatal(err)
 	}
-	settings := GetFlood(chatID)
+	settings := GetFloodContext(t.Context(), chatID)
 	if settings.Limit != 7 || !settings.DeleteAntifloodMessage || settings.FloodActionTime != 600 {
 		t.Fatalf("mode update changed unrelated settings: %+v", settings)
 	}
@@ -379,10 +379,10 @@ func TestFloodModeFailedWriteKeepsActionAndDuration(t *testing.T) {
 			t.Fatal(err)
 		}
 	})
-	if err := SetFloodMode(chatID, "tban", 600); err != nil {
+	if err := SetFloodModeContext(t.Context(), chatID, "tban", 600); err != nil {
 		t.Fatal(err)
 	}
-	if err := SetFloodMode(chatID, "tmute", -1); err == nil {
+	if err := SetFloodModeContext(t.Context(), chatID, "tmute", -1); err == nil {
 		t.Fatal("negative duration was accepted")
 	}
 	var stored models.AntifloodSettings

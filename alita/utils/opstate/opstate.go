@@ -17,8 +17,8 @@
 //   - Ownership: Acquire returns the handle that owns the claim, and Release
 //     deletes it only while it still holds that handle's token. A claim that
 //     expired and was taken by someone else survives the old owner's
-//     Release. Clear is the unconditional reset; Claim is the
-//     fire-and-forget wrapper for state no owner releases.
+//     Release. Claim is the fire-and-forget wrapper for state no owner
+//     releases.
 //   - Error policy: Claim/Acquire report ClaimLocal (logged, never silent)
 //     when a configured Redis errors; Release logs and still attempts the
 //     local token delete; Held reports the local answer on a Redis error;
@@ -188,14 +188,6 @@ func (s *localStore) release(key, token string) {
 	if c, ok := s.claims[key]; ok && c.token == token {
 		delete(s.claims, key)
 	}
-}
-
-// clear drops the claim whoever owns it.
-func (s *localStore) clear(key string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	delete(s.claims, key)
-	delete(s.stamps, key)
 }
 
 // liveStamp returns the state at key, empty when absent or expired.
@@ -412,19 +404,6 @@ func Acquire(key string, ttl time.Duration) (ClaimHandle, ClaimResult) {
 func Claim(key string, ttl time.Duration) ClaimResult {
 	_, result := Acquire(key, ttl)
 	return result
-}
-
-// Clear drops the claim at key unconditionally, whoever owns it, and clears
-// this replica's mirror: a deliberate reset, not an owner's conditional
-// release. It drops a ClaimAt claim and its fence too. A Redis error is
-// logged and the local claim is still dropped.
-func Clear(key string) {
-	if rdb := cache.GetRedisClient(); rdb != nil {
-		if err := rdb.Del(cache.Context, key).Err(); err != nil {
-			log.WithError(err).Debugf("[opstate] clear %s failed", key)
-		}
-	}
-	local.clear(key)
 }
 
 // Held reports whether key is currently claimed, checking this replica's

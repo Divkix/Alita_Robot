@@ -246,7 +246,6 @@ func TestPermissionHelpersUseGotgbotMemberPermissions(t *testing.T) {
 	}{
 		{name: "change info", fn: func() bool { return CanUserChangeInfo(bot, ctx, chat, 10) }},
 		{name: "restrict", fn: func() bool { return CanUserRestrict(bot, ctx, chat, 10) }},
-		{name: "promote", fn: func() bool { return CanUserPromote(bot, ctx, chat, 10) }},
 		{name: "pin", fn: func() bool { return CanUserPin(bot, ctx, chat, 10) }},
 		{name: "delete", fn: func() bool { return CanUserDelete(bot, ctx, chat, 10) }},
 		{name: "invite", fn: func() bool { return CanUserInvite(bot, ctx, chat, 10) }},
@@ -291,7 +290,6 @@ func TestPermissionHelpersRejectMissingMemberPermissions(t *testing.T) {
 	}{
 		{name: "change info", fn: func() bool { return CanUserChangeInfo(bot, ctx, chat, 11) }},
 		{name: "restrict", fn: func() bool { return CanUserRestrict(bot, ctx, chat, 11) }},
-		{name: "promote", fn: func() bool { return CanUserPromote(bot, ctx, chat, 11) }},
 		{name: "pin", fn: func() bool { return CanUserPin(bot, ctx, chat, 11) }},
 		{name: "delete", fn: func() bool { return CanUserDelete(bot, ctx, chat, 11) }},
 		{name: "invite", fn: func() bool { return CanUserInvite(bot, ctx, chat, 11) }},
@@ -316,7 +314,6 @@ func TestBotPermissionHelpersUseGotgbotMemberPermissions(t *testing.T) {
 		fn   func() bool
 	}{
 		{name: "restrict", fn: func() bool { return CanBotRestrict(fullBot, ctx, chat) }},
-		{name: "promote", fn: func() bool { return CanBotPromote(fullBot, ctx, chat) }},
 		{name: "pin", fn: func() bool { return CanBotPin(fullBot, ctx, chat) }},
 		{name: "delete", fn: func() bool { return CanBotDelete(fullBot, ctx, chat) }},
 		{name: "invite", fn: func() bool { return CanBotInvite(fullBot, ctx, chat) }},
@@ -335,7 +332,6 @@ func TestBotPermissionHelpersUseGotgbotMemberPermissions(t *testing.T) {
 		fn   func() bool
 	}{
 		{name: "restrict", fn: func() bool { return CanBotRestrict(limitedBot, ctx, chat) }},
-		{name: "promote", fn: func() bool { return CanBotPromote(limitedBot, ctx, chat) }},
 		{name: "pin", fn: func() bool { return CanBotPin(limitedBot, ctx, chat) }},
 		{name: "delete", fn: func() bool { return CanBotDelete(limitedBot, ctx, chat) }},
 		{name: "invite", fn: func() bool { return CanBotInvite(limitedBot, ctx, chat) }},
@@ -668,7 +664,11 @@ func TestConfirmedAnonymousAdminPermissionsStayScoped(t *testing.T) {
 					return m.CanRestrictMembers
 				})
 			}
-			if CanUserRestrict(bot, ctx, chat, userID) || canRestrict() || CanInvite(bot, ctx, chat, ctx.EffectiveMessage) {
+			canInvite := func() bool {
+				allowed, _ := CanInviteAnswered(bot, ctx, chat, ctx.EffectiveMessage)
+				return allowed
+			}
+			if CanUserRestrict(bot, ctx, chat, userID) || canRestrict() || canInvite() {
 				t.Fatal("unconfirmed sender gained permission")
 			}
 			if IsSystemUser(userID) && len(client.calls) != 0 {
@@ -685,7 +685,7 @@ func TestConfirmedAnonymousAdminPermissionsStayScoped(t *testing.T) {
 			if got := canRestrict(); got != want {
 				t.Errorf("memoized confirmed permission = %v, want %v", got, want)
 			}
-			if got := CanInvite(bot, ctx, chat, ctx.EffectiveMessage); got != want {
+			if got := canInvite(); got != want {
 				t.Errorf("confirmed invite permission = %v, want %v", got, want)
 			}
 			if RequireUserOwner(bot, ctx, chat, userID) {

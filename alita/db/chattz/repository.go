@@ -152,7 +152,8 @@ func capitalised(name string) string {
 	return string(b)
 }
 
-// Load returns the location of a canonical name, as Parse or Name return it.
+// Load returns the location of a canonical name, as Parse or NameContext
+// return it.
 func Load(name string) (*time.Location, error) {
 	if name == DefaultName {
 		return time.UTC, nil
@@ -172,11 +173,8 @@ func load(name string) (*time.Location, error) {
 	return loc, nil
 }
 
-// Name returns the chat's timezone name, DefaultName when it never set one.
-func Name(chatID int64) (string, error) {
-	return NameContext(context.Background(), chatID)
-}
-
+// NameContext returns the chat's timezone name, DefaultName when it never set
+// one.
 func NameContext(ctx context.Context, chatID int64) (string, error) {
 	row, err := cache.GetFromCacheOrLoad(ctx, cacheKey(chatID), cache.CacheTTLChatTimezone,
 		func(ctx context.Context) (*models.ChatTimezone, error) {

@@ -52,12 +52,6 @@ func CanUserRestrict(b *gotgbot.Bot, ctx *ext.Context, chat *gotgbot.Chat, userI
 	})
 }
 
-func CanUserPromote(b *gotgbot.Bot, ctx *ext.Context, chat *gotgbot.Chat, userId int64) bool {
-	return hasUserPermission(b, ctx, chat, userId, func(m *gotgbot.MergedChatMember) bool {
-		return m.CanPromoteMembers
-	})
-}
-
 func CanUserPin(b *gotgbot.Bot, ctx *ext.Context, chat *gotgbot.Chat, userId int64) bool {
 	return hasUserPermission(b, ctx, chat, userId, func(m *gotgbot.MergedChatMember) bool {
 		return m.CanPinMessages
@@ -103,21 +97,9 @@ func CanBotRestrict(b *gotgbot.Bot, ctx *ext.Context, chat *gotgbot.Chat) bool {
 	})
 }
 
-func CanBotPromote(b *gotgbot.Bot, ctx *ext.Context, chat *gotgbot.Chat) bool {
-	return hasBotPermission(b, ctx, chat, func(m *gotgbot.MergedChatMember) bool {
-		return m.CanPromoteMembers
-	})
-}
-
 func CanBotPin(b *gotgbot.Bot, ctx *ext.Context, chat *gotgbot.Chat) bool {
 	return hasBotPermission(b, ctx, chat, func(m *gotgbot.MergedChatMember) bool {
 		return m.CanPinMessages
-	})
-}
-
-func CanBotChangeInfo(b *gotgbot.Bot, ctx *ext.Context, chat *gotgbot.Chat) bool {
-	return hasBotPermission(b, ctx, chat, func(m *gotgbot.MergedChatMember) bool {
-		return m.CanChangeInfo
 	})
 }
 

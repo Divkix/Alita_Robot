@@ -248,17 +248,6 @@ func (m *MigrationRunner) reconcileAppliedVersions(files []string) (records map[
 	return records, allApplied, orphans, nil
 }
 
-func (m *MigrationRunner) getMigrationRecord(version string) (*SchemaMigration, error) {
-	var rec SchemaMigration
-	if err := m.db.Where("version = ?", version).First(&rec).Error; err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, nil
-		}
-		return nil, err
-	}
-	return &rec, nil
-}
-
 // verifyMigrationChecksum compares the stored checksum of an already-applied
 // migration record against the SHA-256 of the current file content.
 // When the stored checksum is empty (legacy row), the current checksum is
@@ -955,27 +944,6 @@ func parseGoldenIndexes(data string) ([]goldenIndex, error) {
 	return indexes, nil
 }
 
-func formatGoldenIndexes(indexes []goldenIndex) string {
-	sorted := slices.Clone(indexes)
-	slices.SortFunc(sorted, func(a, b goldenIndex) int {
-		if n := strings.Compare(a.Table, b.Table); n != 0 {
-			return n
-		}
-		return strings.Compare(a.Name, b.Name)
-	})
-
-	var builder strings.Builder
-	for _, index := range sorted {
-		builder.WriteString(index.Table)
-		builder.WriteByte('|')
-		builder.WriteString(index.Name)
-		builder.WriteByte('|')
-		builder.WriteString(index.Def)
-		builder.WriteByte('\n')
-	}
-	return builder.String()
-}
-
 type indexDiffKind int
 
 const (
@@ -1069,52 +1037,4 @@ func (m *MigrationRunner) verifyIndexes() error {
 			len(diffs), expectedIndexesFile, missing, len(diffs)-missing)
 	}
 	return nil
-}
-
-// foreignKeyCoverageSQL lists foreign keys that no valid, non-partial index
-// leads with. int2vector is zero-based, so [0:n-1] is the first n index
-// columns; the containment test accepts any column order among them.
-const foreignKeyCoverageSQL = `
-SELECT c.relname AS table_name,
-       con.conname AS constraint_name
-FROM pg_constraint con
-JOIN pg_class c ON c.oid = con.conrelid
-JOIN pg_namespace n ON n.oid = c.relnamespace
-WHERE con.contype = 'f'
-  AND n.nspname = 'public'
-  AND NOT EXISTS (
-      SELECT 1
-      FROM pg_index i
-      WHERE i.indrelid = con.conrelid
-        AND i.indisvalid
-        AND i.indisready
-        AND i.indpred IS NULL
-        AND i.indnkeyatts >= cardinality(con.conkey)
-        AND (i.indkey::int2[])[0:cardinality(con.conkey) - 1] @> con.conkey
-  )
-ORDER BY c.relname, con.conname
-`
-
-type foreignKeyWithoutIndex struct {
-	Table      string `gorm:"column:table_name"`
-	Constraint string `gorm:"column:constraint_name"`
-}
-
-// assertForeignKeyCoverage guards the indexes that FK enforcement needs.
-// PostgreSQL does not create them, and the ones dropped as "unused" had to be
-// restored: the chain test fails with the table and constraint names instead.
-func assertForeignKeyCoverage(tx *gorm.DB) error {
-	var missing []foreignKeyWithoutIndex
-	if err := tx.Raw(foreignKeyCoverageSQL).Scan(&missing).Error; err != nil {
-		return fmt.Errorf("query foreign key index coverage: %w", err)
-	}
-	if len(missing) == 0 {
-		return nil
-	}
-
-	names := make([]string, len(missing))
-	for i, fk := range missing {
-		names[i] = fk.Table + "." + fk.Constraint
-	}
-	return fmt.Errorf("%d foreign keys have no covering index: %s", len(missing), strings.Join(names, ", "))
 }

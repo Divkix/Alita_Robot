@@ -3,6 +3,7 @@
 package modules
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"testing"
@@ -17,7 +18,9 @@ import (
 	"github.com/divkix/Alita_Robot/alita/utils/helpers"
 )
 
-func warnLimit(chatID int64) any { return warns.GetWarnSetting(chatID).WarnLimit }
+func warnLimit(chatID int64) any {
+	return warns.GetWarnSettingContext(context.Background(), chatID).WarnLimit
+}
 
 // A WrapCommand command that takes its group from PM resolves the group
 // before its RequiredChecks, so they check the named group as they would a

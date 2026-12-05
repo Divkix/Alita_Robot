@@ -69,7 +69,7 @@ func TestChatWithoutRowIsOnUTCAndReadingInsertsNothing(t *testing.T) {
 	cache.SetupTestMemoryMarshaler(t)
 	chatID := newTZChat(t)
 
-	name, err := Name(chatID)
+	name, err := NameContext(t.Context(), chatID)
 	if err != nil || name != DefaultName {
 		t.Fatalf("Name() = %q, %v; want %q", name, err, DefaultName)
 	}
@@ -105,7 +105,7 @@ func TestSetStoresTheCanonicalNameAndInvalidatesTheCache(t *testing.T) {
 	if _, err := Set(chatID, "Europe/Berlin"); err != nil {
 		t.Fatalf("Set(Europe/Berlin) error = %v", err)
 	}
-	if name, _ := Name(chatID); name != "Europe/Berlin" {
+	if name, _ := NameContext(t.Context(), chatID); name != "Europe/Berlin" {
 		t.Fatalf("Name() after second Set = %q, want Europe/Berlin", name)
 	}
 	if n := countRows(t, chatID); n != 1 {
@@ -134,7 +134,7 @@ func TestLocationFallsBackToUTCForAStoredNameThatDoesNotLoad(t *testing.T) {
 	if err := db.DB.Create(&models.ChatTimezone{ChatID: chatID, Timezone: "Mars/Olympus"}).Error; err != nil {
 		t.Fatalf("seed row: %v", err)
 	}
-	if name, _ := Name(chatID); name != "Mars/Olympus" {
+	if name, _ := NameContext(t.Context(), chatID); name != "Mars/Olympus" {
 		t.Fatalf("Name() = %q, want the stored value", name)
 	}
 	if loc := Location(chatID); loc != time.UTC {

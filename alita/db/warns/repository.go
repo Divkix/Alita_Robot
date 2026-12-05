@@ -401,10 +401,6 @@ func ResetUserWarns(userId, chatId int64) (bool, error) {
 	return true, nil
 }
 
-func GetWarns(userId, chatId int64) (int, []models.WarnEntry) {
-	return GetWarnsContext(context.Background(), userId, chatId)
-}
-
 // GetWarnsContext subtracts expired entries from num_warns after reading the cache.
 // It filters the returned entries without pruning storage; a NULL warned_at never expires.
 func GetWarnsContext(ctx context.Context, userId, chatId int64) (int, []models.WarnEntry) {
@@ -505,10 +501,6 @@ func SetWarnExpiry(chatId int64, seconds int) error {
 	}
 	InvalidateWarnSettingsCache(chatId)
 	return nil
-}
-
-func GetWarnSetting(chatId int64) *models.WarnSettings {
-	return GetWarnSettingContext(context.Background(), chatId)
 }
 
 func GetWarnSettingContext(ctx context.Context, chatId int64) *models.WarnSettings {

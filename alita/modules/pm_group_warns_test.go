@@ -3,6 +3,7 @@
 package modules
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"testing"
@@ -85,7 +86,7 @@ func rmWarnButtons(f adminChatFixture, from int) []string {
 
 // warnsOf returns the warns userID has in chatID.
 func warnsOf(userID, chatID int64) int {
-	num, _ := warns.GetWarns(userID, chatID)
+	num, _ := warns.GetWarnsContext(context.Background(), userID, chatID)
 	return num
 }
 

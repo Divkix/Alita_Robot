@@ -6,6 +6,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
 
 	"github.com/divkix/Alita_Robot/alita/db"
 	"github.com/divkix/Alita_Robot/alita/db/admin"
@@ -26,6 +27,26 @@ import (
 	"github.com/divkix/Alita_Robot/alita/db/rules"
 	"github.com/divkix/Alita_Robot/alita/db/warns"
 )
+
+// ImportModuleData imports one module's data in its own transaction, the way
+// ImportChatData imports each module, without a backup envelope around it.
+func ImportModuleData(chatID int64, module string, data interface{}) ([]ImportNotice, error) {
+	var notices []ImportNotice
+	if err := withBackupTx(func(tx *gorm.DB) ([]string, error) {
+		return importModuleData(tx, chatID, module, data, false, &notices)
+	}); err != nil {
+		return nil, err
+	}
+	return notices, nil
+}
+
+// ClearModuleData clears one module's data in its own transaction, the way
+// ClearChatData clears each module.
+func ClearModuleData(chatID int64, module string) error {
+	return withBackupTx(func(tx *gorm.DB) ([]string, error) {
+		return clearModuleData(tx, chatID, module)
+	})
+}
 
 func skipIfNoDb(t *testing.T) {
 	t.Helper()
@@ -222,7 +243,7 @@ func TestImportWarnsDropsUnusableWarnExpiry(t *testing.T) {
 			backup.Data[BackupModuleWarns] = map[string]interface{}{"warn_settings": settings}
 
 			requireCleanImport(t, chatID, backup, []string{BackupModuleWarns})
-			assert.Equal(t, tc.want, warns.GetWarnSetting(chatID).WarnExpiry)
+			assert.Equal(t, tc.want, warns.GetWarnSettingContext(t.Context(), chatID).WarnExpiry)
 		})
 	}
 }
@@ -257,7 +278,7 @@ func TestImportWarnsDropsUnusableWarnActionTime(t *testing.T) {
 			}
 
 			requireCleanImport(t, chatID, backup, []string{BackupModuleWarns})
-			assert.Equal(t, tc.want, warns.GetWarnSetting(chatID).WarnActionTime)
+			assert.Equal(t, tc.want, warns.GetWarnSettingContext(t.Context(), chatID).WarnActionTime)
 		})
 	}
 }
@@ -295,7 +316,7 @@ func TestImportWarnsReplacesUnusableWarnMode(t *testing.T) {
 			backup.Data[BackupModuleWarns] = map[string]interface{}{"warn_settings": settings}
 
 			requireCleanImport(t, chatID, backup, []string{BackupModuleWarns})
-			assert.Equal(t, tc.want, warns.GetWarnSetting(chatID).WarnMode)
+			assert.Equal(t, tc.want, warns.GetWarnSettingContext(t.Context(), chatID).WarnMode)
 		})
 	}
 }
@@ -404,7 +425,7 @@ func TestClearChatData_SpecificModules(t *testing.T) {
 	t.Cleanup(func() { cleanupBackupChat(t, chatID) })
 
 	require.NoError(t, filters.AddFilter(chatID, "hello", "hi", "", nil, db.TEXT))
-	require.NoError(t, antiflood.SetFlood(chatID, 5))
+	require.NoError(t, antiflood.SetFloodContext(t.Context(), chatID, 5))
 	if err := rules.SetChatRules(chatID, "rules text"); err != nil {
 		t.Fatalf("rules.SetChatRules() error = %v", err)
 	}
@@ -412,7 +433,7 @@ func TestClearChatData_SpecificModules(t *testing.T) {
 	require.NoError(t, ClearChatData(chatID, []string{BackupModuleFilters}))
 
 	assert.Empty(t, filters.GetFiltersList(chatID))
-	assert.Equal(t, 5, antiflood.GetFlood(chatID).Limit)
+	assert.Equal(t, 5, antiflood.GetFloodContext(t.Context(), chatID).Limit)
 	assert.Equal(t, "rules text", rules.GetChatRulesInfo(chatID).Rules)
 }
 
@@ -425,7 +446,7 @@ func TestClearChatData_AllModules(t *testing.T) {
 
 	require.NoError(t, filters.AddFilter(chatID, "hello", "hi", "", nil, db.TEXT))
 	require.NoError(t, blacklists.AddBlacklist(chatID, "bad"))
-	require.NoError(t, antiflood.SetFlood(chatID, 5))
+	require.NoError(t, antiflood.SetFloodContext(t.Context(), chatID, 5))
 	if err := rules.SetChatRules(chatID, "rules text"); err != nil {
 		t.Fatalf("rules.SetChatRules() error = %v", err)
 	}
@@ -439,10 +460,10 @@ func TestClearChatData_AllModules(t *testing.T) {
 
 	assert.Empty(t, filters.GetFiltersList(chatID))
 	assert.Len(t, blacklists.GetBlacklistSettings(chatID), 0)
-	assert.Equal(t, 0, antiflood.GetFlood(chatID).Limit)
+	assert.Equal(t, 0, antiflood.GetFloodContext(t.Context(), chatID).Limit)
 	assert.Equal(t, "", rules.GetChatRulesInfo(chatID).Rules)
 
-	captchaSettings, _ := captcha.GetCaptchaSettings(chatID)
+	captchaSettings, _ := captcha.GetCaptchaSettingsContext(t.Context(), chatID)
 	if captchaSettings != nil {
 		assert.False(t, captchaSettings.Enabled)
 	}
@@ -488,8 +509,8 @@ func TestClearModuleData_IndividualModules(t *testing.T) {
 	require.NoError(t, warns.SetWarnLimit(chatID, 10))
 	require.NoError(t, warns.SetWarnMode(chatID, "ban", 0))
 	require.NoError(t, ClearModuleData(chatID, BackupModuleWarns))
-	assert.Equal(t, 3, warns.GetWarnSetting(chatID).WarnLimit)
-	assert.Equal(t, "mute", warns.GetWarnSetting(chatID).WarnMode, "a cleared chat falls back to the default mode")
+	assert.Equal(t, 3, warns.GetWarnSettingContext(t.Context(), chatID).WarnLimit)
+	assert.Equal(t, "mute", warns.GetWarnSettingContext(t.Context(), chatID).WarnMode, "a cleared chat falls back to the default mode")
 
 	require.NoError(t, locks.UpdateLock(chatID, " stickers", true))
 	require.NoError(t, ClearModuleData(chatID, BackupModuleLocks))
@@ -512,17 +533,17 @@ func TestClearModuleData_IndividualModules(t *testing.T) {
 	require.NoError(t, ClearModuleData(chatID, BackupModuleReports))
 	assert.True(t, reports.GetChatReportSettings(chatID).Enabled)
 
-	_, _ = captcha.GetCaptchaSettings(chatID)
+	_, _ = captcha.GetCaptchaSettingsContext(t.Context(), chatID)
 	_ = captcha.SetCaptchaEnabled(chatID, "test_clear_individual", true)
 	require.NoError(t, ClearModuleData(chatID, BackupModuleCaptcha))
-	captchaSettings, _ := captcha.GetCaptchaSettings(chatID)
+	captchaSettings, _ := captcha.GetCaptchaSettingsContext(t.Context(), chatID)
 	if captchaSettings != nil {
 		assert.False(t, captchaSettings.Enabled)
 	}
 
-	require.NoError(t, antiflood.SetFlood(chatID, 8))
+	require.NoError(t, antiflood.SetFloodContext(t.Context(), chatID, 8))
 	require.NoError(t, ClearModuleData(chatID, BackupModuleAntiflood))
-	assert.Equal(t, 0, antiflood.GetFlood(chatID).Limit)
+	assert.Equal(t, 0, antiflood.GetFloodContext(t.Context(), chatID).Limit)
 
 	require.NoError(t, antiraid.SetRaidTime(chatID, 60))
 	require.NoError(t, antiraid.SetRaidActionTime(chatID, 30))

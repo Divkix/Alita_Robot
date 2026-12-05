@@ -71,7 +71,7 @@ func TestWarnUserRecordsIssuerAndTime(t *testing.T) {
 		t.Fatalf("WarnUser() error = %v", err)
 	}
 
-	_, listed := GetWarns(userID, chatID)
+	_, listed := GetWarnsContext(t.Context(), userID, chatID)
 	for name, got := range map[string][]models.WarnEntry{"returned": entries, "listed": listed, "stored": storedEntries(t, chatID, userID)} {
 		if len(got) != 1 {
 			t.Fatalf("%s entries = %+v, want one", name, got)
@@ -122,7 +122,7 @@ func TestRemoveWarnDropsNewestEntry(t *testing.T) {
 	if got := reasonsOf(storedEntries(t, chatID, userID)); len(got) != 1 || got[0] != "first" {
 		t.Fatalf("stored entries = %v, want [first]", got)
 	}
-	if _, listed := GetWarns(userID, chatID); len(listed) != 1 || listed[0].Reason != "first" {
+	if _, listed := GetWarnsContext(t.Context(), userID, chatID); len(listed) != 1 || listed[0].Reason != "first" {
 		t.Fatalf("listed entries = %+v, want [first]", listed)
 	}
 }
@@ -191,7 +191,7 @@ func TestGetWarnsFallsBackToLegacyReasons(t *testing.T) {
 		t.Fatalf("create legacy warns: %v", err)
 	}
 
-	num, entries := GetWarns(userID, chatID)
+	num, entries := GetWarnsContext(t.Context(), userID, chatID)
 
 	if num != 2 || len(entries) != 2 || entries[0].Reason != "old one" || entries[1].Reason != "old two" {
 		t.Fatalf("GetWarns() = %d, %+v; want both legacy reasons", num, entries)
@@ -231,7 +231,7 @@ func TestGetWarnsReloadsLegacyCacheShape(t *testing.T) {
 	}
 	dbcache.ResetLocalForTest()
 
-	_, entries := GetWarns(userID, chatID)
+	_, entries := GetWarnsContext(t.Context(), userID, chatID)
 
 	if len(entries) != 1 || entries[0].Reason != "fresh" || entries[0].WarnedBy != 77 {
 		t.Fatalf("GetWarns() entries = %+v, want the stored entry, not the legacy cache", entries)
@@ -276,7 +276,7 @@ func TestEntriesFollowReasonsAfterOldReleaseWrites(t *testing.T) {
 	oldReleaseWrite(t, chatID, userID, "a")      // old /rmwarn
 	oldReleaseWrite(t, chatID, userID, "a", "c") // old /warn c
 
-	if num, listed := GetWarns(userID, chatID); num != 2 {
+	if num, listed := GetWarnsContext(t.Context(), userID, chatID); num != 2 {
 		t.Fatalf("GetWarns() num = %d, want 2", num)
 	} else {
 		checkIssued(t, "listed", listed, []string{"a", "c"}, []int64{77, 0})
@@ -321,7 +321,7 @@ func TestEntriesFollowReasonsAfterOldReleaseReset(t *testing.T) {
 	// Old /resetwarns deletes warns_users alone; old /warn spam recreates it.
 	oldReleaseWrite(t, chatID, userID, "spam")
 
-	if num, listed := GetWarns(userID, chatID); num != 1 {
+	if num, listed := GetWarnsContext(t.Context(), userID, chatID); num != 1 {
 		t.Fatalf("GetWarns() num = %d, want 1", num)
 	} else {
 		checkIssued(t, "listed", listed, []string{"spam"}, []int64{0})

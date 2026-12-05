@@ -5,6 +5,7 @@ package ratelimit
 import (
 	"context"
 	"errors"
+	"math"
 	"net/http"
 	"sync"
 	"testing"
@@ -65,7 +66,7 @@ func floodError(retryAfter int64) error {
 func TestSendLimiterPacesSendsAtTheRate(t *testing.T) {
 	l, clock := newTestSendLimiter(25, 5)
 	for i := 0; i < 25; i++ {
-		if err := l.Wait(context.Background()); err != nil {
+		if err := l.wait(context.Background(), math.MaxInt64); err != nil {
 			t.Fatalf("Wait() #%d error = %v", i, err)
 		}
 	}
@@ -78,7 +79,7 @@ func TestSendLimiterPacesSendsAtTheRate(t *testing.T) {
 func TestSendLimiterLetsTheBurstThroughWithoutWaiting(t *testing.T) {
 	l, clock := newTestSendLimiter(25, 5)
 	for i := 0; i < 5; i++ {
-		if err := l.Wait(context.Background()); err != nil {
+		if err := l.wait(context.Background(), math.MaxInt64); err != nil {
 			t.Fatalf("Wait() error = %v", err)
 		}
 	}
@@ -111,7 +112,7 @@ func TestSendLimiterDoRetriesAfterRetryAfter(t *testing.T) {
 	// A pause holds every sender, not only the one that got the 429.
 	l.Pause(2 * time.Second)
 	before := clock.Elapsed()
-	if err := l.Wait(context.Background()); err != nil {
+	if err := l.wait(context.Background(), math.MaxInt64); err != nil {
 		t.Fatalf("Wait() error = %v", err)
 	}
 	if got := clock.Elapsed() - before; got < 2*time.Second {
@@ -138,7 +139,7 @@ func TestSendLimiterDoGivesUpOnALongFloodWait(t *testing.T) {
 	if got := clock.Elapsed(); got != 0 {
 		t.Fatalf("Do() waited %v before giving up, want none", got)
 	}
-	if err := l.Wait(context.Background()); err != nil {
+	if err := l.wait(context.Background(), math.MaxInt64); err != nil {
 		t.Fatalf("Wait() error = %v", err)
 	}
 	if got := clock.Elapsed(); got < MaxSendRetryAfter+time.Second {
@@ -171,7 +172,7 @@ func TestSendLimiterDoRefusesDuringALongPause(t *testing.T) {
 // not hold its caller for the whole pause, and it does not send.
 func TestSendLimiterDoGivesUpOnALongPauseThatBeginsWhileItWaits(t *testing.T) {
 	l, clock := newTestSendLimiter(25, 1)
-	if err := l.Wait(context.Background()); err != nil {
+	if err := l.wait(context.Background(), math.MaxInt64); err != nil {
 		t.Fatalf("Wait() error = %v", err)
 	}
 	paused := false
@@ -211,7 +212,7 @@ func TestSendLimiterDoPausesOnASecond429(t *testing.T) {
 		t.Fatalf("send ran %d times, want 2", calls)
 	}
 	before := clock.Elapsed()
-	if err := l.Wait(context.Background()); err != nil {
+	if err := l.wait(context.Background(), math.MaxInt64); err != nil {
 		t.Fatalf("Wait() error = %v", err)
 	}
 	if got := clock.Elapsed() - before; got < 5*time.Second {
@@ -225,7 +226,7 @@ func TestSendLimiterSendsNoBurstAfterAPause(t *testing.T) {
 	l, clock := newTestSendLimiter(25, 5)
 	l.Pause(10 * time.Second)
 	for i := 0; i < 5; i++ {
-		if err := l.Wait(context.Background()); err != nil {
+		if err := l.wait(context.Background(), math.MaxInt64); err != nil {
 			t.Fatalf("Wait() error = %v", err)
 		}
 	}
@@ -244,7 +245,7 @@ func TestSendLimiterIsSafeForConcurrentSenders(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			if err := l.Wait(context.Background()); err != nil {
+			if err := l.wait(context.Background(), math.MaxInt64); err != nil {
 				t.Errorf("Wait() error = %v", err)
 			}
 		}()
@@ -287,7 +288,7 @@ func TestSendLimiterStopsWaitingWhenTheContextEnds(t *testing.T) {
 	ctx, cancel = context.WithTimeout(context.Background(), 20*time.Millisecond)
 	defer cancel()
 	start := time.Now()
-	if err := l.Wait(ctx); !errors.Is(err, context.DeadlineExceeded) {
+	if err := l.wait(ctx, math.MaxInt64); !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("Wait() error = %v, want context.DeadlineExceeded", err)
 	}
 	if elapsed := time.Since(start); elapsed > 5*time.Second {

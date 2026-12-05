@@ -48,6 +48,19 @@ func newTestRunner() *MigrationRunner {
 	return &MigrationRunner{db: nil, migrationsPath: ""}
 }
 
+// getMigrationRecord returns the schema_migrations row of version, or nil
+// when there is none.
+func (m *MigrationRunner) getMigrationRecord(version string) (*SchemaMigration, error) {
+	var rec SchemaMigration
+	if err := m.db.Where("version = ?", version).First(&rec).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return &rec, nil
+}
+
 func migrationApplied(t *testing.T, runner *MigrationRunner, version string) bool {
 	t.Helper()
 	rec, err := runner.getMigrationRecord(version)
@@ -86,9 +99,6 @@ func TestMigrationMetadataReadErrorsPropagate(t *testing.T) {
 	runner := &MigrationRunner{db: database}
 	if _, _, _, err := runner.reconcileAppliedVersions([]string{"001.sql"}); !errors.Is(err, wantErr) {
 		t.Fatalf("reconcileAppliedVersions() error = %v, want %v", err, wantErr)
-	}
-	if _, err := runner.getMigrationRecord("001.sql"); !errors.Is(err, wantErr) {
-		t.Fatalf("getMigrationRecord() error = %v, want %v", err, wantErr)
 	}
 }
 

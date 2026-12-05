@@ -49,16 +49,16 @@ func TestMarkChatRestricted(t *testing.T) {
 	skipIfNoCache(t)
 
 	const chatID = int64(-1001618764357)
-	defer MarkChatNotRestricted(chatID)
+	defer func() { MarkChatNotRestrictedIfOlder(chatID, time.Now()) }()
 
 	MarkChatRestricted(chatID)
 
-	if !IsChatRestricted(chatID) {
+	if restricted, _ := IsChatRestrictedState(chatID); !restricted {
 		t.Errorf("IsChatRestricted(%d) = false, want true after MarkChatRestricted", chatID)
 	}
 
-	MarkChatNotRestricted(chatID)
-	if IsChatRestricted(chatID) {
+	MarkChatNotRestrictedIfOlder(chatID, time.Now())
+	if restricted, _ := IsChatRestrictedState(chatID); restricted {
 		t.Errorf("IsChatRestricted(%d) = true after MarkChatNotRestricted, want false", chatID)
 	}
 }
@@ -67,7 +67,7 @@ func TestIsChatRestricted_WithinProbeTTL(t *testing.T) {
 	skipIfNoCache(t)
 
 	const chatID = int64(-10099921)
-	defer MarkChatNotRestricted(chatID)
+	defer func() { MarkChatNotRestrictedIfOlder(chatID, time.Now()) }()
 
 	err := GetMarshal().Set(
 		Context,
@@ -79,7 +79,7 @@ func TestIsChatRestricted_WithinProbeTTL(t *testing.T) {
 		t.Fatalf("failed to seed restricted cache: %v", err)
 	}
 
-	if !IsChatRestricted(chatID) {
+	if restricted, _ := IsChatRestrictedState(chatID); !restricted {
 		t.Fatal("IsChatRestricted should return true within probe TTL")
 	}
 }
@@ -88,7 +88,7 @@ func TestIsChatRestricted_ProbeSingleFlight(t *testing.T) {
 	skipIfNoCache(t)
 
 	const chatID = int64(-10099923)
-	defer MarkChatNotRestricted(chatID)
+	defer func() { MarkChatNotRestrictedIfOlder(chatID, time.Now()) }()
 
 	err := GetMarshal().Set(
 		Context,
@@ -100,11 +100,11 @@ func TestIsChatRestricted_ProbeSingleFlight(t *testing.T) {
 		t.Fatalf("failed to seed restricted cache: %v", err)
 	}
 
-	if IsChatRestricted(chatID) {
+	if restricted, _ := IsChatRestrictedState(chatID); restricted {
 		t.Fatal("first check after probe interval should allow probe attempt")
 	}
 
-	if !IsChatRestricted(chatID) {
+	if restricted, _ := IsChatRestrictedState(chatID); !restricted {
 		t.Fatal("second check should be blocked while probe lock is active")
 	}
 }
@@ -114,11 +114,11 @@ func TestIsChatRestricted_StatsIncrementHit(t *testing.T) {
 
 	const chatID = int64(-10099940)
 	MarkChatRestricted(chatID)
-	defer MarkChatNotRestricted(chatID)
+	defer func() { MarkChatNotRestrictedIfOlder(chatID, time.Now()) }()
 
 	baseHits, _ := GetRestrictedCacheStats()
 
-	if !IsChatRestricted(chatID) {
+	if restricted, _ := IsChatRestrictedState(chatID); !restricted {
 		t.Fatal("IsChatRestricted should return true for marked chat")
 	}
 
@@ -135,7 +135,7 @@ func TestIsChatRestricted_StatsIncrementMiss(t *testing.T) {
 
 	_, baseMisses := GetRestrictedCacheStats()
 
-	if IsChatRestricted(chatID) {
+	if restricted, _ := IsChatRestrictedState(chatID); restricted {
 		t.Fatal("IsChatRestricted should return false for unknown chat")
 	}
 
@@ -150,7 +150,7 @@ func TestIsChatRestricted_NilMarshal_ReturnsFalse(t *testing.T) {
 	SetMarshal(nil)
 	defer func() { SetMarshal(orig) }()
 
-	if IsChatRestricted(-999) {
+	if restricted, _ := IsChatRestrictedState(-999); restricted {
 		t.Error("IsChatRestricted with nil marshaler should return false")
 	}
 }

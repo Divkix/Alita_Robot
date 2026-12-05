@@ -112,7 +112,7 @@ func TestCaptchaJoinButtonEnablesCaptchaForAdmin(t *testing.T) {
 	t.Cleanup(restore)
 	f := newAdminChatFixture(t)
 	// Cache the default (off) settings so the press must invalidate them.
-	if settings, err := captcha.GetCaptchaSettings(f.chat.Id); err != nil || settings.Enabled {
+	if settings, err := captcha.GetCaptchaSettingsContext(t.Context(), f.chat.Id); err != nil || settings.Enabled {
 		t.Fatalf("GetCaptchaSettings() before press = %+v, %v; want off", settings, err)
 	}
 	data, ok := mustCallbackData(captchaJoinNamespace, nil)
@@ -126,7 +126,7 @@ func TestCaptchaJoinButtonEnablesCaptchaForAdmin(t *testing.T) {
 	if rows := captchaSettingsRows(t, f.chat.Id); rows != 1 {
 		t.Fatalf("captcha_settings rows = %d, want the row the press created", rows)
 	}
-	settings, err := captcha.GetCaptchaSettings(f.chat.Id)
+	settings, err := captcha.GetCaptchaSettingsContext(t.Context(), f.chat.Id)
 	if err != nil {
 		t.Fatalf("GetCaptchaSettings() after press error = %v", err)
 	}
@@ -166,7 +166,7 @@ func TestCaptchaJoinButtonRefusesNonAdmin(t *testing.T) {
 	if rows := captchaSettingsRows(t, f.chat.Id); rows != 0 {
 		t.Fatalf("captcha_settings rows = %d after a member's press, want none", rows)
 	}
-	settings, err := captcha.GetCaptchaSettings(f.chat.Id)
+	settings, err := captcha.GetCaptchaSettingsContext(t.Context(), f.chat.Id)
 	if err != nil {
 		t.Fatalf("GetCaptchaSettings() error = %v", err)
 	}

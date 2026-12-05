@@ -16,6 +16,7 @@ import (
 	"github.com/divkix/Alita_Robot/alita/db/disabling"
 	"github.com/divkix/Alita_Robot/alita/db/models"
 	"github.com/divkix/Alita_Robot/alita/i18n"
+	chatsettings "github.com/divkix/Alita_Robot/alita/settings"
 )
 
 func resetAntifloodState(t *testing.T) {
@@ -104,7 +105,7 @@ func TestAntifloodCommandsUpdateSettingsAndDisplay(t *testing.T) {
 	if err := antifloodModule.setFlood(bot, setCtx); err != ext.EndGroups {
 		t.Fatalf("setFlood() error = %v, want EndGroups", err)
 	}
-	if got := antiflood.GetFlood(chat.Id).Limit; got != 4 {
+	if got := antiflood.GetFloodContext(t.Context(), chat.Id).Limit; got != 4 {
 		t.Fatalf("flood limit = %d, want 4", got)
 	}
 
@@ -112,7 +113,7 @@ func TestAntifloodCommandsUpdateSettingsAndDisplay(t *testing.T) {
 	if err := antifloodModule.setFloodMode(bot, modeCtx); err != ext.EndGroups {
 		t.Fatalf("setFloodMode() error = %v, want EndGroups", err)
 	}
-	if got := antiflood.GetFlood(chat.Id).Action; got != "ban" {
+	if got := antiflood.GetFloodContext(t.Context(), chat.Id).Action; got != "ban" {
 		t.Fatalf("flood action = %q, want ban", got)
 	}
 
@@ -120,7 +121,7 @@ func TestAntifloodCommandsUpdateSettingsAndDisplay(t *testing.T) {
 	if err := antifloodModule.setFloodDeleter(bot, deleteCtx); err != ext.EndGroups {
 		t.Fatalf("setFloodDeleter() error = %v, want EndGroups", err)
 	}
-	if got := antiflood.GetFlood(chat.Id).DeleteAntifloodMessage; !got {
+	if got := antiflood.GetFloodContext(t.Context(), chat.Id).DeleteAntifloodMessage; !got {
 		t.Fatal("DeleteAntifloodMessage = false, want true")
 	}
 
@@ -147,14 +148,14 @@ func TestSetFloodModeTimedDurationControlsEnforcementAndDisplay(t *testing.T) {
 		t.Run(tc.mode, func(t *testing.T) {
 			resetAntifloodState(t)
 			f := newAdminChatFixture(t)
-			if err := antiflood.SetFlood(f.chat.Id, 3); err != nil {
+			if err := antiflood.SetFloodContext(t.Context(), f.chat.Id, 3); err != nil {
 				t.Fatalf("SetFlood() error = %v", err)
 			}
 			command := "/setfloodmode " + tc.mode + " " + tc.duration
 			if err := antifloodModule.setFloodMode(f.bot, newModuleMessageContext(f.bot, f.chat, f.admin, command)); err != ext.EndGroups {
 				t.Fatalf("%s error = %v, want EndGroups", command, err)
 			}
-			if s := antiflood.GetFlood(f.chat.Id); s.Action != tc.mode || s.FloodActionTime != tc.seconds {
+			if s := antiflood.GetFloodContext(t.Context(), f.chat.Id); s.Action != tc.mode || s.FloodActionTime != tc.seconds {
 				t.Fatalf("flood settings = %+v, want %s %d", s, tc.mode, tc.seconds)
 			}
 			if got, want := lastReply(t, f.client), fmt.Sprintf(translated(t, "antiflood_mode_"+tc.mode), tc.duration); got != want {
@@ -181,7 +182,7 @@ func TestSetFloodModeTimedDurationControlsEnforcementAndDisplay(t *testing.T) {
 			if err := antifloodModule.setFloodMode(f.bot, newModuleMessageContext(f.bot, f.chat, f.admin, "/setfloodmode ban")); err != ext.EndGroups {
 				t.Fatalf("setFloodMode(ban) error = %v, want EndGroups", err)
 			}
-			if s := antiflood.GetFlood(f.chat.Id); s.Action != "ban" || s.FloodActionTime != 0 {
+			if s := antiflood.GetFloodContext(t.Context(), f.chat.Id); s.Action != "ban" || s.FloodActionTime != 0 {
 				t.Fatalf("flood settings = %+v, want ban with cleared duration", s)
 			}
 		})
@@ -204,17 +205,17 @@ func TestSetFloodModeRejectsMissingAndMalformedDurationsWithoutWrites(t *testing
 				t.Run(fmt.Sprintf("existing=%t/%s/%s", existing, mode, tc.duration), func(t *testing.T) {
 					f := newAdminChatFixture(t)
 					if existing {
-						if err := antiflood.SetFloodMode(f.chat.Id, "tmute", 600); err != nil {
+						if err := antiflood.SetFloodModeContext(t.Context(), f.chat.Id, "tmute", 600); err != nil {
 							t.Fatalf("SetFloodMode() error = %v", err)
 						}
 					}
-					before := *antiflood.GetFlood(f.chat.Id)
+					before := *antiflood.GetFloodContext(t.Context(), f.chat.Id)
 					rows := db.CountRows(&models.AntifloodSettings{}, "chat_id = ?", f.chat.Id)
 					text := strings.TrimSpace("/setfloodmode " + mode + " " + tc.duration)
 					if err := antifloodModule.setFloodMode(f.bot, newModuleMessageContext(f.bot, f.chat, f.admin, text)); err != ext.EndGroups {
 						t.Fatalf("%s error = %v, want EndGroups", text, err)
 					}
-					if after := antiflood.GetFlood(f.chat.Id); *after != before {
+					if after := antiflood.GetFloodContext(t.Context(), f.chat.Id); *after != before {
 						t.Fatalf("rejected command changed settings: before=%+v after=%+v", before, after)
 					}
 					if after := db.CountRows(&models.AntifloodSettings{}, "chat_id = ?", f.chat.Id); after != rows {
@@ -266,11 +267,12 @@ func TestAntifloodCommandsHandleDisabledAndValidationBranches(t *testing.T) {
 func TestAntifloodUpdateFloodTracksLimitAndResetsAfterPunishment(t *testing.T) {
 	resetAntifloodState(t)
 	chatID := uniqueModuleChatID()
-	if err := antiflood.SetFlood(chatID, 3); err != nil {
+	if err := antiflood.SetFloodContext(t.Context(), chatID, 3); err != nil {
 		t.Fatalf("SetFlood() error = %v", err)
 	}
 
-	flooded, state, settings := antifloodModule.updateFlood(chatID, 42, 100)
+	settings := chatsettings.ReadFloodContext(t.Context(), chatID)
+	flooded, state := antifloodModule.updateFloodWithSettings(chatID, 42, 100, settings)
 	if flooded {
 		t.Fatal("first message flooded = true, want false")
 	}
@@ -281,7 +283,7 @@ func TestAntifloodUpdateFloodTracksLimitAndResetsAfterPunishment(t *testing.T) {
 		t.Fatalf("settings limit = %d, want 3", settings.Limit)
 	}
 
-	flooded, state, _ = antifloodModule.updateFlood(chatID, 42, 101)
+	flooded, state = antifloodModule.updateFloodWithSettings(chatID, 42, 101, settings)
 	if flooded {
 		t.Fatal("second message flooded = true, want false at limit")
 	}
@@ -289,11 +291,11 @@ func TestAntifloodUpdateFloodTracksLimitAndResetsAfterPunishment(t *testing.T) {
 		t.Fatalf("second message count = %d, want 2", state.messageCount)
 	}
 
-	flooded, _, _ = antifloodModule.updateFlood(chatID, 42, 102)
+	flooded, _ = antifloodModule.updateFloodWithSettings(chatID, 42, 102, settings)
 	if flooded {
 		t.Fatal("third message flooded = true, want false at limit")
 	}
-	flooded, _, _ = antifloodModule.updateFlood(chatID, 42, 103)
+	flooded, _ = antifloodModule.updateFloodWithSettings(chatID, 42, 103, settings)
 	if !flooded {
 		t.Fatal("fourth message flooded = false, want true over limit")
 	}
@@ -316,10 +318,10 @@ func TestAntifloodWatcherMutesAndDeletesAfterLimit(t *testing.T) {
 	bot := newModuleTestBot(client)
 	chat := gotgbot.Chat{Id: uniqueModuleChatID(), Type: "supergroup", Title: "Flood Chat"}
 	member := gotgbot.User{Id: 42, FirstName: "Member"}
-	if err := antiflood.SetFlood(chat.Id, 3); err != nil {
+	if err := antiflood.SetFloodContext(t.Context(), chat.Id, 3); err != nil {
 		t.Fatalf("SetFlood() error = %v", err)
 	}
-	if err := antiflood.SetFloodMode(chat.Id, "mute", 0); err != nil {
+	if err := antiflood.SetFloodModeContext(t.Context(), chat.Id, "mute", 0); err != nil {
 		t.Fatalf("SetFloodMode() error = %v", err)
 	}
 
@@ -350,13 +352,13 @@ func TestAntifloodWatcherBulkDeletesTrackedMessages(t *testing.T) {
 	bot := newModuleTestBot(client)
 	chat := gotgbot.Chat{Id: uniqueModuleChatID(), Type: "supergroup", Title: "Flood Chat"}
 	member := gotgbot.User{Id: 45, FirstName: "BulkFlooder"}
-	if err := antiflood.SetFlood(chat.Id, 4); err != nil {
+	if err := antiflood.SetFloodContext(t.Context(), chat.Id, 4); err != nil {
 		t.Fatalf("SetFlood() error = %v", err)
 	}
-	if err := antiflood.SetFloodMode(chat.Id, "ban", 0); err != nil {
+	if err := antiflood.SetFloodModeContext(t.Context(), chat.Id, "ban", 0); err != nil {
 		t.Fatalf("SetFloodMode() error = %v", err)
 	}
-	if err := antiflood.SetFloodMsgDel(chat.Id, true); err != nil {
+	if err := antiflood.SetFloodMsgDelContext(t.Context(), chat.Id, true); err != nil {
 		t.Fatalf("SetFloodMsgDel() error = %v", err)
 	}
 
@@ -382,7 +384,7 @@ func TestAntifloodWatcherFailsOpenWhenAdminSemaphoreFull(t *testing.T) {
 	bot := newModuleTestBot(client)
 	chat := gotgbot.Chat{Id: uniqueModuleChatID(), Type: "supergroup", Title: "Flood Chat"}
 	member := gotgbot.User{Id: 46, FirstName: "Flooder"}
-	if err := antiflood.SetFlood(chat.Id, 3); err != nil {
+	if err := antiflood.SetFloodContext(t.Context(), chat.Id, 3); err != nil {
 		t.Fatalf("SetFlood() error = %v", err)
 	}
 
@@ -414,7 +416,7 @@ func TestAntifloodWatcherSkipsAdminLookupBelowLimit(t *testing.T) {
 	bot := newModuleTestBot(client)
 	chat := gotgbot.Chat{Id: uniqueModuleChatID(), Type: "supergroup", Title: "Flood Chat"}
 	member := gotgbot.User{Id: 46, FirstName: "Talker"}
-	if err := antiflood.SetFlood(chat.Id, 3); err != nil {
+	if err := antiflood.SetFloodContext(t.Context(), chat.Id, 3); err != nil {
 		t.Fatalf("SetFlood() error = %v", err)
 	}
 
@@ -443,10 +445,10 @@ func TestAntifloodWatcherTrustsCachedNonAdminWithoutSemaphore(t *testing.T) {
 		User:               gotgbot.User{Id: 999, IsBot: true, FirstName: "Alita"},
 		CanRestrictMembers: true,
 	})
-	if err := antiflood.SetFlood(chat.Id, 3); err != nil {
+	if err := antiflood.SetFloodContext(t.Context(), chat.Id, 3); err != nil {
 		t.Fatalf("SetFlood() error = %v", err)
 	}
-	if err := antiflood.SetFloodMode(chat.Id, "ban", 0); err != nil {
+	if err := antiflood.SetFloodModeContext(t.Context(), chat.Id, "ban", 0); err != nil {
 		t.Fatalf("SetFloodMode() error = %v", err)
 	}
 
@@ -503,10 +505,10 @@ func TestAntifloodWatcherSkipsFloodWhenBotCannotRestrict(t *testing.T) {
 	bot := newModuleTestBot(client)
 	chat := gotgbot.Chat{Id: uniqueModuleChatID(), Type: "supergroup", Title: "Flood Chat"}
 	member := gotgbot.User{Id: 48, FirstName: "Flooder"}
-	if err := antiflood.SetFlood(chat.Id, 3); err != nil {
+	if err := antiflood.SetFloodContext(t.Context(), chat.Id, 3); err != nil {
 		t.Fatalf("SetFlood() error = %v", err)
 	}
-	if err := antiflood.SetFloodMode(chat.Id, "mute", 0); err != nil {
+	if err := antiflood.SetFloodModeContext(t.Context(), chat.Id, "mute", 0); err != nil {
 		t.Fatalf("SetFloodMode() error = %v", err)
 	}
 
@@ -556,13 +558,13 @@ func TestAntifloodWatcherPunishesAfterFloodMessageDeleteErrors(t *testing.T) {
 	bot := newModuleTestBot(client)
 	chat := gotgbot.Chat{Id: uniqueModuleChatID(), Type: "supergroup", Title: "Flood Chat"}
 	member := gotgbot.User{Id: 49, FirstName: "Flooder"}
-	if err := antiflood.SetFlood(chat.Id, 3); err != nil {
+	if err := antiflood.SetFloodContext(t.Context(), chat.Id, 3); err != nil {
 		t.Fatalf("SetFlood() error = %v", err)
 	}
-	if err := antiflood.SetFloodMode(chat.Id, "ban", 0); err != nil {
+	if err := antiflood.SetFloodModeContext(t.Context(), chat.Id, "ban", 0); err != nil {
 		t.Fatalf("SetFloodMode() error = %v", err)
 	}
-	if err := antiflood.SetFloodMsgDel(chat.Id, true); err != nil {
+	if err := antiflood.SetFloodMsgDelContext(t.Context(), chat.Id, true); err != nil {
 		t.Fatalf("SetFloodMsgDel() error = %v", err)
 	}
 
@@ -655,10 +657,10 @@ func TestAntifloodWatcherAppliesTimedActionsForAnHour(t *testing.T) {
 			bot := newModuleTestBot(client)
 			chat := gotgbot.Chat{Id: uniqueModuleChatID(), Type: "supergroup", Title: "Flood Chat"}
 			member := gotgbot.User{Id: 45, FirstName: "Flooder"}
-			if err := antiflood.SetFlood(chat.Id, 3); err != nil {
+			if err := antiflood.SetFloodContext(t.Context(), chat.Id, 3); err != nil {
 				t.Fatalf("SetFlood() error = %v", err)
 			}
-			if err := antiflood.SetFloodMode(chat.Id, tt.action, tt.actionTime); err != nil {
+			if err := antiflood.SetFloodModeContext(t.Context(), chat.Id, tt.action, tt.actionTime); err != nil {
 				t.Fatalf("SetFloodMode() error = %v", err)
 			}
 
@@ -695,10 +697,10 @@ func TestAntifloodWatcherUsesDefaultForInvalidStoredAction(t *testing.T) {
 	bot := newModuleTestBot(client)
 	chat := gotgbot.Chat{Id: uniqueModuleChatID(), Type: "supergroup", Title: "Flood Chat"}
 	member := gotgbot.User{Id: 46, FirstName: "Flooder"}
-	if err := antiflood.SetFlood(chat.Id, 3); err != nil {
+	if err := antiflood.SetFloodContext(t.Context(), chat.Id, 3); err != nil {
 		t.Fatalf("SetFlood() error = %v", err)
 	}
-	if err := antiflood.SetFloodMode(chat.Id, "warn", 0); err != nil {
+	if err := antiflood.SetFloodModeContext(t.Context(), chat.Id, "warn", 0); err != nil {
 		t.Fatalf("SetFloodMode() error = %v", err)
 	}
 
