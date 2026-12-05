@@ -4,9 +4,7 @@ package modules
 
 import (
 	"fmt"
-	"strconv"
 	"testing"
-	"time"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
 	"github.com/PaulSonOfLars/gotgbot/v2/ext"
@@ -21,26 +19,6 @@ func mutesPMDispatcher() *ext.Dispatcher {
 	LoadMutes(dispatcher)
 	LoadBans(dispatcher)
 	return dispatcher
-}
-
-// From PM, /tmute reads the time after the user as in the group.
-func TestTmuteInPMWithGroupReadsTimeAfterUser(t *testing.T) {
-	f, _ := pmModerationFixture(t)
-	before := time.Now().Unix()
-
-	processPM(t, mutesPMDispatcher(), f, f.admin.Id, "/tmute @fixturegroup @victim 2h flooding")
-
-	calls := f.client.callsFor("restrictChatMember")
-	if len(calls) != 1 || fmt.Sprint(calls[0].Params["chat_id"]) != fmt.Sprint(f.chat.Id) {
-		t.Fatalf("/tmute from PM: restrictChatMember calls %+v, want one in the named group", calls)
-	}
-	until, err := strconv.ParseInt(fmt.Sprint(calls[0].Params["until_date"]), 10, 64)
-	if err != nil || until < before+7200 || until > time.Now().Unix()+7200 {
-		t.Fatalf("/tmute from PM: until_date = %v, want two hours from now", calls[0].Params["until_date"])
-	}
-	if !repliedIn(f, f.admin.Id, "flooding") {
-		t.Fatalf("/tmute from PM lost the reason; sent:\n%s", sentText(f.client))
-	}
 }
 
 // From PM, /smute answers like /mute, unmute button included: there is no

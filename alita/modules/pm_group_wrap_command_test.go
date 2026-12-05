@@ -136,7 +136,7 @@ func TestSetWarnLimitInPMWithGroupRefusesNonAdmin(t *testing.T) {
 }
 
 // With a connection, a command with arguments of its own gets an argument
-// that names no group, as before.
+// that names no group, as before: a number after /setwarnlimit is the limit.
 func TestWrapCommandSettingsInPMOnConnectionKeepOwnArguments(t *testing.T) {
 	for _, tc := range []struct {
 		text  string
@@ -154,6 +154,7 @@ func TestWrapCommandSettingsInPMOnConnectionKeepOwnArguments(t *testing.T) {
 			settings, _ := captcha.GetCaptchaSettings(id)
 			return settings.Timeout
 		}, 5},
+		{"/setwarnlimit 5", warnLimit, 5},
 		{"/setwarnmode mute", func(id int64) any { return warns.GetWarnSetting(id).WarnMode }, "mute"},
 		{"/setwarntime 30d", func(id int64) any { return warns.GetWarnSetting(id).WarnExpiry > 0 }, true},
 		{"/spamdb action mute", func(id int64) any {
@@ -171,18 +172,6 @@ func TestWrapCommandSettingsInPMOnConnectionKeepOwnArguments(t *testing.T) {
 				t.Fatalf("%s: connected group state = %v, want %v; sent:\n%s", tc.text, got, tc.want, sentText(f.client))
 			}
 		})
-	}
-}
-
-// With a connection a number after /setwarnlimit is the limit, as before.
-func TestSetWarnLimitInPMOnConnectionKeepsNumber(t *testing.T) {
-	f := oneOffFixture(t)
-	f.connectAdmin(t)
-
-	processPM(t, pmWrapCommandDispatcher(), f, f.admin.Id, "/setwarnlimit 5")
-
-	if got := warnLimit(f.chat.Id); got != 5 {
-		t.Fatalf("/setwarnlimit 5 set the connected group's limit to %v, want 5; sent:\n%s", got, sentText(f.client))
 	}
 }
 
