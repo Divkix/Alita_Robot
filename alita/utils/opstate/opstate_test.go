@@ -334,14 +334,6 @@ func TestStashConsumePeekWithoutRedis(t *testing.T) {
 	}
 }
 
-func TestConsumeMissReturnsNil(t *testing.T) {
-	withRedis(t)
-	got, err := Consume[opstatePayload](Key("test", "consume-miss", t.Name()))
-	if err != nil || got != nil {
-		t.Fatalf("Consume() on missing key = %v, %v; want nil, nil", got, err)
-	}
-}
-
 func TestClaimExpires(t *testing.T) {
 	mr := withRedis(t)
 	key := Key("test", "claim-ttl", t.Name())

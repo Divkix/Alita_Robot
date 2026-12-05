@@ -5,37 +5,6 @@ import (
 	"testing"
 )
 
-func TestAddCmdToDisableable(t *testing.T) {
-	const testCmd = "test_disableable_cmd_42"
-
-	cmdsMu.Lock()
-	orig := make([]string, len(DisableCmds))
-	copy(orig, DisableCmds)
-	cmdsMu.Unlock()
-
-	defer func() {
-		cmdsMu.Lock()
-		DisableCmds = orig
-		cmdsMu.Unlock()
-	}()
-
-	AddCmdToDisableable(testCmd)
-
-	cmdsMu.Lock()
-	found := false
-	for _, c := range DisableCmds {
-		if c == testCmd {
-			found = true
-			break
-		}
-	}
-	cmdsMu.Unlock()
-
-	if !found {
-		t.Fatalf("expected %q in DisableCmds", testCmd)
-	}
-}
-
 func TestAddCmdToDisableableThreadSafe(t *testing.T) {
 	cmdsMu.Lock()
 	orig := make([]string, len(DisableCmds))

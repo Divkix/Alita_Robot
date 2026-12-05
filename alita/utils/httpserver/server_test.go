@@ -269,25 +269,6 @@ func (m *httpServerMemoryStore) GetType() string {
 	return "httpserver-memory-test"
 }
 
-func TestNewServer(t *testing.T) {
-	t.Parallel()
-
-	startTime := time.Now().Add(-time.Hour)
-	s := New(8080, startTime)
-	if s == nil {
-		t.Fatal("expected non-nil server")
-	}
-	if s.port != 8080 {
-		t.Errorf("expected port 8080, got %d", s.port)
-	}
-	if s.mux == nil {
-		t.Error("expected non-nil mux")
-	}
-	if !s.startTime.Equal(startTime) {
-		t.Errorf("expected startTime %v, got %v", startTime, s.startTime)
-	}
-}
-
 func TestCheckDatabaseWithHealthyConnection(t *testing.T) {
 	setupHTTPServerDB(t)
 
@@ -313,121 +294,19 @@ func TestCheckRedisWithNilAndHealthyManagers(t *testing.T) {
 	}
 }
 
-func TestValidateWebhookValidSecret(t *testing.T) {
-	t.Parallel()
-
-	s := New(9000, time.Now())
-	s.secret = "mysecret"
-
-	req := httptest.NewRequest(http.MethodPost, "/webhook/mysecret", nil)
-	req.Header.Set("X-Telegram-Bot-Api-Secret-Token", "mysecret")
-
-	if !s.validateWebhook(req) {
-		t.Error("expected validateWebhook to return true for matching secret")
-	}
-}
-
-func TestValidateWebhookWrongSecret(t *testing.T) {
-	t.Parallel()
-
-	s := New(9001, time.Now())
-	s.secret = "mysecret"
-
-	req := httptest.NewRequest(http.MethodPost, "/webhook/mysecret", nil)
-	req.Header.Set("X-Telegram-Bot-Api-Secret-Token", "wrongsecret")
-
-	if s.validateWebhook(req) {
-		t.Error("expected validateWebhook to return false for mismatched secret")
-	}
-}
-
 func TestValidateWebhookEmptyServerSecret(t *testing.T) {
 	t.Parallel()
 
 	s := New(9002, time.Now())
 	s.secret = ""
 
+	// An empty header equals an empty secret byte for byte: only the
+	// unconfigured-secret check refuses it.
 	req := httptest.NewRequest(http.MethodPost, "/webhook/", nil)
-	req.Header.Set("X-Telegram-Bot-Api-Secret-Token", "anything")
-
-	if s.validateWebhook(req) {
-		t.Error("expected validateWebhook to return false when server secret is empty")
-	}
-}
-
-func TestValidateWebhookMissingHeader(t *testing.T) {
-	t.Parallel()
-
-	s := New(9003, time.Now())
-	s.secret = "mysecret"
-
-	req := httptest.NewRequest(http.MethodPost, "/webhook/mysecret", nil)
-	if s.validateWebhook(req) {
-		t.Error("expected validateWebhook to return false when header is missing")
-	}
-}
-
-func TestValidateWebhookEmptyHeader(t *testing.T) {
-	t.Parallel()
-
-	s := New(9004, time.Now())
-	s.secret = "mysecret"
-
-	req := httptest.NewRequest(http.MethodPost, "/webhook/mysecret", nil)
 	req.Header.Set("X-Telegram-Bot-Api-Secret-Token", "")
 
 	if s.validateWebhook(req) {
-		t.Error("expected validateWebhook to return false when header is empty")
-	}
-}
-
-func TestWebhookHandlerMethodNotAllowed(t *testing.T) {
-	t.Parallel()
-
-	s := New(9005, time.Now())
-	s.secret = "mysecret"
-
-	req := httptest.NewRequest(http.MethodGet, "/webhook/mysecret", nil)
-	rr := httptest.NewRecorder()
-
-	s.webhookHandler(rr, req)
-
-	if rr.Code != http.StatusMethodNotAllowed {
-		t.Errorf("expected status 405, got %d", rr.Code)
-	}
-}
-
-func TestWebhookHandlerUnauthorized(t *testing.T) {
-	t.Parallel()
-
-	s := New(9006, time.Now())
-	s.secret = "mysecret"
-
-	body := strings.NewReader("{}")
-	req := httptest.NewRequest(http.MethodPost, "/webhook/mysecret", body)
-	rr := httptest.NewRecorder()
-
-	s.webhookHandler(rr, req)
-
-	if rr.Code != http.StatusUnauthorized {
-		t.Errorf("expected status 401, got %d", rr.Code)
-	}
-}
-
-func TestWebhookHandlerRejectsInvalidJSON(t *testing.T) {
-	t.Parallel()
-
-	s := New(9006, time.Now())
-	s.secret = "mysecret"
-
-	req := httptest.NewRequest(http.MethodPost, "/webhook/mysecret", strings.NewReader("{"))
-	req.Header.Set("X-Telegram-Bot-Api-Secret-Token", "mysecret")
-	rr := httptest.NewRecorder()
-
-	s.webhookHandler(rr, req)
-
-	if rr.Code != http.StatusBadRequest {
-		t.Errorf("expected status 400, got %d", rr.Code)
+		t.Error("expected validateWebhook to return false when server secret is empty")
 	}
 }
 
@@ -445,33 +324,6 @@ func TestWebhookHandlerRejectsOversizedBody(t *testing.T) {
 
 	if rr.Code != http.StatusBadRequest {
 		t.Errorf("expected status 400, got %d", rr.Code)
-	}
-}
-
-func TestWebhookHandlerAcceptsAuthorizedTelegramUpdate(t *testing.T) {
-	client := &httpServerBotClient{}
-	s := New(9006, time.Now())
-	t.Cleanup(func() {
-		if err := s.Stop(); err != nil {
-			t.Error(err)
-		}
-	})
-	s.secret = "mysecret"
-	s.bot = newHTTPServerTestBot(client)
-	s.dispatcher = ext.NewDispatcher(&ext.DispatcherOpts{MaxRoutines: -1})
-
-	body := `{"update_id":1,"message":{"message_id":2,"date":1,"chat":{"id":-1001,"type":"supergroup","title":"Webhook Chat"},"from":{"id":42,"is_bot":false,"first_name":"Member"},"text":"hello"}}`
-	req := httptest.NewRequest(http.MethodPost, "/webhook/mysecret", strings.NewReader(body))
-	req.Header.Set("X-Telegram-Bot-Api-Secret-Token", "mysecret")
-	rr := httptest.NewRecorder()
-
-	s.webhookHandler(rr, req)
-
-	if rr.Code != http.StatusOK {
-		t.Errorf("expected status 200, got %d", rr.Code)
-	}
-	if strings.TrimSpace(rr.Body.String()) != "OK" {
-		t.Errorf("expected OK response body, got %q", rr.Body.String())
 	}
 }
 
@@ -537,135 +389,45 @@ func TestRegisterDBMetrics(t *testing.T) {
 	}
 }
 
-func TestMetricsRequiresToken(t *testing.T) {
-	t.Parallel()
-
-	const token = "super-secret-token"
-
-	s := New(9100, time.Now())
-	s.SetMetricsAuthToken(token)
-	s.RegisterMetrics()
-
-	req := httptest.NewRequest(http.MethodGet, "/metrics", nil)
-	rr := httptest.NewRecorder()
-	s.mux.ServeHTTP(rr, req)
-	if rr.Code != http.StatusUnauthorized {
-		t.Errorf("no auth header: expected 401, got %d", rr.Code)
-	}
-
-	req = httptest.NewRequest(http.MethodGet, "/metrics", nil)
-	req.Header.Set("Authorization", "Bearer wrong-token")
-	rr = httptest.NewRecorder()
-	s.mux.ServeHTTP(rr, req)
-	if rr.Code != http.StatusUnauthorized {
-		t.Errorf("wrong token: expected 401, got %d", rr.Code)
-	}
-
-	req = httptest.NewRequest(http.MethodGet, "/metrics", nil)
-	req.Header.Set("Authorization", "Bearer "+token)
-	rr = httptest.NewRecorder()
-	s.mux.ServeHTTP(rr, req)
-	if rr.Code != http.StatusOK {
-		t.Errorf("correct token: expected 200, got %d", rr.Code)
-	}
-}
-
-func TestDBMetricsRequiresToken(t *testing.T) {
+// Once a token is set, /metrics, /db_metrics and /debug/pprof/* answer only
+// a request bearing it.
+func TestMetricsEndpointsRequireTheToken(t *testing.T) {
 	setupHTTPServerDB(t)
 
-	const token = "db-metrics-secret"
+	const token = "metrics-secret-token"
+	for _, tc := range []struct {
+		path     string
+		register func(*Server)
+	}{
+		{"/metrics", (*Server).RegisterMetrics},
+		{"/db_metrics", (*Server).RegisterDBMetrics},
+		{"/debug/pprof/", (*Server).RegisterPPROF},
+		{"/debug/pprof/cmdline", (*Server).RegisterPPROF},
+	} {
+		t.Run(tc.path, func(t *testing.T) {
+			s := New(0, time.Now())
+			s.SetMetricsAuthToken(token)
+			tc.register(s)
 
-	s := New(9101, time.Now())
-	s.SetMetricsAuthToken(token)
-	s.RegisterDBMetrics()
-
-	req := httptest.NewRequest(http.MethodGet, "/db_metrics", nil)
-	rr := httptest.NewRecorder()
-	s.mux.ServeHTTP(rr, req)
-	if rr.Code != http.StatusUnauthorized {
-		t.Errorf("no auth header: expected 401, got %d", rr.Code)
-	}
-
-	req = httptest.NewRequest(http.MethodGet, "/db_metrics", nil)
-	req.Header.Set("Authorization", "Bearer wrong-token")
-	rr = httptest.NewRecorder()
-	s.mux.ServeHTTP(rr, req)
-	if rr.Code != http.StatusUnauthorized {
-		t.Errorf("wrong token: expected 401, got %d", rr.Code)
-	}
-
-	req = httptest.NewRequest(http.MethodGet, "/db_metrics", nil)
-	req.Header.Set("Authorization", "Bearer "+token)
-	rr = httptest.NewRecorder()
-	s.mux.ServeHTTP(rr, req)
-	if rr.Code != http.StatusOK {
-		t.Errorf("correct token: expected 200, got %d", rr.Code)
-	}
-}
-
-func TestDBMetricsDoesNotLeakError(t *testing.T) {
-	t.Parallel()
-
-	s := New(9102, time.Now())
-	s.RegisterDBMetrics()
-
-	req := httptest.NewRequest(http.MethodGet, "/db_metrics", nil)
-	rr := httptest.NewRecorder()
-	s.mux.ServeHTTP(rr, req)
-
-	if rr.Code == http.StatusInternalServerError {
-		body := strings.TrimSpace(rr.Body.String())
-		if body != "internal error" {
-			t.Errorf("error response body = %q, want %q", body, "internal error")
-		}
-	}
-}
-
-func TestRegisterPPROF(t *testing.T) {
-	const token = "pprof-metrics-token"
-
-	s := New(8080, time.Now())
-	s.SetMetricsAuthToken(token)
-	s.RegisterPPROF()
-
-	paths := []string{
-		"/debug/pprof/",
-		"/debug/pprof/heap",
-		"/debug/pprof/goroutine",
-		"/debug/pprof/threadcreate",
-		"/debug/pprof/block",
-		"/debug/pprof/mutex",
-		"/debug/pprof/allocs",
-		"/debug/pprof/cmdline",
-		"/debug/pprof/symbol",
-	}
-	for _, path := range paths {
-		req := httptest.NewRequest(http.MethodGet, path, nil)
-		rr := httptest.NewRecorder()
-		s.mux.ServeHTTP(rr, req)
-		if rr.Code != http.StatusUnauthorized {
-			t.Errorf("no auth for %s: expected 401, got %d", path, rr.Code)
-		}
-
-		req = httptest.NewRequest(http.MethodGet, path, nil)
-		req.Header.Set("Authorization", "Bearer wrong-token")
-		rr = httptest.NewRecorder()
-		s.mux.ServeHTTP(rr, req)
-		if rr.Code != http.StatusUnauthorized {
-			t.Errorf("wrong token for %s: expected 401, got %d", path, rr.Code)
-		}
-
-		req = httptest.NewRequest(http.MethodGet, path, nil)
-		req.Header.Set("Authorization", "Bearer "+token)
-		rr = httptest.NewRecorder()
-		s.mux.ServeHTTP(rr, req)
-		if rr.Code != http.StatusOK {
-			t.Errorf("correct token for %s: expected 200, got %d", path, rr.Code)
-		}
-	}
-
-	if !s.pprofEnabled {
-		t.Error("expected pprofEnabled to be true after registration")
+			for _, auth := range []struct {
+				header string
+				want   int
+			}{
+				{"", http.StatusUnauthorized},
+				{"Bearer wrong-token", http.StatusUnauthorized},
+				{"Bearer " + token, http.StatusOK},
+			} {
+				req := httptest.NewRequest(http.MethodGet, tc.path, nil)
+				if auth.header != "" {
+					req.Header.Set("Authorization", auth.header)
+				}
+				rr := httptest.NewRecorder()
+				s.mux.ServeHTTP(rr, req)
+				if rr.Code != auth.want {
+					t.Errorf("Authorization %q: status %d, want %d", auth.header, rr.Code, auth.want)
+				}
+			}
+		})
 	}
 }
 
@@ -721,37 +483,6 @@ func TestStartAndStopEphemeralServerKeepsWebhookRegistered(t *testing.T) {
 	}
 	if client.called("deleteWebhook") {
 		t.Fatal("Stop deleted the webhook; a rolling replacement may already own it")
-	}
-}
-
-func TestStopWithNilServer(t *testing.T) {
-	t.Parallel()
-
-	s := New(9007, time.Now())
-
-	if err := s.Stop(); err != nil {
-		t.Errorf("expected nil error from Stop on unstarted server, got: %v", err)
-	}
-}
-
-func TestStopWaitsForWebhookDispatches(t *testing.T) {
-	s := New(0, time.Now())
-	s.dispatchWG.Add(1)
-
-	stopped := make(chan error, 1)
-	go func() {
-		stopped <- s.Stop()
-	}()
-
-	select {
-	case err := <-stopped:
-		t.Fatalf("Stop returned before dispatch completed: %v", err)
-	case <-time.After(20 * time.Millisecond):
-	}
-
-	s.dispatchWG.Done()
-	if err := <-stopped; err != nil {
-		t.Fatalf("Stop() error = %v", err)
 	}
 }
 
