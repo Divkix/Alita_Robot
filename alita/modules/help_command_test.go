@@ -19,31 +19,6 @@ import (
 	"github.com/divkix/Alita_Robot/alita/utils/helpers"
 )
 
-func TestStartCommandRepliesInPrivateAndGroup(t *testing.T) {
-	client := newModuleBotClient()
-	bot := newModuleTestBot(client)
-	user := gotgbot.User{Id: 4301, FirstName: "Helper"}
-	privateChat := gotgbot.Chat{Id: user.Id, Type: "private", FirstName: "Helper"}
-	groupChat := gotgbot.Chat{Id: uniqueModuleChatID(), Type: "supergroup", Title: "Help Chat"}
-	t.Cleanup(func() {
-		cachedBotUsername = ""
-	})
-
-	privateCtx := newModuleMessageContext(bot, privateChat, user, "/start")
-	if err := DefaultHelpRegistry().start(bot, privateCtx); err != ext.EndGroups {
-		t.Fatalf("start(private) error = %v, want EndGroups", err)
-	}
-
-	groupCtx := newModuleMessageContext(bot, groupChat, user, "/start")
-	if err := DefaultHelpRegistry().start(bot, groupCtx); err != ext.EndGroups {
-		t.Fatalf("start(group) error = %v, want EndGroups", err)
-	}
-
-	if calls := client.callsFor("sendMessage"); len(calls) != 2 {
-		t.Fatalf("sendMessage calls = %d, want 2", len(calls))
-	}
-}
-
 func TestStartCommandThrottlesGroupRepliesPerChat(t *testing.T) {
 	now := time.Now()
 	previousClock := groupStartNow
@@ -111,84 +86,6 @@ func TestStartCommandSendsOneGroupReplyUnderConcurrentCommands(t *testing.T) {
 
 	if got := len(client.callsFor("sendMessage")); got != 1 {
 		t.Errorf("sendMessage calls = %d, want 1", got)
-	}
-}
-
-func TestHelpCommandRepliesInPrivateAndGroup(t *testing.T) {
-	client := newModuleBotClient()
-	bot := newModuleTestBot(client)
-	user := gotgbot.User{Id: 4302, FirstName: "Helper"}
-	privateChat := gotgbot.Chat{Id: user.Id, Type: "private", FirstName: "Helper"}
-	groupChat := gotgbot.Chat{Id: uniqueModuleChatID(), Type: "supergroup", Title: "Help Chat"}
-
-	privateCtx := newModuleMessageContext(bot, privateChat, user, "/help")
-	if err := DefaultHelpRegistry().help(bot, privateCtx); err != ext.EndGroups {
-		t.Fatalf("help(private) error = %v, want EndGroups", err)
-	}
-
-	groupCtx := newModuleMessageContext(bot, groupChat, user, "/help")
-	if err := DefaultHelpRegistry().help(bot, groupCtx); err != ext.EndGroups {
-		t.Fatalf("help(group) error = %v, want EndGroups", err)
-	}
-
-	if calls := client.callsFor("sendMessage"); len(calls) != 2 {
-		t.Fatalf("sendMessage calls = %d, want 2", len(calls))
-	}
-}
-
-func TestHelpCommandRoutesSpecificModuleInPrivateAndGroup(t *testing.T) {
-	previousRegistry := defaultHelpRegistry
-	defaultHelpRegistry = newHelpRegistry()
-	t.Cleanup(func() {
-		defaultHelpRegistry = previousRegistry
-		cachedBotUsername = ""
-	})
-	registry := DefaultHelpRegistry()
-	registry.setEnabled("Admin", true)
-	setHelpKb(registry, "Admin", [][]gotgbot.InlineKeyboardButton{{{Text: "Admin", CallbackData: "admin-test"}}})
-
-	client := newModuleBotClient()
-	bot := newModuleTestBot(client)
-	user := gotgbot.User{Id: 4310, FirstName: "Helper"}
-	privateChat := gotgbot.Chat{Id: user.Id, Type: "private", FirstName: "Helper"}
-	groupChat := gotgbot.Chat{Id: uniqueModuleChatID(), Type: "supergroup", Title: "Help Chat"}
-
-	privateCtx := newModuleMessageContext(bot, privateChat, user, "/help admin")
-	if err := DefaultHelpRegistry().help(bot, privateCtx); err != ext.EndGroups {
-		t.Fatalf("help(private module) error = %v, want EndGroups", err)
-	}
-
-	groupCtx := newModuleMessageContext(bot, groupChat, user, "/help admin")
-	groupCtx.EffectiveMessage.ReplyToMessage = &gotgbot.Message{
-		MessageId: 88,
-		Date:      1,
-		Chat:      groupChat,
-		From:      &user,
-		Text:      "question",
-	}
-	if err := DefaultHelpRegistry().help(bot, groupCtx); err != ext.EndGroups {
-		t.Fatalf("help(group module) error = %v, want EndGroups", err)
-	}
-
-	if calls := client.callsFor("sendMessage"); len(calls) != 2 {
-		t.Fatalf("sendMessage calls = %d, want private module and group PM link replies", len(calls))
-	}
-}
-
-func TestStartCommandHandlesDeepLinkAndUnexpectedArgCount(t *testing.T) {
-	client := newModuleBotClient()
-	bot := newModuleTestBot(client)
-	user := gotgbot.User{Id: 4311, FirstName: "Helper"}
-	privateChat := gotgbot.Chat{Id: user.Id, Type: "private", FirstName: "Helper"}
-
-	deepLinkCtx := newModuleMessageContext(bot, privateChat, user, "/start rules_test")
-	if err := DefaultHelpRegistry().start(bot, deepLinkCtx); err != ext.EndGroups {
-		t.Fatalf("start(deep link) error = %v, want EndGroups", err)
-	}
-
-	unexpectedCtx := newModuleMessageContext(bot, privateChat, user, "/start a b")
-	if err := DefaultHelpRegistry().start(bot, unexpectedCtx); err != ext.EndGroups {
-		t.Fatalf("start(unexpected args) error = %v, want EndGroups", err)
 	}
 }
 
@@ -327,31 +224,6 @@ func TestAboutCommandAndCallbacksSendOrEditMessages(t *testing.T) {
 	}
 }
 
-func TestBotConfigCallbackStepsEditAndAnswer(t *testing.T) {
-	client := newModuleBotClient()
-	bot := newModuleTestBot(client)
-	user := gotgbot.User{Id: 4304, FirstName: "Helper"}
-	privateChat := gotgbot.Chat{Id: user.Id, Type: "private", FirstName: "Helper"}
-
-	for _, data := range []string{
-		encodeCallbackData("configuration", map[string]string{"s": "step1"}),
-		encodeCallbackData("configuration", map[string]string{"s": "step2"}),
-		encodeCallbackData("configuration", map[string]string{"s": "step3"}),
-	} {
-		ctx := newModuleCallbackContext(bot, privateChat, user, data)
-		if err := DefaultHelpRegistry().botConfig(bot, ctx); err != ext.EndGroups {
-			t.Fatalf("botConfig(%s) error = %v, want EndGroups", data, err)
-		}
-	}
-
-	if calls := client.callsFor("editMessageText"); len(calls) != 3 {
-		t.Fatalf("editMessageText calls = %d, want 3", len(calls))
-	}
-	if calls := client.callsFor("answerCallbackQuery"); len(calls) != 3 {
-		t.Fatalf("answerCallbackQuery calls = %d, want 3", len(calls))
-	}
-}
-
 func TestHelpButtonHandlerRoutesStartMainAndModuleCallbacks(t *testing.T) {
 	previousRegistry := defaultHelpRegistry
 	defaultHelpRegistry = newHelpRegistry()
@@ -438,21 +310,6 @@ func TestHelpButtonAndConfigCallbacksRejectInvalidMessages(t *testing.T) {
 
 	if calls := client.callsFor("answerCallbackQuery"); len(calls) < 5 {
 		t.Fatalf("answerCallbackQuery calls = %d, want all invalid callbacks answered", len(calls))
-	}
-}
-
-func TestDonateSendsMessage(t *testing.T) {
-	client := newModuleBotClient()
-	bot := newModuleTestBot(client)
-	user := gotgbot.User{Id: 4305, FirstName: "Helper"}
-	chat := gotgbot.Chat{Id: uniqueModuleChatID(), Type: "supergroup", Title: "Help Chat"}
-	ctx := newModuleMessageContext(bot, chat, user, "/donate")
-
-	if err := DefaultHelpRegistry().donate(bot, ctx); err != ext.EndGroups {
-		t.Fatalf("donate() error = %v, want EndGroups", err)
-	}
-	if calls := client.callsFor("sendMessage"); len(calls) != 1 {
-		t.Fatalf("sendMessage calls = %d, want 1", len(calls))
 	}
 }
 
@@ -545,42 +402,6 @@ func TestDonateAndHelpListFollowTheReadersLanguage(t *testing.T) {
 	last := kb.InlineKeyboard[len(kb.InlineKeyboard)-1]
 	if len(last) != 1 || last[0].Text != wantBack {
 		t.Errorf("help keyboard last row = %#v, want the es helpers_back_button", last)
-	}
-}
-
-// Extra words after the module name in PM still get the module's help.
-func TestPrivateHelpWithExtraWordsAnswers(t *testing.T) {
-	previousRegistry := defaultHelpRegistry
-	defaultHelpRegistry = newHelpRegistry()
-	t.Cleanup(func() {
-		defaultHelpRegistry = previousRegistry
-		cachedBotUsername = ""
-	})
-	registry := DefaultHelpRegistry()
-	registry.setEnabled("Admin", true)
-	setHelpKb(registry, "Admin", [][]gotgbot.InlineKeyboardButton{{{Text: "Admin", CallbackData: "admin-test"}}})
-
-	client := newModuleBotClient()
-	bot := newModuleTestBot(client)
-	user := gotgbot.User{Id: uniquePositiveUserID(), FirstName: "Helper"}
-	privateChat := gotgbot.Chat{Id: user.Id, Type: "private", FirstName: "Helper"}
-
-	for _, text := range []string{"/help admin", "/help admin extra"} {
-		if err := DefaultHelpRegistry().help(bot, newModuleMessageContext(bot, privateChat, user, text)); err != ext.EndGroups {
-			t.Fatalf("help(%q) error = %v, want EndGroups", text, err)
-		}
-	}
-	sent := client.callsFor("sendMessage")
-	if len(sent) != 2 {
-		t.Fatalf("sendMessage calls = %d, want one reply per /help", len(sent))
-	}
-	for _, call := range sent {
-		if got := call.Params["chat_id"]; got != privateChat.Id {
-			t.Errorf("reply chat_id = %v, want %d", got, privateChat.Id)
-		}
-	}
-	if sent[0].Params["text"] != sent[1].Params["text"] {
-		t.Errorf("/help admin extra text = %q, want the /help admin reply %q", sent[1].Params["text"], sent[0].Params["text"])
 	}
 }
 

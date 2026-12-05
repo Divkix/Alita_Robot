@@ -51,33 +51,45 @@ func assertMuted(t *testing.T, call moduleBotCall, chatID, userID int64) {
 	assertParams(t, call, targetParams(chatID, userID))
 }
 
-func TestMuteCommandRejectsMissingChannelAndProtectedTargets(t *testing.T) {
-	f := newAdminChatFixture(t)
-	client, bot, chat, admin := f.client, f.bot, f.chat, f.admin
-
-	tests := []struct {
-		name string
-		text string
+// A mute command refused for its target answers once and neither restricts
+// nor deletes anything. One case per check: /mute, /tmute and /dmute read the
+// target from the arguments, /smute and /unmute take a user only, the first
+// four share the target checks and /unmute has its own.
+func TestMuteCommandsRefuseInvalidTargets(t *testing.T) {
+	for _, tt := range []struct {
+		name  string
+		text  string
+		reply bool // sent as a reply to a member's message
+		run   func(*gotgbot.Bot, *ext.Context) error
 	}{
-		{name: "missing target", text: "/mute"},
-		{name: "channel id", text: "/mute -1001234567890"},
-		{name: "protected service admin", text: "/mute 777000"},
-		{name: "bot itself", text: "/mute 999"},
-	}
-
-	for _, tt := range tests {
+		{name: "mute missing target", text: "/mute", run: mutesModule.mute},
+		{name: "mute channel id", text: "/mute -1001234567890", run: mutesModule.mute},
+		{name: "mute protected service admin", text: "/mute 777000", run: mutesModule.mute},
+		{name: "mute bot itself", text: "/mute 999", run: mutesModule.mute},
+		{name: "tmute left user", text: "/tmute 13 1h", run: mutesModule.tMute},
+		{name: "tmute invalid duration", text: "/tmute nope invalid", reply: true, run: mutesModule.tMute},
+		{name: "smute missing target", text: "/smute", run: mutesModule.sMute},
+		{name: "smute channel id", text: "/smute -1001234567890", run: mutesModule.sMute},
+		{name: "dmute without reply", text: "/dmute 42", run: mutesModule.dMute},
+		{name: "unmute left user", text: "/unmute 13", run: mutesModule.unmute},
+		{name: "unmute bot itself", text: "/unmute 999", run: mutesModule.unmute},
+	} {
 		t.Run(tt.name, func(t *testing.T) {
-			ctx := newModuleMessageContext(bot, chat, admin, tt.text)
-			if err := mutesModule.mute(bot, ctx); err != ext.EndGroups {
-				t.Fatalf("mute(%s) error = %v, want EndGroups", tt.name, err)
+			f := newAdminChatFixture(t)
+			ctx := newModuleMessageContext(f.bot, f.chat, f.admin, tt.text)
+			if tt.reply {
+				ctx = newMuteReplyContext(f.bot, f.chat, f.admin, f.member, tt.text)
 			}
+			if err := tt.run(f.bot, ctx); err != ext.EndGroups {
+				t.Fatalf("%s error = %v, want EndGroups", tt.text, err)
+			}
+			for _, method := range []string{"restrictChatMember", "deleteMessage"} {
+				if calls := f.client.callsFor(method); len(calls) != 0 {
+					t.Fatalf("%s calls = %d, want none for a refused target", method, len(calls))
+				}
+			}
+			f.client.onlyCall(t, "sendMessage")
 		})
-	}
-	if calls := client.callsFor("restrictChatMember"); len(calls) != 0 {
-		t.Fatalf("restrictChatMember calls = %d, want none for rejected targets", len(calls))
-	}
-	if calls := client.callsFor("sendMessage"); len(calls) != len(tests) {
-		t.Fatalf("sendMessage calls = %d, want one denial per rejected target", len(calls))
 	}
 }
 
@@ -97,55 +109,6 @@ func TestTemporaryMuteSetsUntilDate(t *testing.T) {
 	}
 }
 
-func TestTemporaryMuteRejectsInvalidDurationAndProtectedTarget(t *testing.T) {
-	f := newAdminChatFixture(t)
-	client, bot, chat, admin := f.client, f.bot, f.chat, f.admin
-	target := gotgbot.User{Id: 42, FirstName: "Member"}
-
-	badDurationCtx := newMuteReplyContext(bot, chat, admin, target, "/tmute nope invalid")
-	if err := mutesModule.tMute(bot, badDurationCtx); err != ext.EndGroups {
-		t.Fatalf("tMute(invalid duration) error = %v, want EndGroups", err)
-	}
-
-	protectedCtx := newModuleMessageContext(bot, chat, admin, "/tmute 777000 1h")
-	if err := mutesModule.tMute(bot, protectedCtx); err != ext.EndGroups {
-		t.Fatalf("tMute(protected) error = %v, want EndGroups", err)
-	}
-
-	if calls := client.callsFor("restrictChatMember"); len(calls) != 0 {
-		t.Fatalf("restrictChatMember calls = %d, want none for rejected temporary mutes", len(calls))
-	}
-}
-
-func TestTemporaryMuteRejectsMissingChannelSelfAndAbsentTargets(t *testing.T) {
-	f := newAdminChatFixture(t)
-	client, bot, chat, admin := f.client, f.bot, f.chat, f.admin
-
-	for _, tt := range []struct {
-		name string
-		text string
-	}{
-		{name: "missing target", text: "/tmute"},
-		{name: "channel id", text: "/tmute -1001234567890 1h"},
-		{name: "left user", text: "/tmute 13 1h"},
-		{name: "bot itself", text: "/tmute 999 1h"},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			ctx := newModuleMessageContext(bot, chat, admin, tt.text)
-			if err := mutesModule.tMute(bot, ctx); err != ext.EndGroups {
-				t.Fatalf("tMute(%s) error = %v, want EndGroups", tt.name, err)
-			}
-		})
-	}
-
-	if calls := client.callsFor("restrictChatMember"); len(calls) != 0 {
-		t.Fatalf("restrictChatMember calls = %d, want none for rejected targets", len(calls))
-	}
-	if calls := client.callsFor("sendMessage"); len(calls) != 4 {
-		t.Fatalf("sendMessage calls = %d, want one denial per rejected target", len(calls))
-	}
-}
-
 func TestSilentMuteDeletesCommandMessage(t *testing.T) {
 	f := newAdminChatFixture(t)
 	client, bot, chat, admin := f.client, f.bot, f.chat, f.admin
@@ -159,76 +122,10 @@ func TestSilentMuteDeletesCommandMessage(t *testing.T) {
 	assertParams(t, client.onlyCall(t, "deleteMessage"), map[string]any{"chat_id": chat.Id, "message_id": ctx.EffectiveMessage.MessageId})
 }
 
-func TestSilentAndDeleteMuteRejectInvalidTargets(t *testing.T) {
-	f := newAdminChatFixture(t)
-	client, bot, chat, admin := f.client, f.bot, f.chat, f.admin
-
-	for _, call := range []struct {
-		name string
-		text string
-		run  func(*gotgbot.Bot, *ext.Context) error
-	}{
-		{name: "smute missing", text: "/smute", run: mutesModule.sMute},
-		{name: "smute channel", text: "/smute -1001234567890", run: mutesModule.sMute},
-		{name: "dmute missing", text: "/dmute", run: mutesModule.dMute},
-		{name: "dmute channel", text: "/dmute -1001234567890", run: mutesModule.dMute},
-	} {
-		t.Run(call.name, func(t *testing.T) {
-			ctx := newModuleMessageContext(bot, chat, admin, call.text)
-			if err := call.run(bot, ctx); err != ext.EndGroups {
-				t.Fatalf("%s error = %v, want EndGroups", call.name, err)
-			}
-		})
-	}
-
-	if calls := client.callsFor("restrictChatMember"); len(calls) != 0 {
-		t.Fatalf("restrictChatMember calls = %d, want none for invalid target tests", len(calls))
-	}
-	if calls := client.callsFor("deleteMessage"); len(calls) != 0 {
-		t.Fatalf("deleteMessage calls = %d, want no deletion for invalid target tests", len(calls))
-	}
-}
-
-func TestSilentMuteRejectsProtectedAbsentAndSelfTargets(t *testing.T) {
-	f := newAdminChatFixture(t)
-	client, bot, chat, admin := f.client, f.bot, f.chat, f.admin
-
-	for _, tt := range []struct {
-		name string
-		text string
-	}{
-		{name: "left user", text: "/smute 13"},
-		{name: "protected admin", text: "/smute 777000"},
-		{name: "bot itself", text: "/smute 999"},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			ctx := newModuleMessageContext(bot, chat, admin, tt.text)
-			if err := mutesModule.sMute(bot, ctx); err != ext.EndGroups {
-				t.Fatalf("sMute(%s) error = %v, want EndGroups", tt.name, err)
-			}
-		})
-	}
-
-	if calls := client.callsFor("restrictChatMember"); len(calls) != 0 {
-		t.Fatalf("restrictChatMember calls = %d, want none for rejected targets", len(calls))
-	}
-	if calls := client.callsFor("deleteMessage"); len(calls) != 0 {
-		t.Fatalf("deleteMessage calls = %d, want no command deletion for rejected targets", len(calls))
-	}
-	if calls := client.callsFor("sendMessage"); len(calls) != 3 {
-		t.Fatalf("sendMessage calls = %d, want one denial per rejected target", len(calls))
-	}
-}
-
 func TestDeleteMuteDeletesReplyThenRestricts(t *testing.T) {
 	f := newAdminChatFixture(t)
 	client, bot, chat, admin := f.client, f.bot, f.chat, f.admin
 	target := gotgbot.User{Id: 42, FirstName: "Member"}
-
-	noReplyCtx := newModuleMessageContext(bot, chat, admin, "/dmute 42")
-	if err := mutesModule.dMute(bot, noReplyCtx); err != ext.EndGroups {
-		t.Fatalf("dMute no reply error = %v, want EndGroups", err)
-	}
 
 	ctx := newMuteReplyContext(bot, chat, admin, target, "/dmute delete this")
 	if err := mutesModule.dMute(bot, ctx); err != ext.EndGroups {
@@ -236,56 +133,6 @@ func TestDeleteMuteDeletesReplyThenRestricts(t *testing.T) {
 	}
 	assertParams(t, client.onlyCall(t, "deleteMessage"), map[string]any{"chat_id": chat.Id, "message_id": ctx.EffectiveMessage.ReplyToMessage.MessageId})
 	assertMuted(t, client.onlyCall(t, "restrictChatMember"), chat.Id, target.Id)
-}
-
-func TestDeleteMuteRejectsValidTargetWithoutReply(t *testing.T) {
-	f := newAdminChatFixture(t)
-	client, bot, chat, admin := f.client, f.bot, f.chat, f.admin
-
-	ctx := newModuleMessageContext(bot, chat, admin, "/dmute 42")
-	if err := mutesModule.dMute(bot, ctx); err != ext.EndGroups {
-		t.Fatalf("dMute(valid target without reply) error = %v, want EndGroups", err)
-	}
-	if calls := client.callsFor("restrictChatMember"); len(calls) != 0 {
-		t.Fatalf("restrictChatMember calls = %d, want none without replied message", len(calls))
-	}
-	if calls := client.callsFor("deleteMessage"); len(calls) != 0 {
-		t.Fatalf("deleteMessage calls = %d, want no deletion without replied message", len(calls))
-	}
-	if calls := client.callsFor("sendMessage"); len(calls) != 1 {
-		t.Fatalf("sendMessage calls = %d, want reply-required message", len(calls))
-	}
-}
-
-func TestDeleteMuteRejectsProtectedAbsentAndSelfTargets(t *testing.T) {
-	f := newAdminChatFixture(t)
-	client, bot, chat, admin := f.client, f.bot, f.chat, f.admin
-
-	for _, tt := range []struct {
-		name string
-		text string
-	}{
-		{name: "left user", text: "/dmute 13 reason"},
-		{name: "protected admin", text: "/dmute 777000 reason"},
-		{name: "bot itself", text: "/dmute 999 reason"},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			ctx := newModuleMessageContext(bot, chat, admin, tt.text)
-			if err := mutesModule.dMute(bot, ctx); err != ext.EndGroups {
-				t.Fatalf("dMute(%s) error = %v, want EndGroups", tt.name, err)
-			}
-		})
-	}
-
-	if calls := client.callsFor("restrictChatMember"); len(calls) != 0 {
-		t.Fatalf("restrictChatMember calls = %d, want none for rejected targets", len(calls))
-	}
-	if calls := client.callsFor("deleteMessage"); len(calls) != 0 {
-		t.Fatalf("deleteMessage calls = %d, want no replied-message deletion for rejected targets", len(calls))
-	}
-	if calls := client.callsFor("sendMessage"); len(calls) != 3 {
-		t.Fatalf("sendMessage calls = %d, want one denial per rejected target", len(calls))
-	}
 }
 
 func TestUnmuteCommandRestoresPermissions(t *testing.T) {
@@ -302,50 +149,9 @@ func TestUnmuteCommandRestoresPermissions(t *testing.T) {
 	}
 }
 
-func TestUnmuteRejectsMissingChannelAndSelfTargets(t *testing.T) {
-	f := newAdminChatFixture(t)
-	client, bot, chat, admin := f.client, f.bot, f.chat, f.admin
-
-	for _, tt := range []struct {
-		name string
-		text string
-	}{
-		{name: "missing target", text: "/unmute"},
-		{name: "channel id", text: "/unmute -1001234567890"},
-		{name: "bot itself", text: "/unmute 999"},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			ctx := newModuleMessageContext(bot, chat, admin, tt.text)
-			if err := mutesModule.unmute(bot, ctx); err != ext.EndGroups {
-				t.Fatalf("unmute(%s) error = %v, want EndGroups", tt.name, err)
-			}
-		})
-	}
-
-	if calls := client.callsFor("restrictChatMember"); len(calls) != 0 {
-		t.Fatalf("restrictChatMember calls = %d, want none for rejected unmute targets", len(calls))
-	}
-	if calls := client.callsFor("sendMessage"); len(calls) != 3 {
-		t.Fatalf("sendMessage calls = %d, want one denial per rejected target", len(calls))
-	}
-}
-
-func TestUnmuteRejectsAbsentTarget(t *testing.T) {
-	f := newAdminChatFixture(t)
-	client, bot, chat, admin := f.client, f.bot, f.chat, f.admin
-
-	ctx := newModuleMessageContext(bot, chat, admin, "/unmute 13")
-	if err := mutesModule.unmute(bot, ctx); err != ext.EndGroups {
-		t.Fatalf("unmute(absent target) error = %v, want EndGroups", err)
-	}
-	if calls := client.callsFor("restrictChatMember"); len(calls) != 0 {
-		t.Fatalf("restrictChatMember calls = %d, want none for absent target", len(calls))
-	}
-	if calls := client.callsFor("sendMessage"); len(calls) != 1 {
-		t.Fatalf("sendMessage calls = %d, want user-not-in-chat denial", len(calls))
-	}
-}
-
+// A failed Telegram call is returned to the dispatcher. One case per call
+// site: /mute, /tmute, /smute and /dmute restrict through the same call, and
+// /dmute answers like /mute.
 func TestMuteCommandsPropagateGotgbotRequestErrors(t *testing.T) {
 	requestErr := errors.New("telegram request failed")
 	chat := gotgbot.Chat{Id: uniqueModuleChatID(), Type: "supergroup", Title: "Mute Chat"}
@@ -356,135 +162,29 @@ func TestMuteCommandsPropagateGotgbotRequestErrors(t *testing.T) {
 		name   string
 		method string
 		text   string
-		ctx    func(*gotgbot.Bot) *ext.Context
+		plain  bool // sent without replying to the target
 		run    func(*gotgbot.Bot, *ext.Context) error
 	}{
-		{
-			name:   "mute restrict failure",
-			method: "restrictChatMember",
-			text:   "/mute noisy",
-			ctx: func(bot *gotgbot.Bot) *ext.Context {
-				return newMuteReplyContext(bot, chat, admin, target, "/mute noisy")
-			},
-			run: mutesModule.mute,
-		},
-		{
-			name:   "mute get chat failure",
-			method: "getChat",
-			text:   "/mute noisy",
-			ctx: func(bot *gotgbot.Bot) *ext.Context {
-				return newMuteReplyContext(bot, chat, admin, target, "/mute noisy")
-			},
-			run: mutesModule.mute,
-		},
-		{
-			name:   "mute send failure",
-			method: "sendMessage",
-			text:   "/mute noisy",
-			ctx: func(bot *gotgbot.Bot) *ext.Context {
-				return newMuteReplyContext(bot, chat, admin, target, "/mute noisy")
-			},
-			run: mutesModule.mute,
-		},
-		{
-			name:   "temporary mute restrict failure",
-			method: "restrictChatMember",
-			text:   "/tmute 1h noisy",
-			ctx: func(bot *gotgbot.Bot) *ext.Context {
-				return newMuteReplyContext(bot, chat, admin, target, "/tmute 1h noisy")
-			},
-			run: mutesModule.tMute,
-		},
-		{
-			name:   "temporary mute get chat failure",
-			method: "getChat",
-			text:   "/tmute 1h noisy",
-			ctx: func(bot *gotgbot.Bot) *ext.Context {
-				return newMuteReplyContext(bot, chat, admin, target, "/tmute 1h noisy")
-			},
-			run: mutesModule.tMute,
-		},
-		{
-			name:   "temporary mute send failure",
-			method: "sendMessage",
-			text:   "/tmute 1h noisy",
-			ctx: func(bot *gotgbot.Bot) *ext.Context {
-				return newMuteReplyContext(bot, chat, admin, target, "/tmute 1h noisy")
-			},
-			run: mutesModule.tMute,
-		},
-		{
-			name:   "silent mute restrict failure",
-			method: "restrictChatMember",
-			text:   "/smute",
-			ctx:    func(bot *gotgbot.Bot) *ext.Context { return newMuteReplyContext(bot, chat, admin, target, "/smute") },
-			run:    mutesModule.sMute,
-		},
-		{
-			name:   "delete mute delete failure",
-			method: "deleteMessage",
-			text:   "/dmute cleanup",
-			ctx: func(bot *gotgbot.Bot) *ext.Context {
-				return newMuteReplyContext(bot, chat, admin, target, "/dmute cleanup")
-			},
-			run: mutesModule.dMute,
-		},
-		{
-			name:   "delete mute restrict failure",
-			method: "restrictChatMember",
-			text:   "/dmute cleanup",
-			ctx: func(bot *gotgbot.Bot) *ext.Context {
-				return newMuteReplyContext(bot, chat, admin, target, "/dmute cleanup")
-			},
-			run: mutesModule.dMute,
-		},
-		{
-			name:   "delete mute get chat failure",
-			method: "getChat",
-			text:   "/dmute cleanup",
-			ctx: func(bot *gotgbot.Bot) *ext.Context {
-				return newMuteReplyContext(bot, chat, admin, target, "/dmute cleanup")
-			},
-			run: mutesModule.dMute,
-		},
-		{
-			name:   "delete mute send failure",
-			method: "sendMessage",
-			text:   "/dmute cleanup",
-			ctx: func(bot *gotgbot.Bot) *ext.Context {
-				return newMuteReplyContext(bot, chat, admin, target, "/dmute cleanup")
-			},
-			run: mutesModule.dMute,
-		},
-		{
-			name:   "unmute chat lookup failure",
-			method: "getChat",
-			text:   "/unmute 42",
-			ctx:    func(bot *gotgbot.Bot) *ext.Context { return newModuleMessageContext(bot, chat, admin, "/unmute 42") },
-			run:    mutesModule.unmute,
-		},
-		{
-			name:   "unmute restrict failure",
-			method: "restrictChatMember",
-			text:   "/unmute 42",
-			ctx:    func(bot *gotgbot.Bot) *ext.Context { return newModuleMessageContext(bot, chat, admin, "/unmute 42") },
-			run:    mutesModule.unmute,
-		},
-		{
-			name:   "unmute send failure",
-			method: "sendMessage",
-			text:   "/unmute 42",
-			ctx:    func(bot *gotgbot.Bot) *ext.Context { return newModuleMessageContext(bot, chat, admin, "/unmute 42") },
-			run:    mutesModule.unmute,
-		},
+		{name: "mute restrict failure", method: "restrictChatMember", text: "/mute noisy", run: mutesModule.mute},
+		{name: "mute get chat failure", method: "getChat", text: "/mute noisy", run: mutesModule.mute},
+		{name: "mute send failure", method: "sendMessage", text: "/mute noisy", run: mutesModule.mute},
+		{name: "temporary mute get chat failure", method: "getChat", text: "/tmute 1h noisy", run: mutesModule.tMute},
+		{name: "temporary mute send failure", method: "sendMessage", text: "/tmute 1h noisy", run: mutesModule.tMute},
+		{name: "delete mute delete failure", method: "deleteMessage", text: "/dmute cleanup", run: mutesModule.dMute},
+		{name: "unmute chat lookup failure", method: "getChat", text: "/unmute 42", plain: true, run: mutesModule.unmute},
+		{name: "unmute restrict failure", method: "restrictChatMember", text: "/unmute 42", plain: true, run: mutesModule.unmute},
+		{name: "unmute send failure", method: "sendMessage", text: "/unmute 42", plain: true, run: mutesModule.unmute},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			client := newModuleBotClient()
 			bot := newModuleTestBot(client)
 			client.errors[tt.method] = requestErr
+			ctx := newMuteReplyContext(bot, chat, admin, target, tt.text)
+			if tt.plain {
+				ctx = newModuleMessageContext(bot, chat, admin, tt.text)
+			}
 
-			err := tt.run(bot, tt.ctx(bot))
-			if !errors.Is(err, requestErr) {
+			if err := tt.run(bot, ctx); !errors.Is(err, requestErr) {
 				t.Fatalf("%s returned error %v, want request error", tt.text, err)
 			}
 		})

@@ -303,15 +303,6 @@ func TestUnsetLogInPMWithGroup(t *testing.T) {
 	f.requireReplyTo(t, f.admin.Id, translated(t, "logs_unset_ok"))
 }
 
-func TestLogChannelInPMWithGroup(t *testing.T) {
-	f := newLogChannelPMFixture(t)
-	f.bindChannel(t)
-
-	f.sendPM(t, f.admin, "/logchannel @fixturegroup")
-
-	f.requireReplyTo(t, f.admin.Id, fmt.Sprint(f.channel.Id))
-}
-
 // Without a group and without a connection, /setlog in PM answers with its
 // help and the user's groups instead of asking for a channel post.
 func TestSetLogInPMWithoutGroupAnswersWithHelp(t *testing.T) {

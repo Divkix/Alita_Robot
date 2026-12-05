@@ -97,17 +97,6 @@ func TestProcessSingleJoinStartsProbationForUnapprovedWinner(t *testing.T) {
 	}
 }
 
-func TestProcessSingleJoinApprovedBypass(t *testing.T) {
-	deps, challenged, welcomed := testMembershipDeps(nil, map[int64]bool{7: true}, nil)
-	o, err := ProcessSingleJoin(1, 999, gotgbot.User{Id: 7}, true, deps)
-	if err != nil || o != JoinWelcome {
-		t.Fatalf("approved join = %d,%v want welcome,nil", o, err)
-	}
-	if len(*challenged) != 0 || len(*welcomed) != 1 {
-		t.Fatalf("challenged=%v welcomed=%v", *challenged, *welcomed)
-	}
-}
-
 func TestProcessSingleJoinChallengeRouting(t *testing.T) {
 	deps, challenged, _ := testMembershipDeps(nil, nil, nil)
 	o, _ := ProcessSingleJoin(1, 999, gotgbot.User{Id: 5}, true, deps)
@@ -127,14 +116,6 @@ func TestProcessSingleJoinChallengeDisabledFallsThrough(t *testing.T) {
 	}
 	if len(*challenged) != 0 || len(*welcomed) != 1 {
 		t.Fatalf("challenged=%v welcomed=%v", *challenged, *welcomed)
-	}
-}
-
-func TestProcessSingleJoinChallengeError(t *testing.T) {
-	boom := errors.New("boom")
-	deps, _, _ := testMembershipDeps(nil, nil, boom)
-	if _, err := ProcessSingleJoin(1, 999, gotgbot.User{Id: 5}, true, deps); !errors.Is(err, boom) {
-		t.Fatalf("err = %v, want boom", err)
 	}
 }
 

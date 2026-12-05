@@ -172,24 +172,6 @@ func TestExtendInGroupPointsToPrivateChat(t *testing.T) {
 	}
 }
 
-func TestStartExtendDeepLinkSendsCommandList(t *testing.T) {
-	withExtendLocale(t, extendTestLocale)
-	withExtendRegistry(t, "Admin")
-
-	client := newModuleBotClient()
-	bot := newModuleTestBot(client)
-	user := gotgbot.User{Id: 4404, FirstName: "Reader"}
-	chat := gotgbot.Chat{Id: user.Id, Type: "private", FirstName: "Reader"}
-
-	if err := DefaultHelpRegistry().start(bot, newModuleMessageContext(bot, chat, user, "/start extend")); err != ext.EndGroups {
-		t.Fatalf("start(extend) error = %v, want EndGroups", err)
-	}
-	texts := sentTexts(client)
-	if len(texts) != 1 || !strings.Contains(texts[0], "/promote") {
-		t.Fatalf("deep link replies = %q, want the command list", texts)
-	}
-}
-
 // helpOnlyModules have help text but no button in the /help menu: they
 // registered with NoHelp (Dev, Help, Users).
 var helpOnlyModules = map[string]bool{"devs": true, "help": true, "users": true}

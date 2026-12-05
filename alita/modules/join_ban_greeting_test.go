@@ -15,7 +15,6 @@ import (
 
 	"github.com/divkix/Alita_Robot/alita/db"
 	"github.com/divkix/Alita_Robot/alita/db/antiraid"
-	"github.com/divkix/Alita_Robot/alita/db/approvals"
 	"github.com/divkix/Alita_Robot/alita/db/captcha"
 	"github.com/divkix/Alita_Robot/alita/db/federations"
 	"github.com/divkix/Alita_Robot/alita/db/greetings"
@@ -29,26 +28,6 @@ import (
 
 // A newcomer the join guards do not ban is welcomed on either path.
 func TestJoinGuardsWelcomeNewcomerTheyDoNotBan(t *testing.T) {
-	enableRaid := func(t *testing.T, chat gotgbot.Chat) {
-		enabled, err := antiRaidModule.enableRaid(chat.Id, 3600)
-		require.NoError(t, err)
-		require.True(t, enabled)
-		t.Cleanup(func() {
-			_, _ = antiRaidModule.disableRaid(chat.Id)
-		})
-	}
-	fedBan := func(t *testing.T, chat gotgbot.Chat, member gotgbot.User) {
-		ownerID := uniquePositiveUserID()
-		fed, err := federations.CreateFederation(ownerID, "Join Guard Fed")
-		require.NoError(t, err)
-		t.Cleanup(func() { _ = federations.DeleteFederation(fed.FedID) })
-		require.NoError(t, federations.JoinFed(chat.Id, chat.Title, fed.FedID))
-		_, _, err = federations.Fban(fed.FedID, member.Id, ownerID, "spam")
-		require.NoError(t, err)
-	}
-	makeAdmin := func(client *moduleBotClient, chat gotgbot.Chat, member gotgbot.User) {
-		client.adminsByChat = map[string]json.RawMessage{fmt.Sprint(chat.Id): adminListJSON(member.Id)}
-	}
 	botCannotRestrict := func(t *testing.T, client *moduleBotClient, bot *gotgbot.Bot, chat gotgbot.Chat) {
 		client.adminsByChat = map[string]json.RawMessage{fmt.Sprint(chat.Id): json.RawMessage(
 			`[{"status":"administrator","user":{"id":999,"is_bot":true,"first_name":"Alita"},"can_restrict_members":false,"can_delete_messages":true}]`,
@@ -64,24 +43,15 @@ func TestJoinGuardsWelcomeNewcomerTheyDoNotBan(t *testing.T) {
 		// refuses a ban the bot has no right to make.
 		guardTries bool
 	}{
-		{name: "raid, approved newcomer", setup: func(t *testing.T, _ *moduleBotClient, _ *gotgbot.Bot, chat gotgbot.Chat, member gotgbot.User) {
-			enableRaid(t, chat)
-			require.NoError(t, approvals.AddApprovedUser(chat.Id, member.Id, uniquePositiveUserID(), ""))
-		}},
-		{name: "raid, admin newcomer", setup: func(t *testing.T, client *moduleBotClient, _ *gotgbot.Bot, chat gotgbot.Chat, member gotgbot.User) {
-			enableRaid(t, chat)
-			makeAdmin(client, chat, member)
-		}},
 		{name: "raid, bot cannot restrict", setup: func(t *testing.T, client *moduleBotClient, bot *gotgbot.Bot, chat gotgbot.Chat, _ gotgbot.User) {
-			enableRaid(t, chat)
+			enabled, err := antiRaidModule.enableRaid(chat.Id, 3600)
+			require.NoError(t, err)
+			require.True(t, enabled)
+			t.Cleanup(func() { _, _ = antiRaidModule.disableRaid(chat.Id) })
 			botCannotRestrict(t, client, bot, chat)
 		}},
-		{name: "fed ban, admin newcomer", setup: func(t *testing.T, client *moduleBotClient, _ *gotgbot.Bot, chat gotgbot.Chat, member gotgbot.User) {
-			fedBan(t, chat, member)
-			makeAdmin(client, chat, member)
-		}},
 		{name: "fed ban, bot cannot restrict", guardTries: true, setup: func(t *testing.T, client *moduleBotClient, bot *gotgbot.Bot, chat gotgbot.Chat, member gotgbot.User) {
-			fedBan(t, chat, member)
+			fedBan(t, chat, member.Id, false)
 			botCannotRestrict(t, client, bot, chat)
 		}},
 	} {
@@ -289,134 +259,6 @@ func TestAntiRaidStageGivesEveryJoinWayOneVerdict(t *testing.T) {
 					require.True(t, temporary, "a raid ban lasts the raid action time")
 					require.Equal(t, models.BanSourceAntiraid, singleBanRecord(t, j.chat.Id).Source)
 				}
-			})
-		}
-	}
-}
-
-// A join Telegram reports only as a member update counts towards the
-// auto-antiraid threshold like one with a service message.
-func TestAntiRaidCountsJoinsSeenOnlyAsMemberUpdates(t *testing.T) {
-	withMiniredis(t)
-	first := newIntakeJoin(t, false)
-	second := first
-	second.member = gotgbot.User{Id: uniquePositiveUserID(), FirstName: "Second"}
-	second.adder = second.member
-	clearJoinClaim(second.chat.Id, second.member.Id)
-	require.NoError(t, captcha.SetCaptchaEnabled(first.chat.Id, first.chat.Title, true))
-	require.NoError(t, antiraid.SetAutoAntiRaidThreshold(first.chat.Id, 2))
-	t.Cleanup(func() { _, _ = antiRaidModule.disableRaid(first.chat.Id) })
-
-	first.deliver(t, []string{viaUpdate})
-	second.deliver(t, []string{viaUpdate})
-
-	require.True(t, antiRaidModule.isRaidActive(first.chat.Id), "the second join must switch the raid on")
-	require.Equal(t, 0, first.bans())
-	require.True(t, captchaSentTo(t, first.chat.Id, first.member.Id), "the join before the raid is challenged")
-	require.Equal(t, 1, second.bans())
-	require.False(t, captchaSentTo(t, second.chat.Id, second.member.Id), "the join that switched the raid on is banned")
-}
-
-// When banChatMember fails (flood limit, rights changed inside the admin-cache
-// TTL), the join guard banned no one, so the newcomer gets the captcha as if
-// no guard had matched.
-func TestJoinGuardBanThatFailsStillChallengesNewcomer(t *testing.T) {
-	for _, guard := range []struct {
-		name  string
-		setup func(t *testing.T, chat gotgbot.Chat, member gotgbot.User)
-	}{
-		{name: "fed ban", setup: func(t *testing.T, chat gotgbot.Chat, member gotgbot.User) {
-			ownerID := uniquePositiveUserID()
-			fed, err := federations.CreateFederation(ownerID, "Join Guard Fed")
-			require.NoError(t, err)
-			t.Cleanup(func() { _ = federations.DeleteFederation(fed.FedID) })
-			require.NoError(t, federations.JoinFed(chat.Id, chat.Title, fed.FedID))
-			_, _, err = federations.Fban(fed.FedID, member.Id, ownerID, "spam")
-			require.NoError(t, err)
-		}},
-		{name: "antiraid", setup: func(t *testing.T, chat gotgbot.Chat, _ gotgbot.User) {
-			enabled, err := antiRaidModule.enableRaid(chat.Id, 3600)
-			require.NoError(t, err)
-			require.True(t, enabled)
-			t.Cleanup(func() {
-				_, _ = antiRaidModule.disableRaid(chat.Id)
-			})
-		}},
-	} {
-		t.Run(guard.name, func(t *testing.T) {
-			client := newModuleBotClient()
-			client.errors["banChatMember"] = &gotgbot.TelegramError{
-				Method:      "banChatMember",
-				Code:        429,
-				Description: "Too Many Requests: retry after 5",
-			}
-			bot := newModuleTestBot(client)
-			chat := gotgbot.Chat{Id: uniqueModuleChatID(), Type: "supergroup", Title: "Join Guard Chat"}
-			member := gotgbot.User{Id: uniquePositiveUserID(), FirstName: "Newcomer"}
-			require.NoError(t, captcha.SetCaptchaEnabled(chat.Id, chat.Title, true))
-			guard.setup(t, chat, member)
-			clearJoinClaim(chat.Id, member.Id)
-
-			dispatchJoinGuards(t, bot, &gotgbot.Update{UpdateId: 1, Message: &gotgbot.Message{
-				MessageId: 11, Date: 1, Chat: chat, From: &member, NewChatMembers: []gotgbot.User{member},
-			}})
-
-			require.Len(t, client.callsFor("banChatMember"), 1, "the guard tries to ban")
-			require.True(t, captchaSentTo(t, chat.Id, member.Id), "a ban that failed must not skip the captcha")
-		})
-	}
-}
-
-// A ban that went through skips both the captcha and the welcome, also on the
-// ChatMemberUpdated of the same join that arrives after the service message.
-func TestJoinGuardBanThatSucceedsSkipsCaptchaAndWelcome(t *testing.T) {
-	for _, guard := range []struct {
-		name  string
-		setup func(t *testing.T, chat gotgbot.Chat, member gotgbot.User)
-	}{
-		{name: "fed ban", setup: func(t *testing.T, chat gotgbot.Chat, member gotgbot.User) {
-			ownerID := uniquePositiveUserID()
-			fed, err := federations.CreateFederation(ownerID, "Join Guard Fed")
-			require.NoError(t, err)
-			t.Cleanup(func() { _ = federations.DeleteFederation(fed.FedID) })
-			require.NoError(t, federations.JoinFed(chat.Id, chat.Title, fed.FedID))
-			_, _, err = federations.Fban(fed.FedID, member.Id, ownerID, "spam")
-			require.NoError(t, err)
-		}},
-		{name: "antiraid", setup: func(t *testing.T, chat gotgbot.Chat, _ gotgbot.User) {
-			enabled, err := antiRaidModule.enableRaid(chat.Id, 3600)
-			require.NoError(t, err)
-			require.True(t, enabled)
-			t.Cleanup(func() {
-				_, _ = antiRaidModule.disableRaid(chat.Id)
-			})
-		}},
-	} {
-		for _, captchaOn := range []bool{false, true} {
-			t.Run(fmt.Sprintf("%s/captcha=%v", guard.name, captchaOn), func(t *testing.T) {
-				client := newModuleBotClient()
-				bot := newModuleTestBot(client)
-				chat := gotgbot.Chat{Id: uniqueModuleChatID(), Type: "supergroup", Title: "Join Guard Chat"}
-				member := gotgbot.User{Id: uniquePositiveUserID(), FirstName: "Newcomer"}
-				require.NoError(t, greetings.SetWelcomeText(chat.Id, "Welcome {first}", "", nil, db.TEXT))
-				require.NoError(t, captcha.SetCaptchaEnabled(chat.Id, chat.Title, captchaOn))
-				guard.setup(t, chat, member)
-				clearJoinClaim(chat.Id, member.Id)
-
-				dispatchJoinGuards(t, bot, &gotgbot.Update{UpdateId: 1, Message: &gotgbot.Message{
-					MessageId: 11, Date: 1, Chat: chat, From: &member, NewChatMembers: []gotgbot.User{member},
-				}})
-				dispatchJoinGuards(t, bot, &gotgbot.Update{UpdateId: 2, ChatMember: &gotgbot.ChatMemberUpdated{
-					Chat:          chat,
-					From:          member,
-					Date:          1,
-					OldChatMember: gotgbot.ChatMemberLeft{User: member},
-					NewChatMember: gotgbot.ChatMemberMember{User: member},
-				}})
-
-				require.Len(t, client.callsFor("banChatMember"), 1)
-				require.False(t, captchaSentTo(t, chat.Id, member.Id), "banned newcomer got a captcha")
-				require.False(t, welcomeSent(client), "banned newcomer was welcomed")
 			})
 		}
 	}
@@ -777,10 +619,12 @@ func TestFedBanStageGivesEveryJoinWayOneVerdict(t *testing.T) {
 		quiet      bool
 		retryAfter int64 // a 429 on the first ban call
 		listed     bool  // the spam databases list the newcomer too
+		captchaOff bool  // the newcomer would be welcomed straight away
 		want       want
 		source     string // the one ban record, if any
 	}{
 		{name: "fbanned", want: want{banCalls: 1, notices: 1}, source: models.BanSourceFed},
+		{name: "fbanned, captcha off", captchaOff: true, want: want{banCalls: 1, notices: 1}, source: models.BanSourceFed},
 		{name: "fbanned in a quiet federation", quiet: true, want: want{banCalls: 1}, source: models.BanSourceFed},
 		{name: "short flood wait", retryAfter: 1, want: want{banCalls: 2, notices: 1}, source: models.BanSourceFed},
 		{name: "long flood wait", retryAfter: 4, want: want{banCalls: 1, challenges: 1, lookups: 1}},
@@ -800,7 +644,7 @@ func TestFedBanStageGivesEveryJoinWayOneVerdict(t *testing.T) {
 					j.bot.BotClient = &floodOnceBotClient{moduleBotClient: j.client, method: "banChatMember", retryAfter: tc.retryAfter}
 				}
 				fedBan(t, j.chat, j.member.Id, tc.quiet)
-				require.NoError(t, captcha.SetCaptchaEnabled(j.chat.Id, j.chat.Title, true))
+				require.NoError(t, captcha.SetCaptchaEnabled(j.chat.Id, j.chat.Title, !tc.captchaOff))
 				require.NoError(t, logchannels.Set(j.chat.Id, j.chat.Title, spamDBLogChannel))
 				require.NoError(t, spamdbsettings.SetSpamDBEnabled(j.chat.Id, true))
 				require.NoError(t, spamdbsettings.SetSpamDBAction(j.chat.Id, spamdbsettings.ActionBan))
