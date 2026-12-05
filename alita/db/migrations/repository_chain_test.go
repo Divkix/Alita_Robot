@@ -1,8 +1,10 @@
 package migrations
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -232,4 +234,75 @@ func assertJoinRequestCaptchaMigrationIdempotent(t *testing.T, database *gorm.DB
 	if stored.FirstName != firstName || !stored.TriggerUpdated {
 		t.Fatalf("reapplied migration persisted %+v, want first name %q and updated timestamp", stored, firstName)
 	}
+}
+
+// formatGoldenIndexes renders indexes as expected_indexes.txt, sorted by
+// table and index name, for UPDATE_INDEX_GOLDEN=1 to write.
+func formatGoldenIndexes(indexes []goldenIndex) string {
+	sorted := slices.Clone(indexes)
+	slices.SortFunc(sorted, func(a, b goldenIndex) int {
+		if n := strings.Compare(a.Table, b.Table); n != 0 {
+			return n
+		}
+		return strings.Compare(a.Name, b.Name)
+	})
+
+	var builder strings.Builder
+	for _, index := range sorted {
+		builder.WriteString(index.Table)
+		builder.WriteByte('|')
+		builder.WriteString(index.Name)
+		builder.WriteByte('|')
+		builder.WriteString(index.Def)
+		builder.WriteByte('\n')
+	}
+	return builder.String()
+}
+
+// foreignKeyCoverageSQL lists foreign keys that no valid, non-partial index
+// leads with. int2vector is zero-based, so [0:n-1] is the first n index
+// columns; the containment test accepts any column order among them.
+const foreignKeyCoverageSQL = `
+SELECT c.relname AS table_name,
+       con.conname AS constraint_name
+FROM pg_constraint con
+JOIN pg_class c ON c.oid = con.conrelid
+JOIN pg_namespace n ON n.oid = c.relnamespace
+WHERE con.contype = 'f'
+  AND n.nspname = 'public'
+  AND NOT EXISTS (
+      SELECT 1
+      FROM pg_index i
+      WHERE i.indrelid = con.conrelid
+        AND i.indisvalid
+        AND i.indisready
+        AND i.indpred IS NULL
+        AND i.indnkeyatts >= cardinality(con.conkey)
+        AND (i.indkey::int2[])[0:cardinality(con.conkey) - 1] @> con.conkey
+  )
+ORDER BY c.relname, con.conname
+`
+
+type foreignKeyWithoutIndex struct {
+	Table      string `gorm:"column:table_name"`
+	Constraint string `gorm:"column:constraint_name"`
+}
+
+// assertForeignKeyCoverage guards the indexes that FK enforcement needs.
+// PostgreSQL does not create them, and the ones dropped as "unused" had to be
+// restored: the chain test fails with the table and constraint names instead.
+func assertForeignKeyCoverage(tx *gorm.DB) error {
+	var missing []foreignKeyWithoutIndex
+	if err := tx.Raw(foreignKeyCoverageSQL).Scan(&missing).Error; err != nil {
+		return fmt.Errorf("query foreign key index coverage: %w", err)
+	}
+	if len(missing) == 0 {
+		return nil
+	}
+
+	names := make([]string, len(missing))
+	for i, fk := range missing {
+		names[i] = fk.Table + "." + fk.Constraint
+	}
+	return fmt.Errorf("%d foreign keys have no covering index: %s", len(missing), strings.Join(names, ", "))
 }

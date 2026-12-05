@@ -127,8 +127,8 @@ var pmAdminCases = []pmAdminCase{
 	{"setgdesc", " New description", func(_ *testing.T, f adminChatFixture, id, _ int64) bool {
 		return calledFor(f, "setChatDescription", id)
 	}},
-	{"timezone", " Asia/Kolkata", func(_ *testing.T, _ adminChatFixture, id, _ int64) bool {
-		name, err := chattz.Name(id)
+	{"timezone", " Asia/Kolkata", func(t *testing.T, _ adminChatFixture, id, _ int64) bool {
+		name, err := chattz.NameContext(t.Context(), id)
 		return err == nil && name == "Asia/Kolkata"
 	}},
 	{"admincache", "", func(_ *testing.T, _ adminChatFixture, id, _ int64) bool {
@@ -230,7 +230,7 @@ func TestAdminCommandsInPMWithGroupRefuseAdminWithoutRight(t *testing.T) {
 
 			processPM(t, adminPMDispatcher(), f, f.admin.Id, "/"+tc.cmd+" @fixturegroup"+tc.args)
 
-			timezone, err := chattz.Name(f.chat.Id)
+			timezone, err := chattz.NameContext(t.Context(), f.chat.Id)
 			if err != nil {
 				t.Fatalf("chattz.Name() error = %v", err)
 			}

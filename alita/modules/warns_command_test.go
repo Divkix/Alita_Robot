@@ -46,14 +46,14 @@ func TestWarnSettingsCommandsFromPMActOnConnectedGroup(t *testing.T) {
 	if err := dispatcher.ProcessUpdate(bot, newModuleMessageContext(bot, pm, admin, "/setwarnlimit 7").Update, nil); err != nil {
 		t.Fatalf("/setwarnlimit from PM error = %v", err)
 	}
-	if got := warns.GetWarnSetting(chat.Id).WarnLimit; got != 7 {
+	if got := warns.GetWarnSettingContext(t.Context(), chat.Id).WarnLimit; got != 7 {
 		t.Fatalf("connected group warn limit = %d, want 7", got)
 	}
 
 	if err := dispatcher.ProcessUpdate(bot, newModuleMessageContext(bot, pm, admin, "/setwarnmode kick").Update, nil); err != nil {
 		t.Fatalf("/setwarnmode from PM error = %v", err)
 	}
-	if got := warns.GetWarnSetting(chat.Id).WarnMode; got != "kick" {
+	if got := warns.GetWarnSettingContext(t.Context(), chat.Id).WarnMode; got != "kick" {
 		t.Fatalf("connected group warn mode = %q, want kick", got)
 	}
 }
@@ -119,7 +119,7 @@ func TestWarnReplyStoresReasonAndWarnsListsIt(t *testing.T) {
 	if err := warnsModule.warnUser(bot, warnCtx); err != ext.EndGroups {
 		t.Fatalf("warnUser() error = %v, want EndGroups", err)
 	}
-	numWarns, reasons := warns.GetWarns(target.Id, chat.Id)
+	numWarns, reasons := warns.GetWarnsContext(t.Context(), target.Id, chat.Id)
 	if numWarns != 1 {
 		t.Fatalf("numWarns = %d, want 1", numWarns)
 	}
@@ -178,7 +178,7 @@ func TestSetWarnModeStoresTimedModeDuration(t *testing.T) {
 	}
 	assertSetting := func(text, wantMode string, wantTime int) {
 		t.Helper()
-		s := warns.GetWarnSetting(chat.Id)
+		s := warns.GetWarnSettingContext(t.Context(), chat.Id)
 		if s.WarnMode != wantMode || s.WarnActionTime != wantTime {
 			t.Fatalf("after %q: mode=%q time=%d, want %q %d", text, s.WarnMode, s.WarnActionTime, wantMode, wantTime)
 		}
@@ -249,7 +249,7 @@ func TestWarnLimitTimedModesKeepWarnsWhenPunishmentFails(t *testing.T) {
 			if !errors.Is(err, requestErr) {
 				t.Fatalf("warnUser() error = %v, want request error", err)
 			}
-			if numWarns, _ := warns.GetWarns(target.Id, chat.Id); numWarns != 1 {
+			if numWarns, _ := warns.GetWarnsContext(t.Context(), target.Id, chat.Id); numWarns != 1 {
 				t.Fatalf("numWarns after failed %s = %d, want warn kept", tc.mode, numWarns)
 			}
 		})
@@ -266,7 +266,7 @@ func TestSilentWarnDeletesCommandAndStoresReason(t *testing.T) {
 		t.Fatalf("sWarnUser() error = %v, want EndGroups", err)
 	}
 	assertParams(t, client.onlyCall(t, "deleteMessage"), map[string]any{"chat_id": chat.Id, "message_id": ctx.EffectiveMessage.MessageId})
-	numWarns, reasons := warns.GetWarns(target.Id, chat.Id)
+	numWarns, reasons := warns.GetWarnsContext(t.Context(), target.Id, chat.Id)
 	if numWarns != 1 {
 		t.Fatalf("numWarns = %d, want 1", numWarns)
 	}
@@ -285,7 +285,7 @@ func TestDeleteWarnDeletesReplyAndStoresReason(t *testing.T) {
 		t.Fatalf("dWarnUser() error = %v, want EndGroups", err)
 	}
 	assertParams(t, client.onlyCall(t, "deleteMessage"), map[string]any{"chat_id": chat.Id, "message_id": ctx.EffectiveMessage.ReplyToMessage.MessageId})
-	numWarns, reasons := warns.GetWarns(target.Id, chat.Id)
+	numWarns, reasons := warns.GetWarnsContext(t.Context(), target.Id, chat.Id)
 	if numWarns != 1 {
 		t.Fatalf("numWarns = %d, want 1", numWarns)
 	}
@@ -325,7 +325,7 @@ func TestDeletingWarnsRequireDeleteRights(t *testing.T) {
 					t.Fatalf("ProcessUpdate(%s) error = %v", command, err)
 				}
 
-				if numWarns, _ := warns.GetWarns(target.Id, chat.Id); numWarns != tt.wantWarns {
+				if numWarns, _ := warns.GetWarnsContext(t.Context(), target.Id, chat.Id); numWarns != tt.wantWarns {
 					t.Fatalf("%s numWarns = %d, want %d", command, numWarns, tt.wantWarns)
 				}
 				deletes := client.callsFor("deleteMessage")
@@ -360,7 +360,7 @@ func TestRemoveWarnAndResetWarnsCommands(t *testing.T) {
 	if err := warnsModule.removeWarn(bot, removeCtx); err != ext.EndGroups {
 		t.Fatalf("removeWarn() error = %v, want EndGroups", err)
 	}
-	if numWarns, _ := warns.GetWarns(target.Id, chat.Id); numWarns != 0 {
+	if numWarns, _ := warns.GetWarnsContext(t.Context(), target.Id, chat.Id); numWarns != 0 {
 		t.Fatalf("numWarns after remove = %d, want 0", numWarns)
 	}
 
@@ -370,7 +370,7 @@ func TestRemoveWarnAndResetWarnsCommands(t *testing.T) {
 	if err := warnsModule.resetWarns(bot, resetCtx); err != ext.EndGroups {
 		t.Fatalf("resetWarns() error = %v, want EndGroups", err)
 	}
-	if numWarns, _ := warns.GetWarns(target.Id, chat.Id); numWarns != 0 {
+	if numWarns, _ := warns.GetWarnsContext(t.Context(), target.Id, chat.Id); numWarns != 0 {
 		t.Fatalf("numWarns after reset = %d, want 0", numWarns)
 	}
 }
@@ -490,7 +490,7 @@ func TestRmWarnButtonRemovesWarning(t *testing.T) {
 	if err := warnsModule.rmWarnButton(bot, ctx); err != ext.EndGroups {
 		t.Fatalf("rmWarnButton() error = %v, want EndGroups", err)
 	}
-	if numWarns, _ := warns.GetWarns(target.Id, chat.Id); numWarns != 0 {
+	if numWarns, _ := warns.GetWarnsContext(t.Context(), target.Id, chat.Id); numWarns != 0 {
 		t.Fatalf("numWarns after callback remove = %d, want 0", numWarns)
 	}
 	if calls := client.callsFor("answerCallbackQuery"); len(calls) != 1 {

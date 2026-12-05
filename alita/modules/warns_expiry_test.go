@@ -59,7 +59,7 @@ func TestSetWarnTimeStoresExpiry(t *testing.T) {
 	}
 	assertExpiry := func(text string, want int) {
 		t.Helper()
-		if got := warns.GetWarnSetting(chat.Id).WarnExpiry; got != want {
+		if got := warns.GetWarnSettingContext(t.Context(), chat.Id).WarnExpiry; got != want {
 			t.Fatalf("after %q: expiry = %d, want %d", text, got, want)
 		}
 	}

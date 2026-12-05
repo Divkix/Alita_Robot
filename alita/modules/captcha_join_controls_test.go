@@ -37,7 +37,7 @@ func TestCaptchaJoinCommandShowsStateAndStaysIndependent(t *testing.T) {
 				if err := captchaModule.captchaJoinCommand(f.bot, ctx); err != nil {
 					t.Fatalf("captchajoin%q error = %v", step.arg, err)
 				}
-				settings, err := captcha.GetCaptchaSettings(f.chat.Id)
+				settings, err := captcha.GetCaptchaSettingsContext(t.Context(), f.chat.Id)
 				if err != nil || settings == nil {
 					t.Fatalf("GetCaptchaSettings() = (%+v, %v)", settings, err)
 				}
@@ -80,11 +80,11 @@ func TestCaptchaJoinCommandInPMTargetsNamedGroupAndRefusesMember(t *testing.T) {
 	LoadCaptcha(dispatcher)
 
 	processPM(t, dispatcher, f, f.admin.Id, "/captchajoin @fixturegroup on")
-	settings, err := captcha.GetCaptchaSettings(f.chat.Id)
+	settings, err := captcha.GetCaptchaSettingsContext(t.Context(), f.chat.Id)
 	if err != nil || settings == nil || !settings.JoinRequests {
 		t.Fatalf("named group settings = (%+v, %v), want join captcha enabled", settings, err)
 	}
-	other, err := captcha.GetCaptchaSettings(connected)
+	other, err := captcha.GetCaptchaSettingsContext(t.Context(), connected)
 	if err != nil || other == nil || other.JoinRequests {
 		t.Fatalf("connected group settings = (%+v, %v), want unchanged", other, err)
 	}
@@ -99,7 +99,7 @@ func TestCaptchaJoinCommandInPMTargetsNamedGroupAndRefusesMember(t *testing.T) {
 	}
 
 	processPM(t, dispatcher, f, f.member.Id, "/captchajoin @fixturegroup off")
-	settings, err = captcha.GetCaptchaSettings(f.chat.Id)
+	settings, err = captcha.GetCaptchaSettingsContext(t.Context(), f.chat.Id)
 	if err != nil || settings == nil || !settings.JoinRequests {
 		t.Fatalf("member changed settings: (%+v, %v)", settings, err)
 	}
@@ -117,7 +117,7 @@ func TestCaptchaJoinDispatcherUsesAdminGate(t *testing.T) {
 	if err := dispatcher.ProcessUpdate(f.bot, memberCtx.Update, nil); err != nil {
 		t.Fatalf("member /captchajoin error = %v", err)
 	}
-	settings, err := captcha.GetCaptchaSettings(f.chat.Id)
+	settings, err := captcha.GetCaptchaSettingsContext(t.Context(), f.chat.Id)
 	if err != nil || settings == nil || settings.JoinRequests {
 		t.Fatalf("member enabled join captcha: (%+v, %v)", settings, err)
 	}
@@ -128,7 +128,7 @@ func TestCaptchaJoinDispatcherUsesAdminGate(t *testing.T) {
 	if err := dispatcher.ProcessUpdate(f.bot, adminCtx.Update, nil); err != nil {
 		t.Fatalf("admin /captchajoin error = %v", err)
 	}
-	settings, err = captcha.GetCaptchaSettings(f.chat.Id)
+	settings, err = captcha.GetCaptchaSettingsContext(t.Context(), f.chat.Id)
 	if err != nil || settings == nil || !settings.JoinRequests {
 		t.Fatalf("admin did not enable join captcha: (%+v, %v)", settings, err)
 	}

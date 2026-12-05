@@ -418,16 +418,11 @@ func IsBotAdmin(b *gotgbot.Bot, ctx *ext.Context, chat *gotgbot.Chat) bool {
 	return mem.Status == "administrator"
 }
 
-// CanInvite reports whether the invite link may be shared: the chat is public,
-// or the bot and the sender both hold the invite right.
-func CanInvite(b *gotgbot.Bot, ctx *ext.Context, chat *gotgbot.Chat, msg *gotgbot.Message) bool {
-	allowed, _ := CanInviteAnswered(b, ctx, chat, msg)
-	return allowed
-}
-
-// CanInviteAnswered is CanInvite that also reports whether the check already
-// answered the sender: answered is true only when an anonymous admin was sent
-// the proof keyboard, so the caller must not send a refusal on top of it.
+// CanInviteAnswered reports whether the invite link may be shared: the chat is
+// public, or the bot and the sender both hold the invite right. It also
+// reports whether the check already answered the sender: answered is true only
+// when an anonymous admin was sent the proof keyboard, so the caller must not
+// send a refusal on top of it.
 func CanInviteAnswered(b *gotgbot.Bot, ctx *ext.Context, chat *gotgbot.Chat, msg *gotgbot.Message) (allowed, answered bool) {
 	chat = extractChatFromContext(ctx, chat)
 	if chat == nil {

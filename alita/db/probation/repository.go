@@ -75,24 +75,12 @@ func SetBlocked(chatID int64, links, forwards, media bool) error {
 	return upsert(chatID, map[string]any{"block_links": links, "block_forwards": forwards, "block_media": media})
 }
 
-// Block kinds, as /probation block and SetBlock take them.
+// Block kinds, as /probation block takes them.
 const (
 	BlockLinks    = "links"
 	BlockForwards = "forwards"
 	BlockMedia    = "media"
 )
-
-// ErrInvalidBlock is returned for a block kind other than links, forwards or media.
-var ErrInvalidBlock = errors.New("probation: invalid block kind")
-
-// SetBlock blocks or allows one kind, keeping the other two.
-func SetBlock(chatID int64, kind string, on bool) error {
-	switch kind {
-	case BlockLinks, BlockForwards, BlockMedia:
-		return upsert(chatID, map[string]any{"block_" + kind: on})
-	}
-	return ErrInvalidBlock
-}
 
 // SetNotice turns the one notice per chat a member gets on a deletion on or off.
 func SetNotice(chatID int64, on bool) error {

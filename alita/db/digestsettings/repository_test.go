@@ -30,7 +30,7 @@ func newDigestChat(t *testing.T) int64 {
 
 func mustGetSettings(t *testing.T, chatID int64) *models.DigestSettings {
 	t.Helper()
-	settings, err := Get(chatID)
+	settings, err := GetContext(t.Context(), chatID)
 	if err != nil {
 		t.Fatalf("Get(%d) error = %v", chatID, err)
 	}

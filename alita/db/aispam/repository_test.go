@@ -33,21 +33,21 @@ func TestAISpamEnabledRoundTrip(t *testing.T) {
 	chatID := time.Now().UnixNano()
 	cleanupChat(t, chatID)
 
-	if IsAISpamEnabled(chatID) {
+	if IsAISpamEnabledContext(t.Context(), chatID) {
 		t.Fatal("missing row = enabled, want disabled")
 	}
 
 	if err := SetAISpamEnabled(chatID, true); err != nil {
 		t.Fatalf("SetAISpamEnabled(true) error = %v", err)
 	}
-	if !IsAISpamEnabled(chatID) {
+	if !IsAISpamEnabledContext(t.Context(), chatID) {
 		t.Fatal("after enable = disabled, want enabled")
 	}
 
 	if err := SetAISpamEnabled(chatID, false); err != nil {
 		t.Fatalf("SetAISpamEnabled(false) error = %v", err)
 	}
-	if IsAISpamEnabled(chatID) {
+	if IsAISpamEnabledContext(t.Context(), chatID) {
 		t.Fatal("after disable = enabled, want disabled")
 	}
 

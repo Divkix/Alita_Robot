@@ -10,7 +10,7 @@ import (
 
 func mustAddMembers(t *testing.T, rows ...models.ChatMemberDailyStat) {
 	t.Helper()
-	if err := Add(Batch{Members: rows}); err != nil {
+	if err := AddContext(t.Context(), Batch{Members: rows}); err != nil {
 		t.Fatalf("Add(members %v) error = %v", rows, err)
 	}
 }

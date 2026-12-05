@@ -61,13 +61,6 @@ func (r *helpRegistry) setEnabled(name string, enabled bool) {
 	delete(r.enabled, name)
 }
 
-// isEnabled reports whether name appears in the /help menu.
-func (r *helpRegistry) isEnabled(name string) bool {
-	r.mu.RLock()
-	defer r.mu.RUnlock()
-	return r.enabled[name]
-}
-
 // enabledModules lists the enabled module names in sorted order.
 func (r *helpRegistry) enabledModules() []string {
 	r.mu.RLock()

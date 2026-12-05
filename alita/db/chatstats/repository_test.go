@@ -22,7 +22,7 @@ func testChatID(t *testing.T) int64 {
 
 func mustAddDaily(t *testing.T, rows ...models.ChatDailyStat) {
 	t.Helper()
-	if err := AddDaily(rows); err != nil {
+	if err := AddContext(t.Context(), Batch{Daily: rows}); err != nil {
 		t.Fatalf("AddDaily(%v) error = %v", rows, err)
 	}
 }
@@ -104,7 +104,7 @@ func TestDeleteBeforeKeepsRowsInsideRetention(t *testing.T) {
 
 func TestAddDailyEmptyTouchesNothing(t *testing.T) {
 	chatID := testChatID(t)
-	if err := AddDaily(nil); err != nil {
+	if err := AddContext(t.Context(), Batch{Daily: nil}); err != nil {
 		t.Fatalf("AddDaily(nil) error = %v", err)
 	}
 	if rows := mustGetRange(t, chatID, "0000-01-01", "9999-12-31"); len(rows) != 0 {
@@ -162,12 +162,12 @@ func TestAddDailyBatchesLargeFlush(t *testing.T) {
 	day := "2026-10-21"
 	rows := dailyRows(base, chats, day)
 
-	if err := AddDaily(rows); err != nil {
+	if err := AddContext(t.Context(), Batch{Daily: rows}); err != nil {
 		t.Fatalf("first AddDaily(%d rows) error = %v", len(rows), err)
 	}
 	assertDailyRows(t, base, chats, 1, day)
 
-	if err := AddDaily(rows); err != nil {
+	if err := AddContext(t.Context(), Batch{Daily: rows}); err != nil {
 		t.Fatalf("second AddDaily(%d rows) error = %v", len(rows), err)
 	}
 	assertDailyRows(t, base, chats, 2, day)
@@ -179,7 +179,7 @@ func TestAddDailyBatchesLargeFlush(t *testing.T) {
 func TestAddDailyFlushPastBindParameterLimit(t *testing.T) {
 	const chats = 7000
 	base := testChatID(t)
-	if err := AddDaily(dailyRows(base, chats, "2026-10-22")); err != nil {
+	if err := AddContext(t.Context(), Batch{Daily: dailyRows(base, chats, "2026-10-22")}); err != nil {
 		t.Fatalf("AddDaily(%d rows) error = %v", chats, err)
 	}
 	assertDailyRows(t, base, chats, 1, "2026-10-22")

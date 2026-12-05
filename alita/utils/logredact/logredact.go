@@ -103,12 +103,6 @@ func RegisterSecret(values ...string) {
 	slices.SortFunc(registry.secrets, func(a, b string) int { return len(b) - len(a) })
 }
 
-func reset() {
-	registry.mu.Lock()
-	defer registry.mu.Unlock()
-	registry.secrets = nil
-}
-
 func Scrub(s string) string {
 	if s == "" {
 		return s

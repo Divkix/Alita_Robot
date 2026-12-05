@@ -32,7 +32,7 @@ var testNow = time.Date(2099, 3, 10, 9, 0, 0, 0, time.UTC)
 func newActiveChat(t *testing.T, day string) int64 {
 	t.Helper()
 	chatID := -(time.Now().UnixNano() + chatSeq.Add(1))
-	if err := chatstats.AddDaily([]models.ChatDailyStat{{ChatID: chatID, Day: day, Messages: 1}}); err != nil {
+	if err := chatstats.AddContext(t.Context(), chatstats.Batch{Daily: []models.ChatDailyStat{{ChatID: chatID, Day: day, Messages: 1}}}); err != nil {
 		t.Fatalf("AddDaily() error = %v", err)
 	}
 	t.Cleanup(func() {

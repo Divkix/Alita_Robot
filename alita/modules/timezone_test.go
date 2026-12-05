@@ -26,7 +26,7 @@ func pinTimezoneNow(t *testing.T) {
 // timezoneOf is the timezone chatID is on, read as features read it.
 func timezoneOf(t *testing.T, chatID int64) string {
 	t.Helper()
-	name, err := chattz.Name(chatID)
+	name, err := chattz.NameContext(t.Context(), chatID)
 	if err != nil {
 		t.Fatalf("chattz.Name(%d) error = %v", chatID, err)
 	}

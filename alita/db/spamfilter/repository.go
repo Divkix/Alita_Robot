@@ -323,15 +323,6 @@ func List(ctx context.Context, chatID int64) ([]models.SpamSample, error) {
 		})
 }
 
-// Get returns one sample, or gorm.ErrRecordNotFound.
-func Get(id int64) (*models.SpamSample, error) {
-	sample := &models.SpamSample{}
-	if err := db.DB.Where("id = ?", id).Take(sample).Error; err != nil {
-		return nil, err
-	}
-	return sample, nil
-}
-
 // Delete removes the chat's sample id, of either label, and reports whether
 // there was one. Another chat's sample is never removed.
 func Delete(chatID, id int64) (bool, error) {

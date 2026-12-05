@@ -18,7 +18,7 @@ func warnCaller(t *testing.T, f adminChatFixture, reason string) int {
 	if err := warnsModule.warnUser(f.bot, ctx); err != ext.EndGroups {
 		t.Fatalf("warnUser() error = %v, want EndGroups", err)
 	}
-	if n, _ := warns.GetWarns(f.member.Id, f.chat.Id); n != 1 {
+	if n, _ := warns.GetWarnsContext(t.Context(), f.member.Id, f.chat.Id); n != 1 {
 		t.Fatalf("caller warns = %d, want 1", n)
 	}
 	return len(f.client.callsFor("sendMessage"))

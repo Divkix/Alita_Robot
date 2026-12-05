@@ -64,14 +64,6 @@ func TestAdminCacheRoundTripWithMemoryStore(t *testing.T) {
 	}
 }
 
-func TestClearAllCachesFailsWithoutRedis(t *testing.T) {
-	withMemoryMarshaler(t)
-
-	if err := ClearAllCaches(); err == nil {
-		t.Fatal("ClearAllCaches() error = nil, want redis client not initialized")
-	}
-}
-
 func TestIsChatRestrictedAllowsMalformedAndStaleEntriesWithMemoryStore(t *testing.T) {
 	withMemoryMarshaler(t)
 
@@ -79,7 +71,7 @@ func TestIsChatRestrictedAllowsMalformedAndStaleEntriesWithMemoryStore(t *testin
 	if err := GetMarshal().Set(Context, restrictedChatKey(malformedChatID), "not-a-timestamp"); err != nil {
 		t.Fatalf("cache set malformed: %v", err)
 	}
-	if IsChatRestricted(malformedChatID) {
+	if restricted, _ := IsChatRestrictedState(malformedChatID); restricted {
 		t.Fatal("IsChatRestricted(malformed timestamp) = true, want false")
 	}
 
@@ -88,7 +80,7 @@ func TestIsChatRestrictedAllowsMalformedAndStaleEntriesWithMemoryStore(t *testin
 	if err := GetMarshal().Set(Context, restrictedChatKey(staleChatID), stale); err != nil {
 		t.Fatalf("cache set stale: %v", err)
 	}
-	if IsChatRestricted(staleChatID) {
+	if restricted, _ := IsChatRestrictedState(staleChatID); restricted {
 		t.Fatal("IsChatRestricted(stale timestamp without Redis lock) = true, want false")
 	}
 }

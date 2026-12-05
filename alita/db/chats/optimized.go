@@ -87,10 +87,6 @@ func GetChatUsersContext(ctx context.Context, chatID int64) (models.Int64Array, 
 	return users, nil
 }
 
-func GetChatUsersCached(chatID int64) (models.Int64Array, error) {
-	return GetChatUsersCachedContext(context.Background(), chatID)
-}
-
 func GetChatUsersCachedContext(ctx context.Context, chatID int64) (models.Int64Array, error) {
 	return loadChatCache(ctx, ChatUsersProjection.Key(chatID), chatID, GetChatUsersContext)
 }

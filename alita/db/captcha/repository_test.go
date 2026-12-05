@@ -37,6 +37,11 @@ func ensureCaptchaParents(t *testing.T, userID, chatID int64) {
 	})
 }
 
+// DeleteStoredMessagesForAttempt deletes the messages stored for attemptID.
+func DeleteStoredMessagesForAttempt(attemptID uint) error {
+	return db.DB.Where("attempt_id = ?", attemptID).Delete(&dbmodels.StoredMessages{}).Error
+}
+
 func TestDeleteCaptchaAttemptByIDAtomicSingleClaim(t *testing.T) {
 	skipIfNoDb(t)
 
@@ -143,7 +148,7 @@ func TestCaptchaSettingsCacheInvalidation(t *testing.T) {
 		}
 	})
 
-	settings, err := GetCaptchaSettings(chatID)
+	settings, err := GetCaptchaSettingsContext(t.Context(), chatID)
 	if err != nil {
 		t.Fatalf("GetCaptchaSettings() error = %v", err)
 	}
@@ -167,7 +172,7 @@ func TestCaptchaSettingsCacheInvalidation(t *testing.T) {
 		}
 	}
 
-	settings, err = GetCaptchaSettings(chatID)
+	settings, err = GetCaptchaSettingsContext(t.Context(), chatID)
 	if err != nil {
 		t.Fatalf("GetCaptchaSettings() after enable error = %v", err)
 	}
@@ -178,7 +183,7 @@ func TestCaptchaSettingsCacheInvalidation(t *testing.T) {
 	if err := SetCaptchaEnabled(chatID, "Captcha Chat", false); err != nil {
 		t.Fatalf("SetCaptchaEnabled(false) error = %v", err)
 	}
-	settings, err = GetCaptchaSettings(chatID)
+	settings, err = GetCaptchaSettingsContext(t.Context(), chatID)
 	if err != nil {
 		t.Fatalf("GetCaptchaSettings() after disable error = %v", err)
 	}
@@ -189,7 +194,7 @@ func TestCaptchaSettingsCacheInvalidation(t *testing.T) {
 	if err := SetCaptchaMode(chatID, "Captcha Chat", "text"); err != nil {
 		t.Fatalf("SetCaptchaMode() error = %v", err)
 	}
-	settings, err = GetCaptchaSettings(chatID)
+	settings, err = GetCaptchaSettingsContext(t.Context(), chatID)
 	if err != nil {
 		t.Fatalf("GetCaptchaSettings() after mode change error = %v", err)
 	}
@@ -200,7 +205,7 @@ func TestCaptchaSettingsCacheInvalidation(t *testing.T) {
 	if err := SetCaptchaTimeout(chatID, "Captcha Chat", 5); err != nil {
 		t.Fatalf("SetCaptchaTimeout() error = %v", err)
 	}
-	settings, err = GetCaptchaSettings(chatID)
+	settings, err = GetCaptchaSettingsContext(t.Context(), chatID)
 	if err != nil {
 		t.Fatalf("GetCaptchaSettings() after timeout change error = %v", err)
 	}
@@ -211,7 +216,7 @@ func TestCaptchaSettingsCacheInvalidation(t *testing.T) {
 	if err := SetCaptchaMaxAttempts(chatID, "Captcha Chat", 3); err != nil {
 		t.Fatalf("SetCaptchaMaxAttempts() error = %v", err)
 	}
-	settings, err = GetCaptchaSettings(chatID)
+	settings, err = GetCaptchaSettingsContext(t.Context(), chatID)
 	if err != nil {
 		t.Fatalf("GetCaptchaSettings() after max_attempts change error = %v", err)
 	}
@@ -222,7 +227,7 @@ func TestCaptchaSettingsCacheInvalidation(t *testing.T) {
 	if err := SetCaptchaFailureAction(chatID, "Captcha Chat", "ban"); err != nil {
 		t.Fatalf("SetCaptchaFailureAction() error = %v", err)
 	}
-	settings, err = GetCaptchaSettings(chatID)
+	settings, err = GetCaptchaSettingsContext(t.Context(), chatID)
 	if err != nil {
 		t.Fatalf("GetCaptchaSettings() after failure_action change error = %v", err)
 	}
@@ -350,6 +355,9 @@ func TestCaptchaMutedUsers_CleanupExpired(t *testing.T) {
 	if err := CreateMutedUser(userID, chatID, pastTime); err != nil {
 		t.Fatalf("CreateMutedUser() error = %v", err)
 	}
+	t.Cleanup(func() {
+		_ = DeleteMutedUser(userID, chatID)
+	})
 
 	expired, err := GetUsersToUnmute()
 	if err != nil {
@@ -365,20 +373,6 @@ func TestCaptchaMutedUsers_CleanupExpired(t *testing.T) {
 	}
 	if foundID == 0 {
 		t.Fatalf("muted user (userID=%d, chatID=%d) not found in GetUsersToUnmute() results", userID, chatID)
-	}
-
-	if _, err := DeleteMutedUsersByIDs([]uint{foundID}); err != nil {
-		t.Fatalf("DeleteMutedUsersByIDs() error = %v", err)
-	}
-
-	afterExpired, err := GetUsersToUnmute()
-	if err != nil {
-		t.Fatalf("GetUsersToUnmute() after cleanup error = %v", err)
-	}
-	for _, u := range afterExpired {
-		if u.UserID == userID && u.ChatID == chatID {
-			t.Fatalf("muted user still present after DeleteMutedUsersByIDs()")
-		}
 	}
 }
 
@@ -691,78 +685,6 @@ func TestGetCaptchaAttempt_Expired(t *testing.T) {
 	}
 }
 
-func TestDeleteCaptchaAttempt(t *testing.T) {
-	skipIfNoDb(t)
-
-	base := time.Now().UnixNano()
-	userID := base + 800
-	chatID := base + 801
-
-	created, err := CreateCaptchaAttemptPreMessage(userID, chatID, "33", 5)
-	if err != nil {
-		t.Fatalf("CreateCaptchaAttemptPreMessage() error = %v", err)
-	}
-
-	attempt, err := GetCaptchaAttemptByID(created.ID)
-	if err != nil {
-		t.Fatalf("GetCaptchaAttemptByID() error = %v", err)
-	}
-	if attempt == nil {
-		t.Fatal("expected non-nil attempt before deletion")
-	}
-
-	if err := DeleteCaptchaAttempt(userID, chatID); err != nil {
-		t.Fatalf("DeleteCaptchaAttempt() error = %v", err)
-	}
-
-	attempt, err = GetCaptchaAttemptByID(created.ID)
-	if err != nil {
-		t.Fatalf("GetCaptchaAttemptByID() after delete error = %v", err)
-	}
-	if attempt != nil {
-		t.Fatalf("expected nil after deletion, got %+v", attempt)
-	}
-}
-
-func TestDeleteAllCaptchaAttempts(t *testing.T) {
-	skipIfNoDb(t)
-
-	base := time.Now().UnixNano()
-	chatID := base + 900
-
-	for i := int64(0); i < 3; i++ {
-		_, err := CreateCaptchaAttemptPreMessage(base+1000+i, chatID, fmt.Sprintf("ans%d", i), 5)
-		if err != nil {
-			t.Fatalf("CreateCaptchaAttemptPreMessage() user %d error = %v", i, err)
-		}
-	}
-
-	t.Cleanup(func() {
-		if err := db.DB.Where("chat_id = ?", chatID).Delete(&dbmodels.CaptchaAttempts{}).Error; err != nil {
-			t.Fatalf("cleanup Delete(CaptchaAttempts) error: %v", err)
-		}
-	})
-
-	var count int64
-	if err := db.DB.Model(&dbmodels.CaptchaAttempts{}).Where("chat_id = ?", chatID).Count(&count).Error; err != nil {
-		t.Fatalf("count before delete error = %v", err)
-	}
-	if count != 3 {
-		t.Fatalf("expected 3 attempts, got %d", count)
-	}
-
-	if err := DeleteAllCaptchaAttempts(chatID); err != nil {
-		t.Fatalf("DeleteAllCaptchaAttempts() error = %v", err)
-	}
-
-	if err := db.DB.Model(&dbmodels.CaptchaAttempts{}).Where("chat_id = ?", chatID).Count(&count).Error; err != nil {
-		t.Fatalf("count after delete error = %v", err)
-	}
-	if count != 0 {
-		t.Fatalf("expected 0 attempts after delete, got %d", count)
-	}
-}
-
 func TestStoreMessageForCaptchaAndGetStoredMessagesForUser(t *testing.T) {
 	skipIfNoDb(t)
 
@@ -819,54 +741,6 @@ func TestStoreMessageForCaptchaAndGetStoredMessagesForUser(t *testing.T) {
 	}
 	if seen != 3 || len(expectedContents) != 0 {
 		t.Fatalf("expected 3 unique messages, got %d seen, %d missing", seen, len(expectedContents))
-	}
-}
-
-func TestDeleteStoredMessagesForAttempt(t *testing.T) {
-	skipIfNoDb(t)
-
-	base := time.Now().UnixNano()
-	userID := base + 1200
-	chatID := base + 1201
-
-	attempt, err := CreateCaptchaAttemptPreMessage(userID, chatID, "55", 5)
-	if err != nil {
-		t.Fatalf("CreateCaptchaAttemptPreMessage() error = %v", err)
-	}
-	if attempt == nil {
-		t.Fatalf("expected non-nil attempt, got nil")
-	}
-
-	t.Cleanup(func() {
-		if err := db.DB.Where("id = ?", attempt.ID).Delete(&dbmodels.CaptchaAttempts{}).Error; err != nil {
-			t.Fatalf("cleanup Delete(CaptchaAttempts) error: %v", err)
-		}
-	})
-
-	for i := 0; i < 2; i++ {
-		if err := StoreMessageForCaptcha(userID, chatID, attempt.ID, 1, fmt.Sprintf("msg%d", i), "", ""); err != nil {
-			t.Fatalf("StoreMessageForCaptcha() msg %d error = %v", i, err)
-		}
-	}
-
-	messages, err := GetStoredMessagesForAttempt(attempt.ID)
-	if err != nil {
-		t.Fatalf("GetStoredMessagesForAttempt() error = %v", err)
-	}
-	if len(messages) != 2 {
-		t.Fatalf("before delete: expected 2 messages, got %d", len(messages))
-	}
-
-	if err := DeleteStoredMessagesForAttempt(attempt.ID); err != nil {
-		t.Fatalf("DeleteStoredMessagesForAttempt() error = %v", err)
-	}
-
-	messages, err = GetStoredMessagesForAttempt(attempt.ID)
-	if err != nil {
-		t.Fatalf("GetStoredMessagesForAttempt() after delete error = %v", err)
-	}
-	if len(messages) != 0 {
-		t.Fatalf("after delete: expected 0 messages, got %d", len(messages))
 	}
 }
 
@@ -1109,7 +983,7 @@ func TestSetCaptchaMaxAttemptsRange(t *testing.T) {
 		if err := SetCaptchaMaxAttempts(chatID, "Captcha Chat", attempts); err != nil {
 			t.Fatalf("SetCaptchaMaxAttempts(%d) error = %v", attempts, err)
 		}
-		settings, err := GetCaptchaSettings(chatID)
+		settings, err := GetCaptchaSettingsContext(t.Context(), chatID)
 		if err != nil {
 			t.Fatalf("GetCaptchaSettings() error = %v", err)
 		}
@@ -1170,22 +1044,6 @@ func TestCaptchaAttempt_BulkAndExpiryQueries(t *testing.T) {
 	}
 	if !containsCaptchaAttemptID(allAttempts, expired.ID) || !containsCaptchaAttemptID(allAttempts, active.ID) {
 		t.Fatalf("GetAllPendingCaptchaAttempts() missing expected attempts")
-	}
-
-	deleted, err := DeleteCaptchaAttemptsByIDs([]uint{})
-	if err != nil {
-		t.Fatalf("DeleteCaptchaAttemptsByIDs(empty) error = %v", err)
-	}
-	if deleted != 0 {
-		t.Fatalf("DeleteCaptchaAttemptsByIDs(empty) deleted = %d, want 0", deleted)
-	}
-
-	deleted, err = DeleteCaptchaAttemptsByIDs([]uint{expired.ID, active.ID})
-	if err != nil {
-		t.Fatalf("DeleteCaptchaAttemptsByIDs() error = %v", err)
-	}
-	if deleted != 2 {
-		t.Fatalf("DeleteCaptchaAttemptsByIDs() deleted = %d, want 2", deleted)
 	}
 }
 

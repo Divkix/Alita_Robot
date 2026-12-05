@@ -61,19 +61,6 @@ func ListForChat(chatID int64, since time.Time, limit int) ([]models.ModerationE
 	return rows, nil
 }
 
-// ListForTarget returns a target's events from since on, newest first.
-func ListForTarget(userID int64, since time.Time) ([]models.ModerationEvent, error) {
-	var rows []models.ModerationEvent
-	err := db.DB.
-		Where("target_user_id = ? AND created_at >= ?", userID, since.UTC()).
-		Order("created_at DESC, id DESC").
-		Find(&rows).Error
-	if err != nil {
-		return nil, fmt.Errorf("list moderation events for target: %w", err)
-	}
-	return rows, nil
-}
-
 // ReputationSignal is the shared reputation aggregate for one user: how many
 // distinct chats banned or kicked them since (inclusive), and whether a human
 // unban in the same window reverses one of those removals. An unban counts

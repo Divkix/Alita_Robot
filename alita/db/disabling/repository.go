@@ -103,10 +103,6 @@ func GetChatDisabledCMDsCachedContext(ctx context.Context, chatId int64) []strin
 	return result
 }
 
-func IsCommandDisabled(chatId int64, cmd string) bool {
-	return slices.Contains(GetChatDisabledCMDsCached(chatId), cmd)
-}
-
 func invalidateDisabledCommandsCache(chatID int64) {
 	cache.DeleteCache(DisabledCommandsProjection.Key(chatID))
 }

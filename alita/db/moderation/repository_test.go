@@ -180,43 +180,6 @@ func TestListForChatReturnsNewestFirstInsideTheCutoff(t *testing.T) {
 	}
 }
 
-func TestListForTargetReturnsNewestFirstInsideTheCutoff(t *testing.T) {
-	target := int64(424242)
-	otherTarget := int64(434343)
-	firstChatID := newEventChat()
-	secondChatID := newEventChat()
-	deleteEventsFor(t, firstChatID)
-	deleteEventsFor(t, secondChatID)
-	now := time.Now().UTC()
-	for _, ev := range []models.ModerationEvent{
-		{ChatId: firstChatID, ActorId: 1, TargetUserId: target, Action: models.ModerationActionBan, CreatedAt: now.Add(-48 * time.Hour)},
-		{ChatId: secondChatID, ActorId: 1, TargetUserId: target, Action: models.ModerationActionKick, CreatedAt: now.Add(-2 * time.Hour)},
-		{ChatId: firstChatID, ActorId: 1, TargetUserId: target, Action: models.ModerationActionMute, CreatedAt: now.Add(-time.Hour)},
-		{ChatId: secondChatID, ActorId: 1, TargetUserId: otherTarget, Action: models.ModerationActionBan, CreatedAt: now.Add(-time.Hour)},
-	} {
-		recordEvent(t, ev)
-	}
-
-	rows, err := ListForTarget(target, now.Add(-24*time.Hour))
-	if err != nil {
-		t.Fatalf("ListForTarget() error = %v", err)
-	}
-	if len(rows) != 2 {
-		t.Fatalf("ListForTarget() returned %d events, want the 2 inside the cutoff", len(rows))
-	}
-	if rows[0].ChatId != firstChatID || rows[0].Action != models.ModerationActionMute {
-		t.Fatalf("ListForTarget() first row = %+v, want the newest event of the first chat", rows[0])
-	}
-	if rows[1].ChatId != secondChatID || rows[1].Action != models.ModerationActionKick {
-		t.Fatalf("ListForTarget() second row = %+v, want the older event of the second chat", rows[1])
-	}
-	for _, row := range rows {
-		if row.TargetUserId != target {
-			t.Fatalf("ListForTarget() returned target %d, want only %d", row.TargetUserId, target)
-		}
-	}
-}
-
 // CountForChat is what the digest reports: the number of actions in the
 // window and the action that happened most often, ties settled by name.
 func TestCountForChatCountsInsideTheWindowAndPicksTheTopAction(t *testing.T) {

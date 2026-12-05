@@ -28,9 +28,9 @@ import (
 // limit on both PostgreSQL and SQLite.
 const dailyStatBatchSize = 500
 
-// Batch is one flush's counters. Add writes all of it in one transaction: the
-// flush puts the whole batch back when the write fails, so a partial commit
-// would count the committed part twice on the retry.
+// Batch is one flush's counters. AddContext writes all of it in one
+// transaction: the flush puts the whole batch back when the write fails, so a
+// partial commit would count the committed part twice on the retry.
 type Batch struct {
 	Daily   []models.ChatDailyStat
 	Hourly  []models.ChatHourlyStat
@@ -39,18 +39,6 @@ type Batch struct {
 
 func (b Batch) empty() bool {
 	return len(b.Daily) == 0 && len(b.Hourly) == 0 && len(b.Members) == 0
-}
-
-// AddDaily adds each row's counters to its (chat_id, day) row. It is Add with
-// daily rows only.
-func AddDaily(rows []models.ChatDailyStat) error {
-	return Add(Batch{Daily: rows})
-}
-
-// Add adds every row's counters to the row with the same key, without a
-// deadline. It is AddContext with a background context.
-func Add(batch Batch) error {
-	return AddContext(context.Background(), batch)
 }
 
 // AddContext adds every row's counters to the row with the same key. The

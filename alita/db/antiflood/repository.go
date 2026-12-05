@@ -14,10 +14,6 @@ import (
 	"github.com/divkix/Alita_Robot/alita/db/models"
 )
 
-func GetFlood(chatID int64) *models.AntifloodSettings {
-	return GetFloodContext(context.Background(), chatID)
-}
-
 func GetFloodContext(ctx context.Context, chatID int64) (floodSrc *models.AntifloodSettings) {
 	floodSrc, err := GetAntifloodSettingsCachedContext(ctx, chatID)
 	if err != nil {
@@ -32,8 +28,8 @@ func GetFloodContext(ctx context.Context, chatID int64) (floodSrc *models.Antifl
 
 // upsertChatFields writes the supplied columns atomically, creating the row
 // when missing. A created row starts with flood_limit 0 (disabled) instead of
-// the column default 5, so only SetFlood can turn antiflood on. The insert
-// goes through a map because GORM replaces a zero struct field with its
+// the column default 5, so only SetFloodContext can turn antiflood on. The
+// insert goes through a map because GORM replaces a zero struct field with its
 // `default` tag on create.
 func upsertChatFields(ctx context.Context, chatID int64, fields map[string]any) error {
 	columns := make([]string, 0, len(fields)+1)
@@ -59,10 +55,6 @@ func upsertChatFields(ctx context.Context, chatID int64, fields map[string]any) 
 	return nil
 }
 
-func SetFlood(chatID int64, limit int) error {
-	return SetFloodContext(context.Background(), chatID, limit)
-}
-
 func SetFloodContext(ctx context.Context, chatID int64, limit int) error {
 	floodSrc, err := GetAntifloodSettingsCachedContext(ctx, chatID)
 	if err != nil {
@@ -74,12 +66,8 @@ func SetFloodContext(ctx context.Context, chatID int64, limit int) error {
 	}
 
 	// Update only flood_limit: writing back the cached action would clobber a
-	// concurrent SetFloodMode with a stale value.
+	// concurrent SetFloodModeContext with a stale value.
 	return upsertChatFields(ctx, chatID, map[string]any{"flood_limit": limit})
-}
-
-func SetFloodMode(chatID int64, mode string, actionTime int) error {
-	return SetFloodModeContext(context.Background(), chatID, mode, actionTime)
 }
 
 func SetFloodModeContext(ctx context.Context, chatID int64, mode string, actionTime int) error {
@@ -94,10 +82,6 @@ func SetFloodModeContext(ctx context.Context, chatID int64, mode string, actionT
 		return nil
 	}
 	return upsertChatFields(ctx, chatID, map[string]any{"action": mode, "flood_action_time": actionTime})
-}
-
-func SetFloodMsgDel(chatID int64, val bool) error {
-	return SetFloodMsgDelContext(context.Background(), chatID, val)
 }
 
 func SetFloodMsgDelContext(ctx context.Context, chatID int64, val bool) error {

@@ -44,11 +44,6 @@ func MarkChatRestricted(chatID int64) {
 	}
 }
 
-func IsChatRestricted(chatID int64) bool {
-	restricted, _ := IsChatRestrictedState(chatID)
-	return restricted
-}
-
 // IsChatRestrictedState reports whether sends to chatID are suppressed and
 // whether a restriction flag was actually found. Callers that would otherwise
 // clear the flag after a successful send use flagPresent to skip a second
@@ -115,10 +110,6 @@ func IsChatRestrictedState(chatID int64) (restricted, flagPresent bool) {
 	restrictedCacheHits.Add(1)
 	log.WithField("chat_id", chatID).Debugf("[RestrictedCache] Cache hit — skipping send to restricted chat (since %s)", ts)
 	return true, true
-}
-
-func MarkChatNotRestricted(chatID int64) {
-	MarkChatNotRestrictedIfOlder(chatID, time.Now())
 }
 
 // MarkChatNotRestrictedIfOlder clears the flag only when the recorded restriction

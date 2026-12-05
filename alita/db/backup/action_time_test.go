@@ -41,10 +41,10 @@ func TestImportFloodAndBlacklistActionTime(t *testing.T) {
 					chatID := time.Now().UnixNano()
 					require.NoError(t, chats.EnsureChatInDb(chatID, "import_action_time"))
 					t.Cleanup(func() { cleanupBackupChat(t, chatID) })
-					require.NoError(t, antiflood.SetFloodMode(chatID, "tban", 7200))
+					require.NoError(t, antiflood.SetFloodModeContext(t.Context(), chatID, "tban", 7200))
 					require.NoError(t, blacklists.AddBlacklist(chatID, "spam"))
 					require.NoError(t, blacklists.SetBlacklistAction(chatID, "tban", 7200))
-					_ = antiflood.GetFlood(chatID)
+					_ = antiflood.GetFloodContext(t.Context(), chatID)
 					_ = blacklists.GetBlacklistSettings(chatID)
 
 					settings := map[string]any{"action": tc.action, "limit": 5}
@@ -71,7 +71,7 @@ func TestImportFloodAndBlacklistActionTime(t *testing.T) {
 						assert.Equal(t, tc.action, word.Action)
 						assert.Equal(t, tc.want, word.ActionTime)
 					} else {
-						flood := antiflood.GetFlood(chatID)
+						flood := antiflood.GetFloodContext(t.Context(), chatID)
 						assert.Equal(t, tc.action, flood.Action)
 						assert.Equal(t, tc.want, flood.FloodActionTime)
 					}
@@ -89,10 +89,10 @@ func TestLegacyTimedActionImportsClearDuration(t *testing.T) {
 			chatID := time.Now().UnixNano()
 			require.NoError(t, chats.EnsureChatInDb(chatID, "legacy_action_time"))
 			t.Cleanup(func() { cleanupBackupChat(t, chatID) })
-			require.NoError(t, antiflood.SetFloodMode(chatID, "tmute", 7200))
+			require.NoError(t, antiflood.SetFloodModeContext(t.Context(), chatID, "tmute", 7200))
 			require.NoError(t, blacklists.AddBlacklist(chatID, "spam"))
 			require.NoError(t, blacklists.SetBlacklistAction(chatID, "tmute", 7200))
-			_ = antiflood.GetFlood(chatID)
+			_ = antiflood.GetFloodContext(t.Context(), chatID)
 			_ = blacklists.GetBlacklistSettings(chatID)
 			payloads := map[string]string{
 				BackupModuleAdmin:      `{"antiflood_settings":{"limit":5,"action":"tban"},"blacklist_mode":"tban"}`,
@@ -105,7 +105,7 @@ func TestLegacyTimedActionImportsClearDuration(t *testing.T) {
 			require.NoError(t, err)
 			requireCleanImport(t, chatID, legacy, nil)
 			if module != BackupModuleBlacklists {
-				flood := antiflood.GetFlood(chatID)
+				flood := antiflood.GetFloodContext(t.Context(), chatID)
 				assert.Equal(t, "tban", flood.Action)
 				assert.Zero(t, flood.FloodActionTime)
 			}

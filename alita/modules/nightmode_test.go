@@ -198,7 +198,7 @@ func nightModeFixture(t *testing.T) adminChatFixture {
 
 func nightModeOf(t *testing.T, chatID int64) *models.NightModeSettings {
 	t.Helper()
-	settings, err := nightmode.Get(chatID)
+	settings, err := nightmode.GetContext(t.Context(), chatID)
 	if err != nil {
 		t.Fatalf("nightmode.Get(%d) error = %v", chatID, err)
 	}

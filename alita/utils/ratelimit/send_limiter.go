@@ -3,7 +3,6 @@ package ratelimit
 import (
 	"context"
 	"errors"
-	"math"
 	"net/http"
 	"sync"
 	"time"
@@ -81,16 +80,10 @@ func GlobalSendLimiter() *SendLimiter {
 	return globalSendLimiter
 }
 
-// Wait blocks until the limiter lets one send through or ctx ends, in which
-// case it returns ctx's error and takes no token. It waits out a pause of any
-// length.
-func (l *SendLimiter) Wait(ctx context.Context) error {
-	return l.wait(ctx, math.MaxInt64)
-}
-
-// wait is Wait, except that a pause with more than maxPause left ends it with
-// ErrSendPaused instead of a sleep: one running when it is called, or one
-// that begins while it waits for a token.
+// wait blocks until the limiter lets one send through or ctx ends, in which
+// case it returns ctx's error and takes no token. A pause with more than
+// maxPause left ends it with ErrSendPaused instead of a sleep: one running
+// when it is called, or one that begins while it waits for a token.
 func (l *SendLimiter) wait(ctx context.Context, maxPause time.Duration) error {
 	for {
 		if err := ctx.Err(); err != nil {

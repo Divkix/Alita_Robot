@@ -99,22 +99,6 @@ func withBackupTx(fn func(tx *gorm.DB) ([]string, error)) error {
 	return nil
 }
 
-func ImportModuleData(chatID int64, module string, data interface{}) ([]ImportNotice, error) {
-	var notices []ImportNotice
-	if err := withBackupTx(func(tx *gorm.DB) ([]string, error) {
-		return importModuleData(tx, chatID, module, data, false, &notices)
-	}); err != nil {
-		return nil, err
-	}
-	return notices, nil
-}
-
-func ClearModuleData(chatID int64, module string) error {
-	return withBackupTx(func(tx *gorm.DB) ([]string, error) {
-		return clearModuleData(tx, chatID, module)
-	})
-}
-
 // ExportChatData exports the given modules; botID is as in ExportModuleData.
 func ExportChatData(chatID int64, chatName string, exportedBy int64, modules []string, botID int64) (*BackupFormat, error) {
 	modules, err := checkedModules(modules)

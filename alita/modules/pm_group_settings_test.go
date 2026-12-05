@@ -99,10 +99,10 @@ func TestSettingsCommandsInPMWithGroupChangeThatGroup(t *testing.T) {
 	}{
 		{"locks", "/lock @fixturegroup sticker", nil, func(id int64) any { return locks.IsPermLocked(id, "sticker") }, true},
 		{"nightmode", "/nightmode @fixturegroup 23:00 07:00 media", nil, func(id int64) any {
-			settings, err := nightmode.Get(id)
+			settings, err := nightmode.GetContext(t.Context(), id)
 			return err == nil && settings.Enabled
 		}, true},
-		{"antiflood", "/setflood @fixturegroup 7", nil, func(id int64) any { return antiflood.GetFlood(id).Limit }, 7},
+		{"antiflood", "/setflood @fixturegroup 7", nil, func(id int64) any { return antiflood.GetFloodContext(t.Context(), id).Limit }, 7},
 		{"disabling", "/disable @fixturegroup locks", nil, func(id int64) any { return disabling.IsCommandDisabled(id, "locks") }, true},
 		{"reactions", "/addreaction @fixturegroup hello 👍", nil, func(id int64) any { return reactions.GetReactions(id)["hello"] }, "👍"},
 		{"antiraid", "/raidtime @fixturegroup 2h", nil, func(id int64) any { return antiraid.GetAntiRaidSettings(id).RaidTime }, 7200},
@@ -288,7 +288,7 @@ func TestSettingsCommandsInPMWithGroupRefuseNonAdmin(t *testing.T) {
 		changed func(chatID int64) bool
 	}{
 		{"/lock @fixturegroup sticker", func(id int64) bool { return locks.IsPermLocked(id, "sticker") }},
-		{"/setflood @fixturegroup 7", func(id int64) bool { return antiflood.GetFlood(id).Limit == 7 }},
+		{"/setflood @fixturegroup 7", func(id int64) bool { return antiflood.GetFloodContext(t.Context(), id).Limit == 7 }},
 	} {
 		t.Run(tc.text, func(t *testing.T) {
 			f, connected := pmSettingsFixture(t)

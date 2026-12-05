@@ -122,9 +122,9 @@ func TestCollectSystemStatsPublishesRestrictedCacheStats(t *testing.T) {
 	before := published(c)
 
 	// Two hits and one miss, so swapped counters would fail.
-	cache.IsChatRestricted(restrictedChat)
-	cache.IsChatRestricted(restrictedChat)
-	cache.IsChatRestricted(freeChat)
+	cache.IsChatRestrictedState(restrictedChat)
+	cache.IsChatRestrictedState(restrictedChat)
+	cache.IsChatRestrictedState(freeChat)
 
 	after := published(c)
 	if hits := after.RestrictedChatHits - before.RestrictedChatHits; hits != 2 {

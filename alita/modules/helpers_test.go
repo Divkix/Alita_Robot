@@ -487,3 +487,10 @@ func TestDeepLinkMemberAllowed(t *testing.T) {
 func setHelpKb(registry *helpRegistry, name string, kb [][]gotgbot.InlineKeyboardButton) {
 	registry.helpKbBuilders[name] = func(string) [][]gotgbot.InlineKeyboardButton { return kb }
 }
+
+// isEnabled reports whether name appears in the /help menu.
+func (r *helpRegistry) isEnabled(name string) bool {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	return r.enabled[name]
+}

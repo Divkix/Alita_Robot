@@ -327,14 +327,10 @@ func ExtractQuotes(sentence string, matchQuotes, matchWord bool) (inQuotes, afte
 	return
 }
 
-func ExtractTime(b *gotgbot.Bot, ctx *ext.Context, inputVal string) (banTime int64, timeStr, reason string) {
-	return ExtractTimeAt(b, ctx, inputVal, time.Now().Unix())
-}
-
 // ExtractDuration parses a single duration in the /tban format and returns it
-// in seconds, replying with the same errors as ExtractTime. Unlike ExtractTime
-// it takes no reason, so trailing words are rejected. It returns -1 when the
-// input was rejected.
+// in seconds, replying with the same errors as ExtractTimeAt. Unlike
+// ExtractTimeAt it takes no reason, so trailing words are rejected. It returns
+// -1 when the input was rejected.
 func ExtractDuration(b *gotgbot.Bot, ctx *ext.Context, inputVal string) (seconds int64) {
 	if len(strings.Fields(inputVal)) > 1 {
 		tr := i18n.MustNewTranslator(lang.GetLanguage(ctx))
@@ -352,8 +348,10 @@ func ExtractDuration(b *gotgbot.Bot, ctx *ext.Context, inputVal string) (seconds
 	return untilDate - timeNow
 }
 
-// ExtractTimeAt is ExtractTime for a period starting at timeNow, so the
-// caller can subtract the same instant to get the duration typed.
+// ExtractTimeAt parses a /tban-style duration and the reason after it for a
+// period starting at timeNow, so the caller can subtract the same instant to
+// get the duration typed. On invalid input it replies with the error and
+// returns -1.
 func ExtractTimeAt(b *gotgbot.Bot, ctx *ext.Context, inputVal string, timeNow int64) (banTime int64, timeStr, reason string) {
 	msg := ctx.EffectiveMessage
 

@@ -52,7 +52,7 @@ func connectedPMFixture(t *testing.T) (client *moduleBotClient, bot *gotgbot.Bot
 
 func captchaSettingsOf(t *testing.T, chatID int64) *models.CaptchaSettings {
 	t.Helper()
-	settings, err := captcha.GetCaptchaSettings(chatID)
+	settings, err := captcha.GetCaptchaSettingsContext(t.Context(), chatID)
 	if err != nil {
 		t.Fatalf("GetCaptchaSettings() error = %v", err)
 	}
@@ -336,12 +336,12 @@ func TestAISpamFromPMViaConnection(t *testing.T) {
 	}
 
 	runCommandInPM(t, bot, member, "/aispam off", dispatcher)
-	if !aispam.IsAISpamEnabled(groupA) {
+	if !aispam.IsAISpamEnabledContext(t.Context(), groupA) {
 		t.Fatal("non-admin disabled the group's AI spam filter")
 	}
 
 	runCommandInPM(t, bot, admin, "/aispam off", dispatcher)
-	if aispam.IsAISpamEnabled(groupA) {
+	if aispam.IsAISpamEnabledContext(t.Context(), groupA) {
 		t.Fatal("/aispam off from PM did not change the connected group")
 	}
 	assertNothingSentTo(t, client, groupA)

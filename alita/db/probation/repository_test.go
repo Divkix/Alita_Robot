@@ -120,27 +120,6 @@ func TestSettersAreIndependentAndInvalidateCache(t *testing.T) {
 	}
 }
 
-// SetBlock changes one kind and keeps the others.
-func TestSetBlockChangesOneKind(t *testing.T) {
-	requireDB(t)
-	cache.SetupTestMemoryMarshaler(t)
-	chatID := time.Now().UnixNano()
-	cleanupChat(t, chatID)
-
-	if err := SetBlock(chatID, BlockMedia, true); err != nil {
-		t.Fatal(err)
-	}
-	if err := SetBlock(chatID, BlockLinks, false); err != nil {
-		t.Fatal(err)
-	}
-	if got := mustSettings(t, chatID); got.BlockLinks || !got.BlockForwards || !got.BlockMedia {
-		t.Fatalf("after SetBlock = %+v, want forwards and media only", got)
-	}
-	if err := SetBlock(chatID, "stickers", true); !errors.Is(err, ErrInvalidBlock) {
-		t.Fatalf("SetBlock(stickers) error = %v, want ErrInvalidBlock", err)
-	}
-}
-
 func TestSettersRejectOutOfRangeValues(t *testing.T) {
 	requireDB(t)
 	cache.SetupTestMemoryMarshaler(t)

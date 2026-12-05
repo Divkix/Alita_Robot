@@ -67,7 +67,7 @@ func TestCheckWarnSettings_Defaults(t *testing.T) {
 		_ = db.DB.Where("chat_id = ?", chatID).Delete(&models.Chat{}).Error
 	})
 
-	settings := GetWarnSetting(chatID)
+	settings := GetWarnSettingContext(t.Context(), chatID)
 	if settings == nil {
 		t.Fatalf("GetWarnSetting() returned nil")
 	}
@@ -127,7 +127,7 @@ func TestResetWarns(t *testing.T) {
 	_, _, _ = WarnUser(userID, chatID, models.WarnEntry{Reason: "b"})
 	_, _, _ = WarnUser(userID, chatID, models.WarnEntry{Reason: "c"})
 
-	numBefore, _ := GetWarns(userID, chatID)
+	numBefore, _ := GetWarnsContext(t.Context(), userID, chatID)
 	if numBefore != 3 {
 		t.Fatalf("expected 3 warns before reset, got %d", numBefore)
 	}
@@ -140,7 +140,7 @@ func TestResetWarns(t *testing.T) {
 		t.Fatalf("ResetUserWarns() returned false")
 	}
 
-	numAfter, reasons := GetWarns(userID, chatID)
+	numAfter, reasons := GetWarnsContext(t.Context(), userID, chatID)
 	if numAfter != 0 {
 		t.Fatalf("expected 0 warns after reset, got %d", numAfter)
 	}
@@ -194,7 +194,7 @@ func TestWarnSettingsSetters(t *testing.T) {
 				t.Fatalf("set failed: %v", err)
 			}
 
-			settings := GetWarnSetting(chatID)
+			settings := GetWarnSettingContext(t.Context(), chatID)
 			if !tc.check(settings) {
 				t.Fatalf("expected %s, got %+v", tc.want, settings)
 			}
@@ -305,7 +305,7 @@ func TestSequentialMultipleWarns(t *testing.T) {
 		_, _, _ = WarnUser(userID, chatID, models.WarnEntry{Reason: fmt.Sprintf("reason %d", i)})
 	}
 
-	numWarns, reasons := GetWarns(userID, chatID)
+	numWarns, reasons := GetWarnsContext(t.Context(), userID, chatID)
 	if numWarns != total {
 		t.Fatalf("expected %d warns after sequential inserts, got %d", total, numWarns)
 	}
@@ -362,7 +362,7 @@ func TestWarnUserCreatesSettingsWithDefaultMode(t *testing.T) {
 		_ = db.DB.Where("chat_id = ?", chatID).Delete(&models.Chat{}).Error
 	})
 
-	// WarnUser is the first operation — no prior GetWarnSetting call — so it
+	// WarnUser is the first operation — no prior GetWarnSettingContext call — so it
 	// must create the WarnSettings row itself inside its transaction.
 	_, _, _ = WarnUser(userID, chatID, models.WarnEntry{Reason: "trigger settings creation"})
 
@@ -469,7 +469,7 @@ func TestConcurrentWarnAndRemovePreserveCount(t *testing.T) {
 			t.Fatal("concurrent RemoveWarn() returned false")
 		}
 	}
-	numWarns, reasons := GetWarns(userID, chatID)
+	numWarns, reasons := GetWarnsContext(t.Context(), userID, chatID)
 	if numWarns != operations || len(reasons) != operations {
 		t.Fatalf("warn state = (%d, %d reasons), want (%d, %d)", numWarns, len(reasons), operations, operations)
 	}

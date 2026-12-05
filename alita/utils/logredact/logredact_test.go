@@ -10,6 +10,13 @@ import (
 	"github.com/sirupsen/logrus"
 )
 
+// reset forgets every registered secret.
+func reset() {
+	registry.mu.Lock()
+	defer registry.mu.Unlock()
+	registry.secrets = nil
+}
+
 func TestScrubStructuralPatterns(t *testing.T) {
 	reset()
 	t.Cleanup(reset)

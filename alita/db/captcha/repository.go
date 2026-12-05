@@ -25,10 +25,6 @@ var (
 	ErrCaptchaDisabled      = errors.New("CAPTCHA_DISABLED")
 )
 
-func GetCaptchaSettings(chatID int64) (*models.CaptchaSettings, error) {
-	return GetCaptchaSettingsContext(context.Background(), chatID)
-}
-
 func GetCaptchaSettingsContext(ctx context.Context, chatID int64) (*models.CaptchaSettings, error) {
 	return cache.GetFromCacheOrLoad(ctx, SettingsProjection.Key(chatID), cache.CacheTTLCaptchaSettings, func(ctx context.Context) (*models.CaptchaSettings, error) {
 		settings := &models.CaptchaSettings{}
@@ -182,10 +178,6 @@ func SetCaptchaFailureAction(chatID int64, chatName, action string) error {
 	cache.DeleteCache(SettingsProjection.Key(chatID))
 
 	return nil
-}
-
-func CreateCaptchaAttemptPreMessage(userID, chatID int64, answer string, timeout int) (*models.CaptchaAttempts, error) {
-	return createCaptchaAttemptPreMessage(userID, chatID, answer, timeout, false, nil)
 }
 
 // CreateCaptchaAttemptPreMessageIfEnabled creates userID's challenge in chatID
@@ -405,24 +397,6 @@ func IncrementCaptchaAttempts(
 	return attempt, nil
 }
 
-func DeleteCaptchaAttempt(userID, chatID int64) error {
-	return db.DB.Transaction(func(tx *gorm.DB) error {
-		var ids []uint
-		if err := tx.Model(&models.CaptchaAttempts{}).
-			Where("user_id = ? AND chat_id = ?", userID, chatID).
-			Pluck("id", &ids).Error; err != nil {
-			return err
-		}
-		if len(ids) == 0 {
-			return nil
-		}
-		if err := tx.Where("id IN ?", ids).Delete(&models.CaptchaAttempts{}).Error; err != nil {
-			return err
-		}
-		return tx.Where("attempt_id IN ?", ids).Delete(&models.StoredMessages{}).Error
-	})
-}
-
 func DeleteCaptchaAttemptByIDAtomic(attemptID uint, userID, chatID int64) (bool, error) {
 	deleted, err := deleteCaptchaAttemptAtomic(
 		attemptID,
@@ -513,22 +487,6 @@ func deleteCaptchaAttemptAtomic(
 		deleted = false
 	}
 	return deleted, err
-}
-
-func DeleteAllCaptchaAttempts(chatID int64) error {
-	return db.DB.Transaction(func(tx *gorm.DB) error {
-		var ids []uint
-		if err := tx.Model(&models.CaptchaAttempts{}).Where("chat_id = ?", chatID).Pluck("id", &ids).Error; err != nil {
-			return err
-		}
-		if len(ids) == 0 {
-			return nil
-		}
-		if err := tx.Where("id IN ?", ids).Delete(&models.CaptchaAttempts{}).Error; err != nil {
-			return err
-		}
-		return tx.Where("attempt_id IN ?", ids).Delete(&models.StoredMessages{}).Error
-	})
 }
 
 func UpdateCaptchaAttemptOnRefreshByID(
@@ -654,20 +612,6 @@ func GetStoredMessagesForUser(userID, chatID int64) ([]*models.StoredMessages, e
 	return messages, nil
 }
 
-func DeleteStoredMessagesForAttempt(attemptID uint) error {
-	result := db.DB.Where("attempt_id = ?", attemptID).Delete(&models.StoredMessages{})
-	if result.Error != nil {
-		log.Errorf("[Database][DeleteStoredMessagesForAttempt]: %v", result.Error)
-		return result.Error
-	}
-
-	if result.RowsAffected > 0 {
-		log.Debugf("[Database][DeleteStoredMessagesForAttempt]: Deleted %d stored messages for attempt %d", result.RowsAffected, attemptID)
-	}
-
-	return nil
-}
-
 func DeleteStoredMessagesForUser(userID, chatID int64) error {
 	result := db.DB.Where("user_id = ? AND chat_id = ?", userID, chatID).Delete(&models.StoredMessages{})
 	if result.Error != nil {
@@ -719,26 +663,6 @@ func GetCaptchaAttemptsForChat(chatID int64) ([]*models.CaptchaAttempts, error) 
 		return nil, err
 	}
 	return attempts, nil
-}
-
-func DeleteCaptchaAttemptsByIDs(ids []uint) (int64, error) {
-	if len(ids) == 0 {
-		return 0, nil
-	}
-	var deleted int64
-	err := db.DB.Transaction(func(tx *gorm.DB) error {
-		result := tx.Where("id IN ?", ids).Delete(&models.CaptchaAttempts{})
-		if result.Error != nil {
-			return result.Error
-		}
-		deleted = result.RowsAffected
-		return tx.Where("attempt_id IN ?", ids).Delete(&models.StoredMessages{}).Error
-	})
-	if err != nil {
-		log.Errorf("[Database][DeleteCaptchaAttemptsByIDs]: %v", err)
-		return 0, err
-	}
-	return deleted, nil
 }
 
 func CreateMutedUser(userID, chatID int64, unmuteAt time.Time) error {
@@ -903,28 +827,11 @@ func GetMutedUsersForChat(chatID int64) ([]*models.CaptchaMutedUsers, error) {
 	return users, err
 }
 
-func GetMutedUser(userID, chatID int64) (*models.CaptchaMutedUsers, error) {
-	var user models.CaptchaMutedUsers
-	err := db.DB.Where("user_id = ? AND chat_id = ?", userID, chatID).First(&user).Error
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return nil, nil
-	}
-	return &user, err
-}
-
 // DeleteMutedUser ends the member's captcha hold without a lift: it deletes
 // their scheduled unmute and kept restriction, for an ending that leaves
 // nothing to restore (gone, kicked or banned).
 func DeleteMutedUser(userID, chatID int64) error {
 	return db.DB.Transaction(func(tx *gorm.DB) error { return endHold(tx, userID, chatID) })
-}
-
-func DeleteMutedUsersByIDs(ids []uint) (int64, error) {
-	if len(ids) == 0 {
-		return 0, nil
-	}
-	result := db.DB.Delete(&models.CaptchaMutedUsers{}, ids)
-	return result.RowsAffected, result.Error
 }
 
 func LoadCaptchaStats() (enabledChats, pendingAttempts, mutedUsers int64) {

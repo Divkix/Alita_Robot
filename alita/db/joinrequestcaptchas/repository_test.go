@@ -429,7 +429,7 @@ func TestCaptchaJoinRequestsSettingPersistsFalseAndInvalidatesCache(t *testing.T
 			t.Error(err)
 		}
 	})
-	settings, err := captcha.GetCaptchaSettings(attempt.ChatID)
+	settings, err := captcha.GetCaptchaSettingsContext(t.Context(), attempt.ChatID)
 	if err != nil || settings == nil || settings.JoinRequests || settings.Enabled {
 		t.Fatalf("default settings = (%+v, %v), want both captcha modes off", settings, err)
 	}
@@ -443,7 +443,7 @@ func TestCaptchaJoinRequestsSettingPersistsFalseAndInvalidatesCache(t *testing.T
 		if err := captcha.SetCaptchaJoinRequests(attempt.ChatID, "", enabled); err != nil {
 			t.Fatal(err)
 		}
-		settings, err = captcha.GetCaptchaSettings(attempt.ChatID)
+		settings, err = captcha.GetCaptchaSettingsContext(t.Context(), attempt.ChatID)
 		if err != nil || settings == nil || settings.JoinRequests != enabled || settings.Enabled ||
 			settings.CaptchaMode != "text" || settings.Timeout != 7 {
 			t.Fatalf("settings after toggle %v = (%+v, %v)", enabled, settings, err)
@@ -474,7 +474,7 @@ func TestCaptchaJoinRequestsSettingPersistsFalseAndInvalidatesCache(t *testing.T
 	if err := captcha.SetCaptchaJoinRequests(attempt.ChatID, "", true); !errors.Is(err, failure) {
 		t.Fatalf("setting write error = %v, want %v", err, failure)
 	}
-	settings, err = captcha.GetCaptchaSettings(attempt.ChatID)
+	settings, err = captcha.GetCaptchaSettingsContext(t.Context(), attempt.ChatID)
 	if err != nil || settings == nil || settings.JoinRequests {
 		t.Fatalf("failed setter changed persisted value: (%+v, %v)", settings, err)
 	}

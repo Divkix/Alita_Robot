@@ -150,3 +150,33 @@ func SetRedisClientForTest(t *testing.T, client *redis.Client) {
 		SetCacheState(curMarshal, curManager, previous)
 	})
 }
+
+// SetMarshal replaces the marshaler alone, leaving the manager and the Redis
+// client as they are.
+func SetMarshal(m *marshaler.Marshaler) {
+	marshalMu.Lock()
+	defer marshalMu.Unlock()
+	marshal = m
+}
+
+// GetCacheState returns the marshaler, manager and Redis client together, for
+// a test to restore them with SetCacheState.
+func GetCacheState() (*marshaler.Marshaler, *gocache.Cache[any], *redis.Client) {
+	marshalMu.RLock()
+	defer marshalMu.RUnlock()
+	return marshal, Manager, redisClient
+}
+
+// DisableRedisForTest drops the Redis client, leaving the marshaler, and
+// returns a function restoring it.
+func DisableRedisForTest() (restore func()) {
+	marshalMu.Lock()
+	previous := redisClient
+	redisClient = nil
+	marshalMu.Unlock()
+	return func() {
+		marshalMu.Lock()
+		redisClient = previous
+		marshalMu.Unlock()
+	}
+}

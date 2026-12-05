@@ -59,11 +59,8 @@ var WarnExpiry = &Declaration{
 	write: func(input WriteContext, value any) error { return warns.SetWarnExpiry(input.ChatID, value.(int)) },
 }
 
-// ReadFlood returns a normalized copy without changing the cached or stored row.
-func ReadFlood(chatID int64) *models.AntifloodSettings {
-	return ReadFloodContext(context.Background(), chatID)
-}
-
+// ReadFloodContext returns a normalized copy without changing the cached or
+// stored row.
 func ReadFloodContext(ctx context.Context, chatID int64) *models.AntifloodSettings {
 	row := *antiflood.GetFloodContext(ctx, chatID)
 	row.Limit = FloodLimit.effective(row.Limit).(int)

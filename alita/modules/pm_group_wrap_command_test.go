@@ -46,7 +46,7 @@ func TestWrapCommandSettingsInPMWithGroupChangeThatGroup(t *testing.T) {
 			func(id int64) any { return greetings.GetGreetingSettings(id).ShouldCleanService }, true},
 		{"captcha", "/captchamode @fixturegroup text", nil,
 			func(id int64) any {
-				settings, _ := captcha.GetCaptchaSettings(id)
+				settings, _ := captcha.GetCaptchaSettingsContext(t.Context(), id)
 				return settings.CaptchaMode
 			}, "text"},
 		{"warns", "/setwarnlimit @fixturegroup 5", nil, warnLimit, 5},
@@ -58,7 +58,7 @@ func TestWrapCommandSettingsInPMWithGroupChangeThatGroup(t *testing.T) {
 					}
 				}
 			},
-			func(id int64) any { return aispam.IsAISpamEnabled(id) }, false},
+			func(id int64) any { return aispam.IsAISpamEnabledContext(t.Context(), id) }, false},
 		{"spamdb", "/spamdb @fixturegroup action mute", nil,
 			func(id int64) any {
 				settings, _ := spamdbsettings.GetSpamDBSettingsContext(t.Context(), id)
@@ -151,12 +151,12 @@ func TestWrapCommandSettingsInPMOnConnectionKeepOwnArguments(t *testing.T) {
 		}, true},
 		{"/cleanservice on", func(id int64) any { return greetings.GetGreetingSettings(id).ShouldCleanService }, true},
 		{"/captchatime 5", func(id int64) any {
-			settings, _ := captcha.GetCaptchaSettings(id)
+			settings, _ := captcha.GetCaptchaSettingsContext(t.Context(), id)
 			return settings.Timeout
 		}, 5},
 		{"/setwarnlimit 5", warnLimit, 5},
-		{"/setwarnmode mute", func(id int64) any { return warns.GetWarnSetting(id).WarnMode }, "mute"},
-		{"/setwarntime 30d", func(id int64) any { return warns.GetWarnSetting(id).WarnExpiry > 0 }, true},
+		{"/setwarnmode mute", func(id int64) any { return warns.GetWarnSettingContext(t.Context(), id).WarnMode }, "mute"},
+		{"/setwarntime 30d", func(id int64) any { return warns.GetWarnSettingContext(t.Context(), id).WarnExpiry > 0 }, true},
 		{"/spamdb action mute", func(id int64) any {
 			settings, _ := spamdbsettings.GetSpamDBSettingsContext(context.Background(), id)
 			return settings.Action

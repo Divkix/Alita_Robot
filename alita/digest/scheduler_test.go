@@ -73,13 +73,13 @@ func withDigestConfig(t *testing.T, enableDigest, panelEnabled bool) {
 // week's moderation events.
 func seedWeek(t *testing.T, chatID int64, weekStart time.Time, week Stats) {
 	t.Helper()
-	if err := chatstats.AddDaily([]models.ChatDailyStat{{
+	if err := chatstats.AddContext(t.Context(), chatstats.Batch{Daily: []models.ChatDailyStat{{
 		ChatID:   chatID,
 		Day:      weekStart.UTC().Format(dayLayout),
 		Messages: week.Messages,
 		Joins:    week.Joins,
 		Leaves:   week.Leaves,
-	}}); err != nil {
+	}}}); err != nil {
 		t.Fatalf("AddDaily() error = %v", err)
 	}
 	for i := int64(0); i < week.Moderation; i++ {
@@ -113,7 +113,7 @@ func enableDigest(t *testing.T, chatID int64, destination string) {
 
 func digestSettingsOf(t *testing.T, chatID int64) *models.DigestSettings {
 	t.Helper()
-	settings, err := digestsettings.Get(chatID)
+	settings, err := digestsettings.GetContext(t.Context(), chatID)
 	if err != nil {
 		t.Fatalf("Get(%d) error = %v", chatID, err)
 	}
@@ -216,10 +216,10 @@ func TestReadStatsSumsTheWindowOnly(t *testing.T) {
 	to := from.AddDate(0, 0, 7)
 	seedWeek(t, chatID, from, Stats{Messages: 10, Joins: 2, Leaves: 1, Moderation: 2, TopAction: models.ModerationActionMute})
 
-	if err := chatstats.AddDaily([]models.ChatDailyStat{
+	if err := chatstats.AddContext(t.Context(), chatstats.Batch{Daily: []models.ChatDailyStat{
 		{ChatID: chatID, Day: "2026-10-11", Messages: 100},
 		{ChatID: chatID, Day: "2026-10-19", Messages: 200},
-	}); err != nil {
+	}}); err != nil {
 		t.Fatalf("AddDaily(outside rows) error = %v", err)
 	}
 	if err := moderation.Record(models.ModerationEvent{

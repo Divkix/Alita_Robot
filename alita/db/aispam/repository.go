@@ -13,12 +13,8 @@ import (
 	"github.com/divkix/Alita_Robot/alita/db/models"
 )
 
-// IsAISpamEnabled reports whether the AI spam filter is on for the chat.
-// A missing row means disabled.
-func IsAISpamEnabled(chatID int64) bool {
-	return IsAISpamEnabledContext(context.Background(), chatID)
-}
-
+// IsAISpamEnabledContext reports whether the AI spam filter is on for the
+// chat. A missing row means disabled.
 func IsAISpamEnabledContext(ctx context.Context, chatID int64) bool {
 	settings, err := getAISpamSettingsCachedContext(ctx, chatID)
 	if err != nil {

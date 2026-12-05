@@ -223,7 +223,7 @@ func TestDeclaredSettingsAcrossSurfaces(t *testing.T) {
 		{
 			key: "antiflood.limit", command: "/setflood", botAdmin: true,
 			defaultValue: 0, defaultLabel: "off", refusalKey: "antiflood_errors_set_in_limit",
-			seedInvalid: func(chatID int64) error { return antiflood.SetFlood(chatID, 2) },
+			seedInvalid: func(chatID int64) error { return antiflood.SetFloodContext(t.Context(), chatID, 2) },
 			edges:       []settingContractEdge{{0, "off", "off", true}, {3, "3", "3", true}, {-1, "-1", "-1", false}, {1, "1", "1", false}, {2, "2", "2", false}, {100, "100", "100", true}, {101, "101", "101", false}},
 		},
 		{
@@ -1001,7 +1001,7 @@ func TestDeclaredSettingsAcrossSurfaces(t *testing.T) {
 						t.Fatal(err)
 					}
 					assertParams(t, f.client.onlyCall(t, "restrictChatMember"), targetParams(f.chat.Id, f.member.Id))
-					if count, _ := warns.GetWarns(f.member.Id, f.chat.Id); count != 0 {
+					if count, _ := warns.GetWarnsContext(t.Context(), f.member.Id, f.chat.Id); count != 0 {
 						t.Fatalf("warnings after the default-limit mute = %d, want reset", count)
 					}
 				})
@@ -1342,7 +1342,7 @@ func TestDeclaredSettingsAcrossSurfaces(t *testing.T) {
 			}
 			assertContractRowCount(t, f, settingContract{key: "antiraid.raid_time"}, 0)
 		}
-		row, err := nightmode.Get(f.chat.Id)
+		row, err := nightmode.GetContext(t.Context(), f.chat.Id)
 		if err != nil || row.Enabled || row.StartMinute != 1380 || row.EndMinute != 420 || row.LockTypes != "media,url" {
 			t.Fatalf("disabled window = %+v, %v", row, err)
 		}
@@ -2015,7 +2015,7 @@ func testContractModeRelationship(t *testing.T, setting settingContract) {
 	t.Run("timed invalid stored duration uses default without repairing read", func(t *testing.T) {
 		f := newSettingContractFixture(t, setting)
 		if module == "antiflood" {
-			if err := antiflood.SetFloodMode(f.chat.Id, "tmute", 5); err != nil {
+			if err := antiflood.SetFloodModeContext(t.Context(), f.chat.Id, "tmute", 5); err != nil {
 				t.Fatal(err)
 			}
 		} else if err := warns.SetWarnMode(f.chat.Id, "tmute", 5); err != nil {
@@ -2024,9 +2024,9 @@ func testContractModeRelationship(t *testing.T, setting settingContract) {
 		assertContractRead(t, f, setting, "tmute", "tmute 1h", true)
 		var seconds int
 		if module == "antiflood" {
-			seconds = antiflood.GetFlood(f.chat.Id).FloodActionTime
+			seconds = antiflood.GetFloodContext(t.Context(), f.chat.Id).FloodActionTime
 		} else {
-			seconds = warns.GetWarnSetting(f.chat.Id).WarnActionTime
+			seconds = warns.GetWarnSettingContext(t.Context(), f.chat.Id).WarnActionTime
 		}
 		if seconds != 5 {
 			t.Fatalf("read repaired cached/stored duration to %d", seconds)
@@ -2058,9 +2058,9 @@ func testContractModeRelationship(t *testing.T, setting settingContract) {
 			assertContractRead(t, f, setting, "ban", "ban", true)
 			var seconds int
 			if module == "antiflood" {
-				seconds = antiflood.GetFlood(f.chat.Id).FloodActionTime
+				seconds = antiflood.GetFloodContext(t.Context(), f.chat.Id).FloodActionTime
 			} else {
-				seconds = warns.GetWarnSetting(f.chat.Id).WarnActionTime
+				seconds = warns.GetWarnSettingContext(t.Context(), f.chat.Id).WarnActionTime
 			}
 			if seconds != 0 {
 				t.Fatalf("untimed duration persisted as %d", seconds)

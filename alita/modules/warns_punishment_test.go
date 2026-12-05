@@ -86,7 +86,7 @@ func TestWarnLimitDispatcherDecidesPunishment(t *testing.T) {
 						}
 					}
 				}
-				if numWarns, _ := warns.GetWarns(f.member.Id, f.chat.Id); numWarns != 0 {
+				if numWarns, _ := warns.GetWarnsContext(t.Context(), f.member.Id, f.chat.Id); numWarns != 0 {
 					t.Fatalf("numWarns after punishment = %d, want reset to 0", numWarns)
 				}
 				if reply := lastReply(t, f.client); !strings.Contains(reply, "2/2") || !strings.Contains(reply, tc.text) {

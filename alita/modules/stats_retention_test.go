@@ -16,7 +16,7 @@ func TestActivityRetentionSweepsHourlyRowsOlderThan90Days(t *testing.T) {
 	chatID := uniqueModuleChatID()
 	old := stats.Day(now.AddDate(0, 0, -(activityStatsRetentionDays + 1)))
 	kept := stats.Day(now.AddDate(0, 0, -(activityStatsRetentionDays - 1)))
-	if err := chatstats.Add(chatstats.Batch{Hourly: []models.ChatHourlyStat{
+	if err := chatstats.AddContext(t.Context(), chatstats.Batch{Hourly: []models.ChatHourlyStat{
 		{ChatID: chatID, Day: old, Hour: 3, Messages: 1},
 		{ChatID: chatID, Day: kept, Hour: 3, Messages: 1},
 	}}); err != nil {
@@ -39,7 +39,7 @@ func TestActivityRetentionSweepsMemberRowsOlderThan90Days(t *testing.T) {
 	chatID := uniqueModuleChatID()
 	old := stats.Day(now.AddDate(0, 0, -(activityStatsRetentionDays + 1)))
 	kept := stats.Day(now.AddDate(0, 0, -(activityStatsRetentionDays - 1)))
-	if err := chatstats.Add(chatstats.Batch{Members: []models.ChatMemberDailyStat{
+	if err := chatstats.AddContext(t.Context(), chatstats.Batch{Members: []models.ChatMemberDailyStat{
 		{ChatID: chatID, Day: old, UserID: 7, Messages: 10},
 		{ChatID: chatID, Day: kept, UserID: 7, Messages: 1},
 	}}); err != nil {

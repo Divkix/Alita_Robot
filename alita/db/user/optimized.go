@@ -14,10 +14,6 @@ import (
 	"github.com/divkix/Alita_Robot/alita/db/models"
 )
 
-func GetUserBasicInfo(userID int64) (*models.User, error) {
-	return GetUserBasicInfoContext(context.Background(), userID)
-}
-
 func GetUserBasicInfoContext(ctx context.Context, userID int64) (*models.User, error) {
 	if db.DB == nil {
 		return nil, errors.New("database not initialized")
