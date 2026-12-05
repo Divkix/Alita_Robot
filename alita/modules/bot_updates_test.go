@@ -62,21 +62,38 @@ func TestAdminPermissionUpdatesRefreshAuthorization(t *testing.T) {
 	}
 }
 
-func TestBotJoinedGroupIgnoresPrivateChats(t *testing.T) {
-	client := newModuleBotClient()
-	bot := newModuleTestBot(client)
-	chat := gotgbot.Chat{Id: 42, Type: "private", FirstName: "Private"}
-	user := gotgbot.User{Id: 42, FirstName: "Private"}
-	ctx := newModuleMessageContext(bot, chat, user, "bot joined")
+// The bot stays only in supergroups, where it greets; it ignores private
+// chats and leaves channels silently.
+func TestBotJoinedChatActsByChatType(t *testing.T) {
+	for _, tt := range []struct {
+		chatType       string
+		want           error
+		greets, leaves int
+	}{
+		{chatType: "private", want: ext.EndGroups},
+		{chatType: "channel", want: ext.EndGroups, leaves: 1},
+		{chatType: "supergroup", want: ext.ContinueGroups, greets: 1},
+	} {
+		t.Run(tt.chatType, func(t *testing.T) {
+			client := newModuleBotClient()
+			bot := newModuleTestBot(client)
+			chat := gotgbot.Chat{Id: uniqueModuleChatID(), Type: tt.chatType, Title: "Joined Chat"}
+			user := gotgbot.User{Id: 42, FirstName: "Member"}
+			if tt.chatType == "private" {
+				chat = gotgbot.Chat{Id: user.Id, Type: "private", FirstName: "Private"}
+			}
+			ctx := newModuleMessageContext(bot, chat, user, "bot joined")
 
-	if err := botJoinedGroup(bot, ctx); err != ext.EndGroups {
-		t.Fatalf("botJoinedGroup() error = %v, want EndGroups for private chat", err)
-	}
-	if calls := client.callsFor("sendMessage"); len(calls) != 0 {
-		t.Fatalf("sendMessage calls = %d, want none for private chat", len(calls))
-	}
-	if calls := client.callsFor("leaveChat"); len(calls) != 0 {
-		t.Fatalf("leaveChat calls = %d, want none for private chat", len(calls))
+			if err := botJoinedGroup(bot, ctx); err != tt.want {
+				t.Fatalf("botJoinedGroup() error = %v, want %v", err, tt.want)
+			}
+			if calls := client.callsFor("sendMessage"); len(calls) != tt.greets {
+				t.Fatalf("sendMessage calls = %d, want %d", len(calls), tt.greets)
+			}
+			if calls := client.callsFor("leaveChat"); len(calls) != tt.leaves {
+				t.Fatalf("leaveChat calls = %d, want %d", len(calls), tt.leaves)
+			}
+		})
 	}
 }
 
@@ -100,42 +117,6 @@ func TestBotJoinedGroupLeavesBasicGroupAfterMigrationNotice(t *testing.T) {
 	}
 	if calls := client.callsFor("leaveChat"); len(calls) != 1 {
 		t.Fatalf("leaveChat calls = %d, want bot to leave basic group", len(calls))
-	}
-}
-
-func TestBotJoinedGroupLeavesChannelWithoutMigrationNotice(t *testing.T) {
-	client := newModuleBotClient()
-	bot := newModuleTestBot(client)
-	chat := gotgbot.Chat{Id: uniqueModuleChatID(), Type: "channel", Title: "Broadcast"}
-	user := gotgbot.User{Id: 42, FirstName: "Member"}
-	ctx := newModuleMessageContext(bot, chat, user, "bot joined")
-
-	if err := botJoinedGroup(bot, ctx); err != ext.EndGroups {
-		t.Fatalf("botJoinedGroup() error = %v, want EndGroups for channel", err)
-	}
-	if calls := client.callsFor("sendMessage"); len(calls) != 0 {
-		t.Fatalf("sendMessage calls = %d, want no migration notice for channel", len(calls))
-	}
-	if calls := client.callsFor("leaveChat"); len(calls) != 1 {
-		t.Fatalf("leaveChat calls = %d, want bot to leave channel", len(calls))
-	}
-}
-
-func TestBotJoinedSupergroupSendsWelcome(t *testing.T) {
-	client := newModuleBotClient()
-	bot := newModuleTestBot(client)
-	chat := gotgbot.Chat{Id: uniqueModuleChatID(), Type: "supergroup", Title: "Super Group"}
-	user := gotgbot.User{Id: 42, FirstName: "Member"}
-	ctx := newModuleMessageContext(bot, chat, user, "bot joined")
-
-	if err := botJoinedGroup(bot, ctx); err != ext.ContinueGroups {
-		t.Fatalf("botJoinedGroup() error = %v, want ContinueGroups for supergroup", err)
-	}
-	if calls := client.callsFor("sendMessage"); len(calls) != 1 {
-		t.Fatalf("sendMessage calls = %d, want welcome message", len(calls))
-	}
-	if calls := client.callsFor("leaveChat"); len(calls) != 0 {
-		t.Fatalf("leaveChat calls = %d, want none for supergroup", len(calls))
 	}
 }
 
@@ -219,54 +200,30 @@ func TestGetAnonAdminCacheReportsMissingCache(t *testing.T) {
 	}
 }
 
-func TestVerifyAnonymousAdminRejectsLegacyCallbackWithBadChatID(t *testing.T) {
-	client := newModuleBotClient()
-	bot := newModuleTestBot(client)
-	chat := gotgbot.Chat{Id: uniqueModuleChatID(), Type: "supergroup", Title: "Anon Admin Chat"}
-	admin := gotgbot.User{Id: 777000, FirstName: "Telegram"}
-	ctx := newModuleCallbackContext(bot, chat, admin, "alita:anonAdmin:not-a-chat:101")
-
-	if err := verifyAnonymousAdmin(bot, ctx); err != ext.EndGroups {
-		t.Fatalf("verifyAnonymousAdmin() error = %v, want EndGroups", err)
-	}
-	if calls := client.callsFor("answerCallbackQuery"); len(calls) != 1 {
-		t.Fatalf("answerCallbackQuery calls = %d, want invalid-request answer", len(calls))
-	}
-	if calls := client.callsFor("getChatMember"); len(calls) != 0 {
-		t.Fatalf("getChatMember calls = %d, want none before valid chat ID", len(calls))
-	}
-}
-
-func TestVerifyAnonymousAdminRejectsDottedCallbackWithBadMessageID(t *testing.T) {
-	client := newModuleBotClient()
-	bot := newModuleTestBot(client)
-	chat := gotgbot.Chat{Id: uniqueModuleChatID(), Type: "supergroup", Title: "Anon Admin Chat"}
-	admin := gotgbot.User{Id: 777000, FirstName: "Telegram"}
-	ctx := newModuleCallbackContext(bot, chat, admin, fmt.Sprintf("legacy.%d.not-a-message", chat.Id))
-
-	if err := verifyAnonymousAdmin(bot, ctx); err != ext.EndGroups {
-		t.Fatalf("verifyAnonymousAdmin() error = %v, want EndGroups", err)
-	}
-	if calls := client.callsFor("answerCallbackQuery"); len(calls) != 1 {
-		t.Fatalf("answerCallbackQuery calls = %d, want invalid-request answer", len(calls))
-	}
-	if calls := client.callsFor("getChatMember"); len(calls) != 0 {
-		t.Fatalf("getChatMember calls = %d, want none before valid message ID", len(calls))
-	}
-}
-
+// Malformed proof data is answered as invalid before any admin lookup.
 func TestVerifyAnonymousAdminRejectsMalformedCallbackData(t *testing.T) {
-	client := newModuleBotClient()
-	bot := newModuleTestBot(client)
 	chat := gotgbot.Chat{Id: uniqueModuleChatID(), Type: "supergroup", Title: "Anon Admin Chat"}
 	admin := gotgbot.User{Id: 777000, FirstName: "Telegram"}
-	ctx := newModuleCallbackContext(bot, chat, admin, "anon_admin|v1|broken")
+	for name, data := range map[string]string{
+		"legacy bad chat ID":        "alita:anonAdmin:not-a-chat:101",
+		"dotted bad message ID":     fmt.Sprintf("legacy.%d.not-a-message", chat.Id),
+		"undecodable codec payload": "anon_admin|v1|broken",
+	} {
+		t.Run(name, func(t *testing.T) {
+			client := newModuleBotClient()
+			bot := newModuleTestBot(client)
+			ctx := newModuleCallbackContext(bot, chat, admin, data)
 
-	if err := verifyAnonymousAdmin(bot, ctx); err != ext.EndGroups {
-		t.Fatalf("verifyAnonymousAdmin() error = %v, want EndGroups", err)
-	}
-	if calls := client.callsFor("answerCallbackQuery"); len(calls) != 1 {
-		t.Fatalf("answerCallbackQuery calls = %d, want invalid-request answer", len(calls))
+			if err := verifyAnonymousAdmin(bot, ctx); err != ext.EndGroups {
+				t.Fatalf("verifyAnonymousAdmin() error = %v, want EndGroups", err)
+			}
+			if calls := client.callsFor("answerCallbackQuery"); len(calls) != 1 {
+				t.Fatalf("answerCallbackQuery calls = %d, want invalid-request answer", len(calls))
+			}
+			if calls := client.callsFor("getChatMember"); len(calls) != 0 {
+				t.Fatalf("getChatMember calls = %d, want none for malformed data", len(calls))
+			}
+		})
 	}
 }
 

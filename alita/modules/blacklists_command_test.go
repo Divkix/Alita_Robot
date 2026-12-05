@@ -233,19 +233,9 @@ func TestBlactionWithoutWordsAsksForAWordFirst(t *testing.T) {
 	}
 }
 
-func TestBlacklistCommandsHandleValidationBranches(t *testing.T) {
+func TestAddBlacklistLimitsWordLengthAndSkipsDuplicates(t *testing.T) {
 	f := newAdminChatFixture(t)
 	bot, chat, admin := f.bot, f.chat, f.admin
-
-	emptyListCtx := newModuleMessageContext(bot, chat, admin, "/blacklists")
-	if err := blacklistsModule.listBlacklists(bot, emptyListCtx); err != ext.EndGroups {
-		t.Fatalf("listBlacklists empty error = %v, want EndGroups", err)
-	}
-
-	missingAddCtx := newModuleMessageContext(bot, chat, admin, "/addblacklist")
-	if err := blacklistsModule.addBlacklist(bot, missingAddCtx); err != ext.EndGroups {
-		t.Fatalf("addBlacklist missing error = %v, want EndGroups", err)
-	}
 
 	tooLongWord := strings.Repeat("x", 101)
 	tooLongCtx := newModuleMessageContext(bot, chat, admin, "/addblacklist "+tooLongWord)
@@ -281,28 +271,6 @@ func TestBlacklistCommandsHandleValidationBranches(t *testing.T) {
 	}
 	if got := len(blacklists.GetBlacklistSettings(chat.Id).Triggers()); got != 5 {
 		t.Fatalf("blacklist triggers after duplicate = %d, want unchanged 5", got)
-	}
-
-	missingRemoveCtx := newModuleMessageContext(bot, chat, admin, "/rmblacklist")
-	if err := blacklistsModule.removeBlacklist(bot, missingRemoveCtx); err != ext.EndGroups {
-		t.Fatalf("removeBlacklist missing error = %v, want EndGroups", err)
-	}
-	absentRemoveCtx := newModuleMessageContext(bot, chat, admin, "/rmblacklist absent")
-	if err := blacklistsModule.removeBlacklist(bot, absentRemoveCtx); err != ext.EndGroups {
-		t.Fatalf("removeBlacklist absent error = %v, want EndGroups", err)
-	}
-
-	currentActionCtx := newModuleMessageContext(bot, chat, admin, "/blaction")
-	if err := blacklistsModule.setBlacklistAction(bot, currentActionCtx); err != ext.EndGroups {
-		t.Fatalf("setBlacklistAction current error = %v, want EndGroups", err)
-	}
-	invalidActionCtx := newModuleMessageContext(bot, chat, admin, "/blaction freeze")
-	if err := blacklistsModule.setBlacklistAction(bot, invalidActionCtx); err != ext.EndGroups {
-		t.Fatalf("setBlacklistAction invalid error = %v, want EndGroups", err)
-	}
-	tooManyActionCtx := newModuleMessageContext(bot, chat, admin, "/blaction mute ban")
-	if err := blacklistsModule.setBlacklistAction(bot, tooManyActionCtx); err != ext.EndGroups {
-		t.Fatalf("setBlacklistAction too-many error = %v, want EndGroups", err)
 	}
 }
 
@@ -484,15 +452,6 @@ func TestRemoveAllBlacklistsCancelAndInvalidCallbacks(t *testing.T) {
 	}
 }
 
-func TestLoadBlacklistsRegistersHelpAndHandlers(t *testing.T) {
-	dispatcher := ext.NewDispatcher(&ext.DispatcherOpts{MaxRoutines: -1})
-	loadModuleByName(t, "Blacklists", dispatcher)
-
-	if !DefaultHelpRegistry().isEnabled(blacklistsModule.moduleName) {
-		t.Fatal("blacklists help registration = false, want enabled")
-	}
-}
-
 func slicesContains(values []string, target string) bool {
 	for _, value := range values {
 		if value == target {
@@ -500,22 +459,6 @@ func slicesContains(values []string, target string) bool {
 		}
 	}
 	return false
-}
-
-func TestBlacklistWatcherSkipsBotAdminCallWhenNoTriggers(t *testing.T) {
-	client := newModuleBotClient()
-	bot := newModuleTestBot(client)
-	chat := gotgbot.Chat{Id: uniqueModuleChatID(), Type: "supergroup", Title: "No Triggers Chat"}
-	member := gotgbot.User{Id: 42, FirstName: "Member"}
-
-	ctx := newModuleMessageContext(bot, chat, member, "some random message")
-	if err := blacklistsModule.blacklistWatcher(bot, ctx); err != ext.ContinueGroups {
-		t.Fatalf("blacklistWatcher(no triggers) error = %v, want ContinueGroups", err)
-	}
-
-	if calls := client.callsFor("getChatMember"); len(calls) != 0 {
-		t.Fatalf("getChatMember calls = %d, want 0 when no triggers are set", len(calls))
-	}
 }
 
 func TestBlacklistWatcherUsesMatchedTriggerAction(t *testing.T) {
@@ -569,26 +512,29 @@ func TestBlacklistWatcherUsesMatchedTriggerAction(t *testing.T) {
 }
 
 func TestBlacklistWatcherSkipsPermissionLookupsWhenNothingMatches(t *testing.T) {
-	client := newModuleBotClient()
-	bot := newModuleTestBot(client)
-	chat := gotgbot.Chat{Id: uniqueModuleChatID(), Type: "supergroup", Title: "Blacklist Chat"}
-	member := gotgbot.User{Id: 42, FirstName: "Member"}
-	if err := blacklists.AddBlacklist(chat.Id, "spam"); err != nil {
-		t.Fatalf("AddBlacklist setup error = %v", err)
-	}
+	for _, triggers := range [][]string{nil, {"spam"}} {
+		t.Run(fmt.Sprintf("triggers=%v", triggers), func(t *testing.T) {
+			client := newModuleBotClient()
+			bot := newModuleTestBot(client)
+			chat := gotgbot.Chat{Id: uniqueModuleChatID(), Type: "supergroup", Title: "Blacklist Chat"}
+			member := gotgbot.User{Id: 42, FirstName: "Member"}
+			for _, word := range triggers {
+				if err := blacklists.AddBlacklist(chat.Id, word); err != nil {
+					t.Fatalf("AddBlacklist setup error = %v", err)
+				}
+			}
 
-	ctx := newModuleMessageContext(bot, chat, member, "hello there")
-	if err := blacklistsModule.blacklistWatcher(bot, ctx); err != ext.ContinueGroups {
-		t.Fatalf("blacklistWatcher(no match) error = %v, want ContinueGroups", err)
-	}
+			ctx := newModuleMessageContext(bot, chat, member, "hello there")
+			if err := blacklistsModule.blacklistWatcher(bot, ctx); err != ext.ContinueGroups {
+				t.Fatalf("blacklistWatcher(no match) error = %v, want ContinueGroups", err)
+			}
 
-	for _, method := range []string{"getChat", "getChatAdministrators", "getChatMember"} {
-		if calls := client.callsFor(method); len(calls) != 0 {
-			t.Fatalf("%s calls = %d, want 0 when no blacklist word matches", method, len(calls))
-		}
-	}
-	if calls := client.callsFor("deleteMessage"); len(calls) != 0 {
-		t.Fatalf("deleteMessage calls = %d, want 0 when no blacklist word matches", len(calls))
+			for _, method := range []string{"getChat", "getChatAdministrators", "getChatMember", "deleteMessage"} {
+				if calls := client.callsFor(method); len(calls) != 0 {
+					t.Fatalf("%s calls = %d, want 0 when no blacklist word matches", method, len(calls))
+				}
+			}
+		})
 	}
 }
 

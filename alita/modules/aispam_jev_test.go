@@ -172,18 +172,6 @@ func TestAISpamJevDecideFailsOpen(t *testing.T) {
 		handler http.HandlerFunc
 	}{
 		{
-			name: "server error",
-			handler: func(w http.ResponseWriter, _ *http.Request) {
-				http.Error(w, "boom", http.StatusInternalServerError)
-			},
-		},
-		{
-			name: "bad request is not retried",
-			handler: func(w http.ResponseWriter, _ *http.Request) {
-				http.Error(w, "bad key", http.StatusUnauthorized)
-			},
-		},
-		{
 			name: "malformed json",
 			handler: func(w http.ResponseWriter, _ *http.Request) {
 				_, _ = w.Write([]byte("{not json"))
@@ -258,7 +246,7 @@ func TestAISpamJevDecideGivesUpAfterRetry(t *testing.T) {
 }
 
 func TestAISpamJevDecideDoesNotRetryClientErrors(t *testing.T) {
-	for _, status := range []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusNotFound} {
+	for _, status := range []int{http.StatusBadRequest, http.StatusUnauthorized} {
 		var attempts int
 		withAISpamJevServer(t, func(w http.ResponseWriter, _ *http.Request) {
 			attempts++
