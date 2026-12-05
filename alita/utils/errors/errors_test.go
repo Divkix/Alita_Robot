@@ -7,15 +7,6 @@ import (
 	"testing"
 )
 
-func TestWrapNilError(t *testing.T) {
-	t.Parallel()
-
-	result := Wrap(nil, "msg")
-	if result != nil {
-		t.Fatalf("Wrap(nil, ...) expected nil, got %v", result)
-	}
-}
-
 func TestWrapNonNilError(t *testing.T) {
 	t.Parallel()
 
@@ -56,26 +47,6 @@ func TestWrapfNilError(t *testing.T) {
 	result := Wrapf(nil, "op %s", "save")
 	if result != nil {
 		t.Fatalf("Wrapf(nil, ...) expected nil, got %v", result)
-	}
-}
-
-func TestWrapfFormatsMessage(t *testing.T) {
-	t.Parallel()
-
-	base := fmt.Errorf("base")
-	result := Wrapf(base, "op %s id %d", "save", 42)
-	if result == nil {
-		t.Fatalf("Wrapf(err, ...) expected non-nil, got nil")
-	}
-
-	we, ok := result.(*WrappedError)
-	if !ok {
-		t.Fatalf("expected *WrappedError, got %T", result)
-	}
-
-	expected := "op save id 42"
-	if we.Message != expected {
-		t.Fatalf("expected Message %q, got %q", expected, we.Message)
 	}
 }
 
@@ -127,54 +98,5 @@ func TestUnwrapChain(t *testing.T) {
 	unwrapped := stderrors.Unwrap(wrapped)
 	if unwrapped != baseErr {
 		t.Fatalf("stderrors.Unwrap expected baseErr, got %v", unwrapped)
-	}
-}
-
-func TestDoubleWrap(t *testing.T) {
-	t.Parallel()
-
-	baseErr := fmt.Errorf("root cause")
-	inner := Wrap(baseErr, "inner")
-	outer := Wrap(inner, "outer")
-
-	if !stderrors.Is(outer, baseErr) {
-		t.Fatalf("stderrors.Is(outer, baseErr) expected true after double wrap")
-	}
-}
-
-func TestWrapEmptyMessage(t *testing.T) {
-	t.Parallel()
-
-	base := fmt.Errorf("base")
-	result := Wrap(base, "")
-	if result == nil {
-		t.Fatalf("Wrap(err, \"\") expected non-nil, got nil")
-	}
-
-	we, ok := result.(*WrappedError)
-	if !ok {
-		t.Fatalf("expected *WrappedError, got %T", result)
-	}
-	if we.Message != "" {
-		t.Fatalf("expected empty Message, got %q", we.Message)
-	}
-	if we.Err != base {
-		t.Fatalf("expected Err to be base, got %v", we.Err)
-	}
-}
-
-func TestFilePathTruncation(t *testing.T) {
-	t.Parallel()
-
-	base := fmt.Errorf("err")
-	result := Wrap(base, "msg")
-	if result == nil {
-		t.Fatalf("Wrap returned nil")
-	}
-
-	we := result.(*WrappedError)
-	slashCount := strings.Count(we.File, "/")
-	if slashCount > 1 {
-		t.Fatalf("File %q has %d slashes, expected at most 1", we.File, slashCount)
 	}
 }

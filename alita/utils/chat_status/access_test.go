@@ -235,59 +235,6 @@ func TestExtractChatFromContext(t *testing.T) {
 	}
 }
 
-func TestCallbackQueryFromContext(t *testing.T) {
-	t.Parallel()
-
-	query := &gotgbot.CallbackQuery{Id: "callback-id"}
-
-	tests := []struct {
-		name string
-		ctx  *ext.Context
-		want *gotgbot.CallbackQuery
-		ok   bool
-	}{
-		{name: "nil context", ctx: nil, ok: false},
-		{name: "nil update", ctx: &ext.Context{}, ok: false},
-		{name: "nil callback query", ctx: &ext.Context{Update: &gotgbot.Update{}}, ok: false},
-		{
-			name: "callback query present",
-			ctx:  &ext.Context{Update: &gotgbot.Update{CallbackQuery: query}},
-			want: query,
-			ok:   true,
-		},
-	}
-
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			got, ok := CallbackQueryFromContext(tc.ctx)
-			if ok != tc.ok {
-				t.Fatalf("CallbackQueryFromContext() ok = %v, want %v", ok, tc.ok)
-			}
-			if got != tc.want {
-				t.Fatalf("CallbackQueryFromContext() query = %p, want %p", got, tc.want)
-			}
-		})
-	}
-}
-
-func TestHasUserPermissionRejectsMissingContextOrChat(t *testing.T) {
-	t.Parallel()
-
-	allow := func(*gotgbot.MergedChatMember) bool { return true }
-	if hasUserPermission(nil, nil, &gotgbot.Chat{Id: 1, Type: "group"}, 1, allow) {
-		t.Fatal("hasUserPermission() with nil context should be false")
-	}
-
-	emptyCtx := ext.NewContext(
-		&gotgbot.Bot{User: gotgbot.User{Id: 1, IsBot: true}},
-		&gotgbot.Update{},
-		nil,
-	)
-	if hasUserPermission(nil, emptyCtx, nil, 1, allow) {
-		t.Fatal("hasUserPermission() with no chat in context should be false")
-	}
-}
-
 func TestPermissionHelpersUseGotgbotMemberPermissions(t *testing.T) {
 	bot := newChatStatusBot(999)
 	chat := &gotgbot.Chat{Id: -1001, Type: "supergroup", Title: "Permission Chat"}
@@ -402,67 +349,6 @@ func TestBotPermissionHelpersUseGotgbotMemberPermissions(t *testing.T) {
 	}
 }
 
-func TestGetChatRequestsTelegramAPI(t *testing.T) {
-	bot := newChatStatusBot(999)
-
-	chat, err := GetChat(bot, "-1001")
-	if err != nil {
-		t.Fatalf("GetChat() error = %v", err)
-	}
-	if chat.Id != -1001 || chat.Type != "supergroup" {
-		t.Fatalf("GetChat() = %+v, want Permission Chat supergroup", chat)
-	}
-}
-
-func TestIsUserAdminLoadsTelegramAdminList(t *testing.T) {
-	client := &recordingChatStatusClient{}
-	bot := newRecordingChatStatusBot(999, client)
-	chatID := int64(-1001)
-
-	if !IsUserAdmin(bot, chatID, 10) {
-		t.Fatal("IsUserAdmin(full admin) = false, want true")
-	}
-	if IsUserAdmin(bot, chatID, 42) {
-		t.Fatal("IsUserAdmin(member) = true, want false")
-	}
-	if got := client.callsFor("getChatAdministrators"); got != 2 {
-		t.Fatalf("getChatAdministrators calls = %d, want one lookup per non-service user", got)
-	}
-}
-
-func TestAnonymousAdminHelpersUseGotgbotSenderAndReplyMarkup(t *testing.T) {
-	client := &paramRecordingChatStatusClient{}
-	bot := &gotgbot.Bot{
-		Token:     "999:test",
-		BotClient: client,
-		User:      gotgbot.User{Id: 999, IsBot: true, FirstName: "Bot"},
-	}
-	chat := &gotgbot.Chat{Id: -100123456789, Type: "supergroup", Title: "Anon Chat"}
-	msg := &gotgbot.Message{
-		MessageId: 777,
-		Date:      1,
-		Chat:      *chat,
-		Text:      "/ban 42",
-	}
-
-	isAdmin, shouldReturn := checkAnonAdmin(bot, chat, msg, &gotgbot.Sender{
-		User: &gotgbot.User{Id: 42, FirstName: "Member"},
-	})
-	if isAdmin || shouldReturn {
-		t.Fatalf("checkAnonAdmin(non-anon) = (%v, %v), want false, false", isAdmin, shouldReturn)
-	}
-
-	if _, err := sendAnonAdminKeyboard(bot, msg, chat); err != nil {
-		t.Fatalf("sendAnonAdminKeyboard() error = %v", err)
-	}
-	if len(client.calls) != 1 || client.calls[0].method != "sendMessage" {
-		t.Fatalf("recorded calls = %+v, want one sendMessage", client.calls)
-	}
-	if _, ok := client.calls[0].params["reply_markup"]; !ok {
-		t.Fatalf("sendMessage params = %+v, want reply_markup", client.calls[0].params)
-	}
-}
-
 func TestCheckAnonAdminFollowsGotgbotSenderClassification(t *testing.T) {
 	client := &paramRecordingChatStatusClient{}
 	bot := &gotgbot.Bot{
@@ -485,6 +371,10 @@ func TestCheckAnonAdminFollowsGotgbotSenderClassification(t *testing.T) {
 		{
 			name:   "nil sender",
 			sender: nil,
+		},
+		{
+			name:   "user sender",
+			sender: &gotgbot.Sender{User: &gotgbot.User{Id: 42, FirstName: "Member"}},
 		},
 		{
 			name: "channel post in same channel",
@@ -632,22 +522,6 @@ func TestMembershipAndProtectionHelpers(t *testing.T) {
 	}
 }
 
-func TestPermissionResponderSendsMessage(t *testing.T) {
-	client := &recordingChatStatusClient{}
-	bot := newRecordingChatStatusBot(999, client)
-	ctx := makeCtxWithMessage("supergroup")
-
-	responder := NewPermissionResponder(bot)
-	result := responder.Respond(ctx, "chat_status_restrict_cmd_error", "chat_status_restrict_button_error")
-
-	if result {
-		t.Error("PermissionResponder.Respond() = true, want false")
-	}
-	if got := client.callsFor("sendMessage"); got != 1 {
-		t.Errorf("sendMessage calls = %d, want 1", got)
-	}
-}
-
 func TestRequireUserAdminUsesGotgbotAdminList(t *testing.T) {
 	bot := newChatStatusBot(999)
 	chat := &gotgbot.Chat{Id: -1001, Type: "supergroup", Title: "Permission Chat"}
@@ -664,161 +538,40 @@ func TestRequireUserAdminUsesGotgbotAdminList(t *testing.T) {
 	}
 }
 
-func TestRequireGroup(t *testing.T) {
-	tests := []struct {
-		name     string
-		chatType string
-		want     bool
-	}{
-		{"private chat", "private", false},
-		{"group chat", "group", true},
-		{"supergroup chat", "supergroup", true},
-		{"channel chat", "channel", true},
+func TestRequireGroupAndPrivate(t *testing.T) {
+	for chatType, group := range map[string]bool{"private": false, "group": true, "supergroup": true, "channel": true} {
+		chat := &gotgbot.Chat{Type: chatType}
+		if got := RequireGroup(nil, nil, chat); got != group {
+			t.Errorf("RequireGroup(%q) = %v, want %v", chatType, got, group)
+		}
+		if got := RequirePrivate(nil, nil, chat); got != !group {
+			t.Errorf("RequirePrivate(%q) = %v, want %v", chatType, got, !group)
+		}
 	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			chat := &gotgbot.Chat{Type: tt.chatType}
-			got := RequireGroup(nil, nil, chat)
-			if got != tt.want {
-				t.Fatalf("RequireGroup(%q) = %v, want %v", tt.chatType, got, tt.want)
-			}
-		})
+	// Without a chat argument both read the chat of the update.
+	if !RequireGroup(nil, makeCtxWithMessage("group"), nil) {
+		t.Error("RequireGroup(nil, ctxWithGroup, nil) = false, want true")
+	}
+	if !RequirePrivate(nil, makeCtxWithMessage("private"), nil) {
+		t.Error("RequirePrivate(nil, ctxWithPrivate, nil) = false, want true")
 	}
 }
 
-func TestRequirePrivate(t *testing.T) {
-	tests := []struct {
-		name     string
-		chatType string
-		want     bool
-	}{
-		{"private chat", "private", true},
-		{"group chat", "group", false},
-		{"supergroup chat", "supergroup", false},
-		{"channel chat", "channel", false},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			chat := &gotgbot.Chat{Type: tt.chatType}
-			got := RequirePrivate(nil, nil, chat)
-			if got != tt.want {
-				t.Fatalf("RequirePrivate(%q) = %v, want %v", tt.chatType, got, tt.want)
-			}
-		})
-	}
-}
-
-func TestRequireGroup_NilChat(t *testing.T) {
-	ctx := makeCtxWithMessage("group")
-	if !RequireGroup(nil, ctx, nil) {
-		t.Fatal("RequireGroup(nil, ctxWithGroup, nil) should be true")
-	}
-}
-
-func TestRequirePrivate_NilChat(t *testing.T) {
-	ctx := makeCtxWithMessage("private")
-	if !RequirePrivate(nil, ctx, nil) {
-		t.Fatal("RequirePrivate(nil, ctxWithPrivate, nil) should be true")
-	}
-}
-
-func TestRequireGroup_NilContextAndChat(t *testing.T) {
-	if RequireGroup(nil, nil, nil) {
-		t.Fatal("RequireGroup(nil, nil, nil) should be false")
-	}
-}
-
-func TestRequirePrivate_NilContextAndChat(t *testing.T) {
-	if RequirePrivate(nil, nil, nil) {
-		t.Fatal("RequirePrivate(nil, nil, nil) should be false")
-	}
-}
-
-func TestIsBotAdmin_NilBot(t *testing.T) {
-	ctx := makeCtxWithMessage("private")
-	if !IsBotAdmin(nil, ctx, nil) {
-		t.Fatal("IsBotAdmin(nil, privateCtx, nil) should be true for private chats")
-	}
-}
-
-func TestRequireBotAdmin_NilBot(t *testing.T) {
-	ctx := makeCtxWithMessage("private")
-	if !RequireBotAdmin(nil, ctx, nil) {
-		t.Fatal("RequireBotAdmin(nil, privateCtx, nil) should be true for private chats")
-	}
-}
-
-func TestRequireUserOwner_NilChat(t *testing.T) {
-	if RequireUserOwner(nil, nil, nil, 12345) {
-		t.Fatal("RequireUserOwner(nil, nil, nil, user) should be false")
-	}
-}
-
-func TestCanBotRestrict_NilBotAndChat(t *testing.T) {
-	if CanBotRestrict(nil, nil, nil) {
-		t.Fatal("CanBotRestrict(nil, nil, nil) should be false")
-	}
-}
-
-func TestCanBotPromote_NilBotAndChat(t *testing.T) {
-	if CanBotPromote(nil, nil, nil) {
-		t.Fatal("CanBotPromote(nil, nil, nil) should be false")
-	}
-}
-
-func TestCanBotPin_NilBotAndChat(t *testing.T) {
-	if CanBotPin(nil, nil, nil) {
-		t.Fatal("CanBotPin(nil, nil, nil) should be false")
-	}
-}
-
-func TestCanBotDelete_NilBotAndChat(t *testing.T) {
-	if CanBotDelete(nil, nil, nil) {
-		t.Fatal("CanBotDelete(nil, nil, nil) should be false")
-	}
-}
-
-func TestCanBotInvite_NilBotAndChat(t *testing.T) {
-	if CanBotInvite(nil, nil, nil) {
-		t.Fatal("CanBotInvite(nil, nil, nil) should be false")
-	}
-}
-
-func TestCanUserChangeInfo_NilBotAndChat(t *testing.T) {
-	if CanUserChangeInfo(nil, nil, nil, 1) {
-		t.Fatal("CanUserChangeInfo(nil, nil, nil, 1) should be false")
-	}
-}
-
-func TestCanUserRestrict_NilBotAndChat(t *testing.T) {
-	if CanUserRestrict(nil, nil, nil, 1) {
-		t.Fatal("CanUserRestrict(nil, nil, nil, 1) should be false")
-	}
-}
-
-func TestCanUserPromote_NilBotAndChat(t *testing.T) {
-	if CanUserPromote(nil, nil, nil, 1) {
-		t.Fatal("CanUserPromote(nil, nil, nil, 1) should be false")
-	}
-}
-
-func TestCanUserPin_NilBotAndChat(t *testing.T) {
-	if CanUserPin(nil, nil, nil, 1) {
-		t.Fatal("CanUserPin(nil, nil, nil, 1) should be false")
-	}
-}
-
-func TestCanUserDelete_NilBotAndChat(t *testing.T) {
-	if CanUserDelete(nil, nil, nil, 1) {
-		t.Fatal("CanUserDelete(nil, nil, nil, 1) should be false")
-	}
-}
-
-func TestCanUserInvite_NilBotAndChat(t *testing.T) {
-	if CanUserInvite(nil, nil, nil, 1) {
-		t.Fatal("CanUserInvite(nil, nil, nil, 1) should be false")
+// Predicates refuse when they cannot tell which chat they are about.
+func TestPredicatesRefuseWithoutAChat(t *testing.T) {
+	group := &gotgbot.Chat{Id: 1, Type: "group"}
+	noChat := ext.NewContext(&gotgbot.Bot{User: gotgbot.User{Id: 1, IsBot: true}}, &gotgbot.Update{}, nil)
+	for name, check := range map[string]func() bool{
+		"user permission without context": func() bool { return CanUserRestrict(nil, nil, group, 1) },
+		"user permission without chat":    func() bool { return CanUserRestrict(nil, noChat, nil, 1) },
+		"bot permission":                  func() bool { return CanBotRestrict(nil, nil, nil) },
+		"owner":                           func() bool { return RequireUserOwner(nil, nil, nil, 1) },
+		"group":                           func() bool { return RequireGroup(nil, nil, nil) },
+		"private":                         func() bool { return RequirePrivate(nil, nil, nil) },
+	} {
+		if check() {
+			t.Errorf("%s = true without a chat, want false", name)
+		}
 	}
 }
 

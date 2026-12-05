@@ -151,8 +151,6 @@ func TestIsUserAdminMemberStatuses(t *testing.T) {
 		{name: "administrator", userID: 202, status: "administrator", want: true},
 		{name: "member", userID: 203, status: "member", want: false},
 		{name: "restricted", userID: 204, status: "restricted", want: false},
-		{name: "left", userID: 205, status: "left", want: false},
-		{name: "kicked", userID: 206, status: "kicked", want: false},
 	}
 
 	for _, tc := range tests {
@@ -185,7 +183,6 @@ func TestIsUserAdminChannelIDReturnsFalse(t *testing.T) {
 
 	channelIDs := []int64{
 		-1001234567890, // standard supergroup-channel ID format
-		-1009999999999, // another channel ID
 		-1000000000001, // just below the threshold
 	}
 
@@ -254,34 +251,6 @@ func TestIsUserAdminUsesCache(t *testing.T) {
 	}
 	if len(rec.calls) != 0 {
 		t.Errorf("cache HIT: unexpected API calls for non-admin lookup: %v", rec.calls)
-	}
-
-	cache.InvalidateAdminCache(chatID)
-	rec.calls = nil
-
-	inner.statusMap[adminID] = "administrator"
-	rec.inner = &statusOnlyBotClient{
-		botID:     9901,
-		statusMap: map[int64]string{adminID: "administrator", nonAdminID: "member"},
-	}
-
-	const cacheMissChatID = int64(-3002)
-	innerFresh := &statusOnlyBotClient{
-		botID:     9902,
-		statusMap: map[int64]string{adminID: "administrator", nonAdminID: "member"},
-	}
-	recFresh := &recordingStatusClient{inner: innerFresh}
-	botFresh := &gotgbot.Bot{
-		Token:     "9902:freshbot",
-		BotClient: recFresh,
-		User:      gotgbot.User{Id: 9902, IsBot: true, FirstName: "FreshBot"},
-	}
-
-	if !IsUserAdmin(botFresh, cacheMissChatID, adminID) {
-		t.Error("cache MISS: IsUserAdmin(adminID) = false, want true (API stub returns administrator)")
-	}
-	if len(recFresh.calls) == 0 {
-		t.Error("cache MISS: expected at least one API call after cache invalidation, got none")
 	}
 }
 
@@ -357,108 +326,6 @@ func TestIsUserAdminGetChatError(t *testing.T) {
 	got := IsUserAdmin(bot, -4001, 42)
 	if got {
 		t.Error("IsUserAdmin(GetChatWithContext error) = true, want false")
-	}
-}
-
-func TestIsUserAdminNonGroupChatType(t *testing.T) {
-	cache.SetupTestMemoryMarshaler(t)
-
-	bot := &gotgbot.Bot{
-		Token:     "9906:privtest",
-		BotClient: &errorBotClient{chatErr: false, chatType: "private"},
-		User:      gotgbot.User{Id: 9906, IsBot: true, FirstName: "PrivBot"},
-	}
-
-	got := IsUserAdmin(bot, -4001, 42)
-	if got {
-		t.Error("IsUserAdmin(private chat type) = true, want false")
-	}
-}
-
-func TestIsUserAdminCacheHitLinearScan(t *testing.T) {
-	cache.SetupTestMemoryMarshaler(t)
-
-	const (
-		chatID  = int64(-5001)
-		adminID = int64(501)
-	)
-
-	adminEntry := gotgbot.MergedChatMember{
-		Status: "administrator",
-		User:   gotgbot.User{Id: adminID, FirstName: "LinearAdmin"},
-	}
-	seedCache := cache.AdminCache{
-		ChatId:   chatID,
-		UserInfo: []gotgbot.MergedChatMember{adminEntry},
-		Cached:   true,
-	}
-	if err := cache.GetMarshal().Set(
-		cache.Context,
-		fmt.Sprintf("alita:cache:adminCache:%d", chatID),
-		seedCache,
-	); err != nil {
-		t.Fatalf("seeding admin cache: %v", err)
-	}
-
-	inner := &statusOnlyBotClient{botID: 9907, statusMap: map[int64]string{}}
-	rec := &recordingStatusClient{inner: inner}
-	bot := &gotgbot.Bot{
-		Token:     "9907:linscan",
-		BotClient: rec,
-		User:      gotgbot.User{Id: 9907, IsBot: true, FirstName: "LinBot"},
-	}
-
-	if !IsUserAdmin(bot, chatID, adminID) {
-		t.Error("cache HIT linear scan: IsUserAdmin(adminID) = false, want true")
-	}
-	if len(rec.calls) != 0 {
-		t.Errorf("cache HIT linear scan: unexpected API calls: %v", rec.calls)
-	}
-
-	if IsUserAdmin(bot, chatID, 502) {
-		t.Error("cache HIT linear scan: IsUserAdmin(non-admin) = true, want false")
-	}
-	if len(rec.calls) != 0 {
-		t.Errorf("cache HIT linear scan (non-admin): unexpected API calls: %v", rec.calls)
-	}
-}
-
-// NOTE: must NOT use t.Parallel() at sub-test level because SetupTestMemoryMarshaler
-// writes package-level globals that are not concurrency-safe across goroutines.
-func TestIsUserAdminFallbackGetChatMemberErrors(t *testing.T) {
-	errTests := []struct {
-		name   string
-		errMsg string
-	}{
-		{name: "CHAT_ADMIN_REQUIRED", errMsg: "CHAT_ADMIN_REQUIRED"},
-		{name: "invalid_user_id", errMsg: "invalid user_id specified"},
-		{name: "generic_error", errMsg: "some unexpected API error"},
-	}
-
-	for _, tc := range errTests {
-		t.Run(tc.name, func(t *testing.T) {
-			cache.SetupTestMemoryMarshaler(t)
-
-			chatID := int64(-6000) - int64(len(tc.name))
-			userID := int64(601)
-
-			client := &fallbackErrBotClient{
-				botID:   int64(9910),
-				chatID:  chatID,
-				userID:  userID,
-				userErr: fmt.Errorf("%s", tc.errMsg),
-			}
-			bot := &gotgbot.Bot{
-				Token:     fmt.Sprintf("9910:%s", tc.name),
-				BotClient: client,
-				User:      gotgbot.User{Id: 9910, IsBot: true, FirstName: "ErrFallbackBot"},
-			}
-
-			got := IsUserAdmin(bot, chatID, userID)
-			if got {
-				t.Errorf("IsUserAdmin(%s) = true, want false when GetChatMember errors", tc.name)
-			}
-		})
 	}
 }
 

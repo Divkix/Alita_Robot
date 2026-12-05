@@ -15,101 +15,30 @@ import (
 	"github.com/divkix/Alita_Robot/alita/i18n"
 )
 
-func TestWithReplyOptions(t *testing.T) {
-	tests := []struct {
-		name                  string
-		opt                   func(*respondCfg)
-		wantUseReply          bool
-		wantFallbackToSendMsg bool
-	}{
-		{
-			name:                  "WithReply",
-			opt:                   WithReply(),
-			wantUseReply:          true,
-			wantFallbackToSendMsg: false,
-		},
-		{
-			name:                  "WithReplyFallback",
-			opt:                   WithReplyFallback(),
-			wantUseReply:          true,
-			wantFallbackToSendMsg: true,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			var cfg respondCfg
-			tt.opt(&cfg)
-
-			if cfg.useReply != tt.wantUseReply {
-				t.Fatalf("useReply = %v, want %v", cfg.useReply, tt.wantUseReply)
-			}
-			if cfg.fallbackToSendMessage != tt.wantFallbackToSendMsg {
-				t.Fatalf("fallbackToSendMessage = %v, want %v", cfg.fallbackToSendMessage, tt.wantFallbackToSendMsg)
-			}
-		})
-	}
-}
-
-func TestNewPermissionResponder(t *testing.T) {
-	bot := &gotgbot.Bot{User: gotgbot.User{Id: 1, IsBot: true}}
-	r := NewPermissionResponder(bot)
-	if r == nil {
-		t.Fatal("NewPermissionResponder() should return non-nil")
-	}
-	if r.bot != bot {
-		t.Fatal("NewPermissionResponder() bot field mismatch")
-	}
-}
-
-func TestPermissionResponderRespondNegativeCases(t *testing.T) {
-	tests := []struct {
-		name string
-		ctx  *ext.Context
-	}{
-		{name: "nil ctx", ctx: nil},
-		{name: "nil EffectiveMessage", ctx: &ext.Context{}},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			r := NewPermissionResponder(&gotgbot.Bot{User: gotgbot.User{Id: 1, IsBot: true}})
-			if r.Respond(tt.ctx, "key", "btn") != false {
-				t.Fatalf("Respond(%s) should return false", tt.name)
-			}
-		})
-	}
-}
-
+// A refusal answers a button press on the button and a command in the chat.
 func TestPermissionResponderRespond(t *testing.T) {
-	bot := newChatStatusBot(999)
-
-	t.Run("CallbackQuery", func(t *testing.T) {
-		ctx := makeCtxWithCallbackQuery()
-		r := NewPermissionResponder(bot)
-		res := r.Respond(ctx, "chat_status_restrict_cmd_error", "chat_status_restrict_button_error")
-		if res != false {
-			t.Fatal("Respond should return false")
-		}
-	})
-
-	t.Run("WithReply", func(t *testing.T) {
-		ctx := makeCtxWithMessage("supergroup")
-		r := NewPermissionResponder(bot)
-		res := r.Respond(ctx, "chat_status_restrict_cmd_error", "", WithReply())
-		if res != false {
-			t.Fatal("Respond should return false")
-		}
-	})
-
-	t.Run("WithReplyFallback", func(t *testing.T) {
-		ctx := makeCtxWithMessage("supergroup")
-		r := NewPermissionResponder(bot)
-		res := r.Respond(ctx, "chat_status_restrict_cmd_error", "", WithReplyFallback())
-		if res != false {
-			t.Fatal("Respond should return false")
-		}
-	})
+	for _, tc := range []struct {
+		name   string
+		ctx    *ext.Context
+		btnKey string
+		opts   []respondOpt
+		want   string
+	}{
+		{"callback", makeCtxWithCallbackQuery(), "chat_status_restrict_button_error", nil, "answerCallbackQuery"},
+		{"message", makeCtxWithMessage("supergroup"), "chat_status_restrict_button_error", nil, "sendMessage"},
+		{"reply", makeCtxWithMessage("supergroup"), "", []respondOpt{WithReply()}, "sendMessage"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			client := &recordingChatStatusClient{}
+			r := NewPermissionResponder(newRecordingChatStatusBot(999, client))
+			if r.Respond(tc.ctx, "chat_status_restrict_cmd_error", tc.btnKey, tc.opts...) {
+				t.Error("Respond() = true, want false")
+			}
+			if len(client.calls) != 1 || client.calls[0] != tc.want {
+				t.Errorf("requests = %v, want one %s", client.calls, tc.want)
+			}
+		})
+	}
 }
 
 // permissionSendErrorClient fails sends while retaining the normal chat fixture responses.

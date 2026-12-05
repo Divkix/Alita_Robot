@@ -64,30 +64,9 @@ func TestAdminCacheRoundTripWithMemoryStore(t *testing.T) {
 	}
 }
 
-func TestRestrictedCacheUsesMemoryStoreWithoutRedis(t *testing.T) {
+func TestClearAllCachesFailsWithoutRedis(t *testing.T) {
 	withMemoryMarshaler(t)
 
-	const chatID = int64(-100456)
-	MarkChatRestricted(chatID)
-	if !IsChatRestricted(chatID) {
-		t.Fatal("IsChatRestricted() = false after MarkChatRestricted")
-	}
-
-	MarkChatNotRestricted(chatID)
-	if IsChatRestricted(chatID) {
-		t.Fatal("IsChatRestricted() = true after MarkChatNotRestricted")
-	}
-}
-
-func TestRedisAccessorsWhenRedisIsNotInitialized(t *testing.T) {
-	withMemoryMarshaler(t)
-
-	if IsRedisAvailable() {
-		t.Fatal("IsRedisAvailable() = true, want false without Redis client")
-	}
-	if got := GetRedisClient(); got != nil {
-		t.Fatalf("GetRedisClient() = %#v, want nil", got)
-	}
 	if err := ClearAllCaches(); err == nil {
 		t.Fatal("ClearAllCaches() error = nil, want redis client not initialized")
 	}

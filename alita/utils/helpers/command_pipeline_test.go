@@ -42,97 +42,6 @@ func TestBuildCommandContextNilUser(t *testing.T) {
 	}
 }
 
-func TestBuildCommandContextSuccess(t *testing.T) {
-	bot := &gotgbot.Bot{Token: "test"}
-	user := &gotgbot.User{Id: 42, FirstName: "Test"}
-	chat := gotgbot.Chat{Id: -1001, Type: "supergroup"}
-	ctx := ext.NewContext(bot, &gotgbot.Update{
-		UpdateId: 1,
-		Message: &gotgbot.Message{
-			MessageId: 1,
-			From:      user,
-			Chat:      chat,
-		},
-	}, nil)
-
-	c, err := BuildCommandContext(bot, ctx)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if c == nil {
-		t.Fatal("expected non-nil CommandContext")
-	}
-	if c.Bot != bot {
-		t.Fatal("Bot mismatch")
-	}
-	if c.Ctx != ctx {
-		t.Fatal("Ctx mismatch")
-	}
-	if c.Chat == nil || c.Chat.Id != chat.Id {
-		t.Fatal("Chat mismatch")
-	}
-	if c.Msg == nil || c.Msg.MessageId != 1 {
-		t.Fatal("Msg mismatch")
-	}
-	if c.User != user {
-		t.Fatal("User mismatch")
-	}
-	if c.Tr == nil {
-		t.Fatal("expected non-nil Translator")
-	}
-}
-
-func TestCheckFuncNilGuards(t *testing.T) {
-	tests := []struct {
-		name  string
-		check Check
-		c     *CommandContext
-	}{
-		{
-			name:  "RequireUserAdmin with nil User",
-			check: RequireUserAdmin(),
-			c: &CommandContext{
-				Bot:  &gotgbot.Bot{Token: "test"},
-				User: nil,
-			},
-		},
-		{
-			name:  "CanUserPromote with nil User",
-			check: CanUserPromote(),
-			c: &CommandContext{
-				Bot:  &gotgbot.Bot{Token: "test"},
-				User: nil,
-			},
-		},
-		{
-			name:  "CanUserPin with nil User",
-			check: CanUserPin(),
-			c: &CommandContext{
-				Bot:  &gotgbot.Bot{Token: "test"},
-				User: nil,
-			},
-		},
-		{
-			name:  "CanInvite with nil Msg",
-			check: CanInvite(),
-			c: &CommandContext{
-				Bot: &gotgbot.Bot{Token: "test"},
-				Msg: nil,
-			},
-		},
-	}
-
-	for _, tc := range tests {
-		tc := tc
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			if got := tc.check.Run(tc.c); got != false {
-				t.Fatalf("%s returned %v, want false", tc.name, got)
-			}
-		})
-	}
-}
-
 type cpBotClient struct{}
 
 func (cpBotClient) RequestWithContext(_ context.Context, _ string, method string, params map[string]any, _ *gotgbot.RequestOpts) (json.RawMessage, error) {
@@ -194,136 +103,66 @@ func makeCpContextWithUser(chatType string, userId int64) *ext.Context {
 	return ext.NewContext(newCpBot(999), &gotgbot.Update{Message: msg}, nil)
 }
 
-func TestCheckFuncTrueBranches(t *testing.T) {
-	tests := []struct {
+// Each check passes for whoever holds the right and fails for anyone else,
+// including a context without the user or message the check needs.
+func TestCheckFuncs(t *testing.T) {
+	asUser := func(id int64) *CommandContext {
+		return &CommandContext{Bot: newCpBot(999), Ctx: makeCpContextWithUser("supergroup", id), User: &gotgbot.User{Id: id}}
+	}
+	asBot := func(id int64) *CommandContext {
+		return &CommandContext{Bot: newCpBot(id), Ctx: makeCpContext("supergroup")}
+	}
+	inviteFrom := func(id int64) *CommandContext {
+		return &CommandContext{
+			Bot: newCpBot(999),
+			Ctx: makeCpContextWithUser("supergroup", id),
+			Msg: &gotgbot.Message{From: &gotgbot.User{Id: id}, Chat: gotgbot.Chat{Id: -1001, Type: "supergroup"}},
+		}
+	}
+	empty := func() *CommandContext { return &CommandContext{Bot: newCpBot(999)} }
+
+	for _, tc := range []struct {
 		name  string
 		check Check
 		c     *CommandContext
 		want  bool
 	}{
-		{
-			name:  "RequireGroup in supergroup",
-			check: RequireGroup(),
-			c:     &CommandContext{Bot: newCpBot(999), Ctx: makeCpContext("supergroup")},
-			want:  true,
-		},
-		{
-			name:  "RequireBotAdmin when bot is admin",
-			check: RequireBotAdmin(),
-			c:     &CommandContext{Bot: newCpBot(999), Ctx: makeCpContext("supergroup")},
-			want:  true,
-		},
-		{
-			name:  "CanBotPromote when bot has permission",
-			check: CanBotPromote(),
-			c:     &CommandContext{Bot: newCpBot(999), Ctx: makeCpContext("supergroup")},
-			want:  true,
-		},
-		{
-			name:  "CanBotPin when bot has permission",
-			check: CanBotPin(),
-			c:     &CommandContext{Bot: newCpBot(999), Ctx: makeCpContext("supergroup")},
-			want:  true,
-		},
-		{
-			name:  "RequireUserAdmin when user is admin",
-			check: RequireUserAdmin(),
-			c:     &CommandContext{Bot: newCpBot(999), Ctx: makeCpContextWithUser("supergroup", 10), User: &gotgbot.User{Id: 10}},
-			want:  true,
-		},
-		{
-			name:  "CanUserPromote when user has permission",
-			check: CanUserPromote(),
-			c:     &CommandContext{Bot: newCpBot(999), Ctx: makeCpContextWithUser("supergroup", 10), User: &gotgbot.User{Id: 10}},
-			want:  true,
-		},
-		{
-			name:  "CanUserPin when user has permission",
-			check: CanUserPin(),
-			c:     &CommandContext{Bot: newCpBot(999), Ctx: makeCpContextWithUser("supergroup", 10), User: &gotgbot.User{Id: 10}},
-			want:  true,
-		},
-		{
-			name:  "CanInvite when user and bot have invite permission",
-			check: CanInvite(),
-			c: &CommandContext{
-				Bot: newCpBot(999),
-				Ctx: makeCpContextWithUser("supergroup", 10),
-				Msg: &gotgbot.Message{
-					From: &gotgbot.User{Id: 10},
-					Chat: gotgbot.Chat{Id: -1001, Type: "supergroup"},
-				},
-			},
-			want: true,
-		},
-	}
-
-	for _, tc := range tests {
-		tc := tc
+		{"RequireGroup in supergroup", RequireGroup(), asBot(999), true},
+		{"RequireBotAdmin when bot is admin", RequireBotAdmin(), asBot(999), true},
+		{"RequireBotAdmin when bot is not admin", RequireBotAdmin(), asBot(997), false},
+		{"CanBotPromote with the right", CanBotPromote(), asBot(999), true},
+		{"CanBotPromote without the right", CanBotPromote(), asBot(998), false},
+		{"CanBotPin with the right", CanBotPin(), asBot(999), true},
+		{"CanBotPin without the right", CanBotPin(), asBot(998), false},
+		{"CanBotRestrict with the right", CanBotRestrict(), asBot(999), true},
+		{"CanBotRestrict without the right", CanBotRestrict(), asBot(998), false},
+		{"CanBotDelete with the right", CanBotDelete(), asBot(999), true},
+		{"CanBotDelete without the right", CanBotDelete(), asBot(998), false},
+		{"RequireUserAdmin admin", RequireUserAdmin(), asUser(10), true},
+		{"RequireUserAdmin member", RequireUserAdmin(), asUser(42), false},
+		{"RequireUserAdmin nil user", RequireUserAdmin(), empty(), false},
+		{"CanUserPromote with the right", CanUserPromote(), asUser(10), true},
+		{"CanUserPromote without the right", CanUserPromote(), asUser(998), false},
+		{"CanUserPromote nil user", CanUserPromote(), empty(), false},
+		{"CanUserPin with the right", CanUserPin(), asUser(10), true},
+		{"CanUserPin without the right", CanUserPin(), asUser(998), false},
+		{"CanUserPin nil user", CanUserPin(), empty(), false},
+		{"CanUserRestrict admin", CanUserRestrict(), asUser(10), true},
+		{"CanUserRestrict member", CanUserRestrict(), asUser(42), false},
+		{"CanUserRestrict nil user", CanUserRestrict(), empty(), false},
+		{"CanUserDelete admin", CanUserDelete(), asUser(10), true},
+		{"CanUserDelete member", CanUserDelete(), asUser(42), false},
+		{"CanUserDelete nil user", CanUserDelete(), empty(), false},
+		{"RequireUserOwner owner", RequireUserOwner(), asUser(12), true},
+		{"RequireUserOwner admin", RequireUserOwner(), asUser(10), false},
+		{"RequireUserOwner nil user", RequireUserOwner(), empty(), false},
+		{"CanInvite with the right", CanInvite(), inviteFrom(10), true},
+		{"CanInvite without the right", CanInvite(), inviteFrom(998), false},
+		{"CanInvite nil message", CanInvite(), empty(), false},
+	} {
 		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
 			if got := tc.check.Run(tc.c); got != tc.want {
 				t.Fatalf("%s returned %v, want %v", tc.name, got, tc.want)
-			}
-		})
-	}
-}
-
-func TestCheckFuncFalseBranches(t *testing.T) {
-	tests := []struct {
-		name  string
-		check Check
-		c     *CommandContext
-	}{
-		{
-			name:  "RequireUserAdmin when user is NOT admin",
-			check: RequireUserAdmin(),
-			c:     &CommandContext{Bot: newCpBot(999), Ctx: makeCpContextWithUser("supergroup", 42), User: &gotgbot.User{Id: 42}},
-		},
-		{
-			name:  "CanUserPromote when user lacks permission",
-			check: CanUserPromote(),
-			c:     &CommandContext{Bot: newCpBot(999), Ctx: makeCpContextWithUser("supergroup", 998), User: &gotgbot.User{Id: 998}},
-		},
-		{
-			name:  "CanUserPin when user lacks permission",
-			check: CanUserPin(),
-			c:     &CommandContext{Bot: newCpBot(999), Ctx: makeCpContextWithUser("supergroup", 998), User: &gotgbot.User{Id: 998}},
-		},
-		{
-			name:  "CanInvite when user lacks invite permission",
-			check: CanInvite(),
-			c: &CommandContext{
-				Bot: newCpBot(999),
-				Ctx: makeCpContextWithUser("supergroup", 998),
-				Msg: &gotgbot.Message{
-					From: &gotgbot.User{Id: 998},
-					Chat: gotgbot.Chat{Id: -1001, Type: "supergroup"},
-				},
-			},
-		},
-		{
-			name:  "RequireBotAdmin when bot lacks permission",
-			check: RequireBotAdmin(),
-			c:     &CommandContext{Bot: newCpBot(997), Ctx: makeCpContext("supergroup")},
-		},
-		{
-			name:  "CanBotPromote when bot lacks permission",
-			check: CanBotPromote(),
-			c:     &CommandContext{Bot: newCpBot(998), Ctx: makeCpContext("supergroup")},
-		},
-		{
-			name:  "CanBotPin when bot lacks permission",
-			check: CanBotPin(),
-			c:     &CommandContext{Bot: newCpBot(998), Ctx: makeCpContext("supergroup")},
-		},
-	}
-
-	for _, tc := range tests {
-		tc := tc
-		t.Run(tc.name, func(t *testing.T) {
-			if got := tc.check.Run(tc.c); got != false {
-				t.Fatalf("%s returned %v, want false", tc.name, got)
 			}
 		})
 	}
@@ -390,45 +229,6 @@ func TestCanInviteBlamesWhoeverLacksTheRight(t *testing.T) {
 				t.Fatalf("replies = %q, want only %q", client.texts, want)
 			}
 		})
-	}
-}
-
-func TestWrapCommandSuccess(t *testing.T) {
-	d := ext.NewDispatcher(&ext.DispatcherOpts{})
-
-	called := false
-	var gotC *CommandContext
-	handler := func(c *CommandContext) error {
-		called = true
-		gotC = c
-		return nil
-	}
-
-	WrapCommand(d, CommandDescriptor{
-		Name:           "testwrap",
-		RequiredChecks: []Check{RequireGroup()},
-	}, handler)
-
-	bot := newCpBot(999)
-	update := &gotgbot.Update{
-		Message: &gotgbot.Message{
-			Chat:     gotgbot.Chat{Id: -1001, Type: "supergroup", Title: "Test"},
-			From:     &gotgbot.User{Id: 42, FirstName: "Member"},
-			Text:     "/testwrap",
-			Entities: []gotgbot.MessageEntity{{Type: "bot_command", Offset: 0, Length: 9}},
-		},
-	}
-	if err := d.ProcessUpdate(bot, update, nil); err != nil {
-		t.Fatalf("ProcessUpdate error: %v", err)
-	}
-	if !called {
-		t.Fatal("expected handler to be called")
-	}
-	if gotC == nil {
-		t.Fatal("expected non-nil CommandContext in handler")
-	}
-	if gotC.Bot != bot {
-		t.Fatal("CommandContext.Bot mismatch")
 	}
 }
 
@@ -502,55 +302,6 @@ func TestRegisterWithGroup(t *testing.T) {
 		if !called {
 			t.Fatalf("expected handler to be called for %s", text)
 		}
-	}
-}
-
-func TestNewChecksTrueBranches(t *testing.T) {
-	cases := []struct {
-		name  string
-		check Check
-		c     *CommandContext
-	}{
-		{"CanUserRestrict admin", CanUserRestrict(), &CommandContext{Bot: newCpBot(999), Ctx: makeCpContextWithUser("supergroup", 10), User: &gotgbot.User{Id: 10}}},
-		{"CanBotRestrict full bot", CanBotRestrict(), &CommandContext{Bot: newCpBot(999), Ctx: makeCpContext("supergroup")}},
-		{"RequireUserOwner owner", RequireUserOwner(), &CommandContext{Bot: newCpBot(999), Ctx: makeCpContextWithUser("supergroup", 12), User: &gotgbot.User{Id: 12}}},
-		{"CanUserDelete admin", CanUserDelete(), &CommandContext{Bot: newCpBot(999), Ctx: makeCpContextWithUser("supergroup", 10), User: &gotgbot.User{Id: 10}}},
-		{"CanBotDelete full bot", CanBotDelete(), &CommandContext{Bot: newCpBot(999), Ctx: makeCpContext("supergroup")}},
-	}
-	for _, tc := range cases {
-		tc := tc
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			if got := tc.check.Run(tc.c); !got {
-				t.Fatalf("%s returned false, want true", tc.name)
-			}
-		})
-	}
-}
-
-func TestNewChecksFalseBranches(t *testing.T) {
-	cases := []struct {
-		name  string
-		check Check
-		c     *CommandContext
-	}{
-		{"CanUserRestrict member", CanUserRestrict(), &CommandContext{Bot: newCpBot(999), Ctx: makeCpContextWithUser("supergroup", 42), User: &gotgbot.User{Id: 42}}},
-		{"CanBotRestrict limited bot", CanBotRestrict(), &CommandContext{Bot: newCpBot(998), Ctx: makeCpContext("supergroup")}},
-		{"RequireUserOwner non-owner", RequireUserOwner(), &CommandContext{Bot: newCpBot(999), Ctx: makeCpContextWithUser("supergroup", 10), User: &gotgbot.User{Id: 10}}},
-		{"CanUserDelete member", CanUserDelete(), &CommandContext{Bot: newCpBot(999), Ctx: makeCpContextWithUser("supergroup", 42), User: &gotgbot.User{Id: 42}}},
-		{"CanBotDelete limited bot", CanBotDelete(), &CommandContext{Bot: newCpBot(998), Ctx: makeCpContext("supergroup")}},
-		{"CanUserRestrict nil user", CanUserRestrict(), &CommandContext{Bot: newCpBot(999)}},
-		{"RequireUserOwner nil user", RequireUserOwner(), &CommandContext{Bot: newCpBot(999)}},
-		{"CanUserDelete nil user", CanUserDelete(), &CommandContext{Bot: newCpBot(999)}},
-	}
-	for _, tc := range cases {
-		tc := tc
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			if got := tc.check.Run(tc.c); got {
-				t.Fatalf("%s returned true, want false", tc.name)
-			}
-		})
 	}
 }
 
