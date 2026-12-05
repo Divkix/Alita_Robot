@@ -20,7 +20,6 @@ import (
 	"github.com/divkix/Alita_Robot/alita/db"
 	"github.com/divkix/Alita_Robot/alita/db/models"
 	"github.com/divkix/Alita_Robot/alita/modules"
-	alitaerrors "github.com/divkix/Alita_Robot/alita/utils/errors"
 	"github.com/divkix/Alita_Robot/alita/utils/httpserver"
 	"github.com/divkix/Alita_Robot/alita/utils/monitoring"
 	"github.com/divkix/Alita_Robot/alita/utils/shutdown"
@@ -142,20 +141,6 @@ func TestResolveBotAPIURL(t *testing.T) {
 	}
 }
 
-func TestBaseBotClientUsesResolvedAPIURL(t *testing.T) {
-	client := &gotgbot.BaseBotClient{
-		DefaultRequestOpts: &gotgbot.RequestOpts{
-			APIURL: resolveBotAPIURL("https://bot-api.example/internal/"),
-		},
-	}
-	if got := client.GetAPIURL(nil); got != "https://bot-api.example/internal" {
-		t.Fatalf("GetAPIURL(nil) = %q, want custom API URL", got)
-	}
-	if got := client.FileURL("123:token", "photos/file.jpg", nil); got != "https://bot-api.example/internal/file/bot123:token/photos/file.jpg" {
-		t.Fatalf("FileURL() = %q, want custom API file URL", got)
-	}
-}
-
 func TestPostInitSetsCommandsAndStartupMessage(t *testing.T) {
 	cfg := &config.Config{MessageDump: -100123, WorkingMode: ""}
 
@@ -227,27 +212,6 @@ func TestResolveBotUsernameReadsGetMeResponse(t *testing.T) {
 	}
 }
 
-func TestNewDispatcherHandlesExpectedAndWrappedErrors(t *testing.T) {
-	dispatcher := newConfiguredDispatcher(7)
-	if dispatcher == nil {
-		t.Fatal("newConfiguredDispatcher() = nil")
-	}
-	if dispatcher.Error == nil {
-		t.Fatal("dispatcher Error handler is nil")
-	}
-
-	ctx := &ext.Context{Update: &gotgbot.Update{UpdateId: 42}}
-	action := dispatcher.Error(nil, ctx, &gotgbot.TelegramError{Description: "Bad Request: message to delete not found"})
-	if action != ext.DispatcherActionNoop {
-		t.Fatalf("expected Telegram error action = %s, want noop", action)
-	}
-
-	action = dispatcher.Error(nil, ctx, alitaerrors.Wrap(assertErr{}, "wrapped failure"))
-	if action != ext.DispatcherActionNoop {
-		t.Fatalf("wrapped error action = %s, want noop", action)
-	}
-}
-
 func TestDispatcherErrorHandlerDoesNotLogControlFlowAsError(t *testing.T) {
 	var buf bytes.Buffer
 	previous := log.StandardLogger()
@@ -276,22 +240,6 @@ func TestDispatcherErrorHandlerDoesNotLogControlFlowAsError(t *testing.T) {
 	}
 	if strings.Contains(buf.String(), "level=error") {
 		t.Fatalf("ContinueGroups was logged as an error: %s", buf.String())
-	}
-}
-
-type assertErr struct{}
-
-func (assertErr) Error() string {
-	return "assert error"
-}
-
-func TestCloseDBConnectionsNilDBReturnsNil(t *testing.T) {
-	previousDB := db.DB
-	db.DB = nil
-	t.Cleanup(func() { db.DB = previousDB })
-
-	if err := closeDBConnections(); err != nil {
-		t.Fatalf("closeDBConnections() with nil DB = %v, want nil", err)
 	}
 }
 

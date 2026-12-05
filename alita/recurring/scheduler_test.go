@@ -385,42 +385,33 @@ func TestSchedulerKeepsThePreviousOccurrenceByDefault(t *testing.T) {
 	}
 }
 
-// A message whose end time has passed stops without posting.
+// A message whose end time has passed stops without posting, also when the
+// end passed while occurrences were missed and the missed run was before it.
 func TestSchedulerStopsAnEndedMessageWithoutPosting(t *testing.T) {
-	cache.SetupTestMemoryMarshaler(t)
-	chatID := newRecurringTestChat(t)
-	now := time.Now().UTC().Truncate(time.Second)
-	ended := now.Add(-2 * time.Minute)
-	msg := addMessage(t, &models.RecurringMessage{ChatID: chatID, Text: "hi", NextRunAt: now.Add(-time.Minute), EndsAt: &ended})
+	for _, tc := range []struct {
+		name             string
+		dueAgo, endedAgo time.Duration
+	}{
+		{"due after the end", time.Minute, 2 * time.Minute},
+		{"runs missed before the end", 5 * time.Hour, 4 * time.Hour},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cache.SetupTestMemoryMarshaler(t)
+			chatID := newRecurringTestChat(t)
+			now := time.Now().UTC().Truncate(time.Second)
+			ended := now.Add(-tc.endedAgo)
+			msg := addMessage(t, &models.RecurringMessage{ChatID: chatID, Text: "hi", NextRunAt: now.Add(-tc.dueAgo), EndsAt: &ended})
 
-	client := &recurringBotClient{}
-	newTestScheduler(client).runDue(context.Background(), now)
+			client := &recurringBotClient{}
+			newTestScheduler(client).runDue(context.Background(), now)
 
-	if got := len(client.callsOf("send")); got != 0 {
-		t.Fatalf("send calls = %d, want none after the end", got)
-	}
-	if row := loadRow(t, msg.ID); row.Enabled {
-		t.Fatal("ended message is still enabled")
-	}
-}
-
-// An end time that passed while occurrences were missed stops the message
-// without posting, even though the missed run was before the end.
-func TestSchedulerDoesNotPostAfterTheEndWhenRunsWereMissed(t *testing.T) {
-	cache.SetupTestMemoryMarshaler(t)
-	chatID := newRecurringTestChat(t)
-	now := time.Now().UTC().Truncate(time.Second)
-	ended := now.Add(-4 * time.Hour)
-	msg := addMessage(t, &models.RecurringMessage{ChatID: chatID, Text: "hi", NextRunAt: now.Add(-5 * time.Hour), EndsAt: &ended})
-
-	client := &recurringBotClient{}
-	newTestScheduler(client).runDue(context.Background(), now)
-
-	if got := len(client.callsOf("send")); got != 0 {
-		t.Fatalf("send calls = %d, want none after the end", got)
-	}
-	if row := loadRow(t, msg.ID); row.Enabled {
-		t.Fatal("ended message is still enabled")
+			if got := len(client.callsOf("send")); got != 0 {
+				t.Fatalf("send calls = %d, want none after the end", got)
+			}
+			if row := loadRow(t, msg.ID); row.Enabled {
+				t.Fatal("ended message is still enabled")
+			}
+		})
 	}
 }
 

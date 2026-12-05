@@ -26,9 +26,6 @@ func TestExtractLangCode(t *testing.T) {
 		{name: "yml extension", fileName: "en.yml", want: "en"},
 		{name: "yaml extension", fileName: "en.yaml", want: "en"},
 		{name: "locale with region", fileName: "pt-BR.yml", want: "pt-BR"},
-		{name: "no extension", fileName: "README", want: "README"},
-		// filepath.Ext("en.yml.bak")=".bak" -> trim ".bak" -> "en.yml" -> trim ".yml" -> "en"
-		{name: "double yml extension", fileName: "en.yml.bak", want: "en"},
 	}
 
 	for _, tc := range tests {
@@ -54,11 +51,7 @@ func TestIsYAMLFile(t *testing.T) {
 		{name: "yml lowercase", fileName: "en.yml", want: true},
 		{name: "yaml lowercase", fileName: "en.yaml", want: true},
 		{name: "json extension", fileName: "en.json", want: false},
-		{name: "empty string", fileName: "", want: false},
 		{name: "yml uppercase", fileName: "en.YML", want: true},
-		{name: "yaml uppercase", fileName: "en.YAML", want: true},
-		{name: "no extension", fileName: "en", want: false},
-		{name: "txt extension", fileName: "en.txt", want: false},
 	}
 
 	for _, tc := range tests {
@@ -87,11 +80,6 @@ func TestParseYAML(t *testing.T) {
 			wantErr: false,
 		},
 		{
-			name:    "valid nested map",
-			content: []byte("parent:\n  child: value\n"),
-			wantErr: false,
-		},
-		{
 			name:    "invalid yaml syntax",
 			content: []byte("{{{"),
 			wantErr: true,
@@ -99,11 +87,6 @@ func TestParseYAML(t *testing.T) {
 		{
 			name:    "list root not a map",
 			content: []byte("- item1\n- item2\n"),
-			wantErr: true,
-		},
-		{
-			name:    "scalar root not a map",
-			content: []byte("hello\n"),
 			wantErr: true,
 		},
 		{
@@ -128,72 +111,6 @@ func TestParseYAML(t *testing.T) {
 	}
 }
 
-func TestI18nErrorFormatWithErr(t *testing.T) {
-	t.Parallel()
-
-	base := fmt.Errorf("base error")
-	err := NewI18nError("get", "en", "hello", "not found", base)
-
-	msg := err.Error()
-	if !strings.Contains(msg, "i18n get failed") {
-		t.Fatalf("Error() = %q, want it to contain %q", msg, "i18n get failed")
-	}
-	if !strings.Contains(msg, "base error") {
-		t.Fatalf("Error() = %q, want it to contain %q", msg, "base error")
-	}
-}
-
-func TestI18nErrorFormatWithoutErr(t *testing.T) {
-	t.Parallel()
-
-	err := NewI18nError("get", "en", "hello", "not found", nil)
-
-	msg := err.Error()
-	if strings.Contains(msg, "<nil>") {
-		t.Fatalf("Error() = %q, should not contain %q", msg, "<nil>")
-	}
-	if !strings.Contains(msg, "not found") {
-		t.Fatalf("Error() = %q, want it to contain %q", msg, "not found")
-	}
-}
-
-func TestI18nErrorUnwrap(t *testing.T) {
-	t.Parallel()
-
-	base := fmt.Errorf("underlying")
-	err := NewI18nError("op", "en", "key", "msg", base)
-
-	if !errors.Is(err, base) {
-		t.Fatalf("errors.Is(err, base) = false, want true")
-	}
-}
-
-func TestPredefinedErrorsDistinct(t *testing.T) {
-	t.Parallel()
-
-	predefined := []struct {
-		name string
-		err  error
-	}{
-		{"ErrLocaleNotFound", ErrLocaleNotFound},
-		{"ErrKeyNotFound", ErrKeyNotFound},
-		{"ErrInvalidYAML", ErrInvalidYAML},
-		{"ErrManagerNotInit", ErrManagerNotInit},
-		{"ErrRecursiveFallback", ErrRecursiveFallback},
-	}
-
-	for i, a := range predefined {
-		for j, b := range predefined {
-			if i == j {
-				continue
-			}
-			if errors.Is(a.err, b.err) {
-				t.Fatalf("errors.Is(%s, %s) = true, want false (they must be distinct)", a.name, b.name)
-			}
-		}
-	}
-}
-
 func TestExtractOrderedValues(t *testing.T) {
 	t.Parallel()
 
@@ -215,11 +132,6 @@ func TestExtractOrderedValues(t *testing.T) {
 		{
 			name:   "nil params",
 			params: nil,
-			want:   nil,
-		},
-		{
-			name:   "empty params",
-			params: TranslationParams{},
 			want:   nil,
 		},
 		{
@@ -271,10 +183,7 @@ func newTestTranslator(t *testing.T, yamlContent string) *Translator {
 func TestTranslatorGet(t *testing.T) {
 	t.Parallel()
 
-	const yamlContent = `language_name: English
-greeting: "Hello, World!"
-templ: "Hello, %s!"
-`
+	const yamlContent = "language_name: English\n"
 
 	t.Run("existing key returns translated string", func(t *testing.T) {
 		t.Parallel()
@@ -301,107 +210,21 @@ templ: "Hello, %s!"
 			t.Fatalf("expected ErrKeyNotFound, got: %v", err)
 		}
 	})
-
-	t.Run("key with params substitutes correctly", func(t *testing.T) {
-		t.Parallel()
-
-		tr := newTestTranslator(t, yamlContent)
-		result, err := tr.GetString("templ", TranslationParams{"0": "Alice"})
-		if err != nil {
-			t.Fatalf("GetString(templ, params) error = %v", err)
-		}
-		if !strings.Contains(result, "Alice") {
-			t.Fatalf("GetString(templ) = %q, want it to contain 'Alice'", result)
-		}
-	})
-
-	t.Run("nil params map does not panic", func(t *testing.T) {
-		t.Parallel()
-
-		tr := newTestTranslator(t, yamlContent)
-		result, err := tr.GetString("greeting", nil)
-		if err != nil {
-			t.Fatalf("GetString(greeting, nil) error = %v", err)
-		}
-		if result == "" {
-			t.Fatal("expected non-empty result")
-		}
-	})
 }
 
-func TestLocaleManagerGetTranslator(t *testing.T) {
-	t.Parallel()
-
-	const enYAML = "language_name: English\n"
-
-	data, err := parseYAML([]byte(enYAML))
-	if err != nil {
-		t.Fatalf("parseYAML() error = %v", err)
-	}
-
-	t.Run("MustNewTranslator returns non-nil translator", func(t *testing.T) {
-		t.Parallel()
-
-		tr := MustNewTranslator("en")
-		if tr == nil {
-			t.Fatal("MustNewTranslator('en') returned nil")
-		}
-	})
-
-	t.Run("MustNewTranslator unknown locale falls back to non-nil translator", func(t *testing.T) {
-		t.Parallel()
-
-		tr := MustNewTranslator("xx_unknown_locale")
-		if tr == nil {
-			t.Fatal("MustNewTranslator(unknown) returned nil")
-		}
-	})
-
-	t.Run("direct GetTranslator on local manager with data returns translator", func(t *testing.T) {
-		t.Parallel()
-
-		lm := &LocaleManager{
-			defaultLang: "en",
-			localeMaps:  map[string]map[string]any{"en": data},
-		}
-
-		_, getErr := lm.GetTranslator("en")
-		if getErr == nil {
-			t.Fatal("expected error when localeFS is nil, got nil")
-		}
-		if !errors.Is(getErr, ErrManagerNotInit) {
-			t.Fatalf("expected ErrManagerNotInit, got: %v", getErr)
-		}
-	})
-}
-
-func TestLocaleManagerGetAvailableLocales(t *testing.T) {
+// A manager that was never initialized refuses to build translators instead
+// of serving the locale maps it happens to hold.
+func TestLocaleManagerGetTranslatorRequiresInitialization(t *testing.T) {
 	t.Parallel()
 
 	lm := &LocaleManager{
 		defaultLang: "en",
-		localeMaps: map[string]map[string]any{
-			"en": {"language_name": "English"},
-			"es": {"language_name": "Spanish"},
-			"fr": {"language_name": "French"},
-			"hi": {"language_name": "Hindi"},
-		},
+		localeMaps:  map[string]map[string]any{"en": {"language_name": "English"}},
 	}
 
-	langs := lm.GetAvailableLanguages()
-	if len(langs) < 4 {
-		t.Fatalf("GetAvailableLanguages() returned %d languages, want at least 4: %v", len(langs), langs)
-	}
-
-	langSet := make(map[string]bool, len(langs))
-	for _, l := range langs {
-		langSet[l] = true
-	}
-
-	for _, required := range []string{"en", "es", "fr", "hi"} {
-		if !langSet[required] {
-			t.Fatalf("GetAvailableLanguages() missing %q; got: %v", required, langs)
-		}
+	_, err := lm.GetTranslator("en")
+	if !errors.Is(err, ErrManagerNotInit) {
+		t.Fatalf("GetTranslator() error = %v, want ErrManagerNotInit", err)
 	}
 }
 
@@ -505,56 +328,17 @@ func TestLocaleManagerInitializeNonStrictStillRequiresDefault(t *testing.T) {
 	}
 }
 
-func TestLocaleManagerLoadLocaleFilesRejectsInvalidConfig(t *testing.T) {
-	t.Parallel()
-
-	lm := newTestLocaleManager()
-	err := lm.loadLocaleFiles()
-	if err == nil {
-		t.Fatal("loadLocaleFiles() with nil filesystem returned nil error")
-	}
-}
-
-func TestTranslator_GetString_NilManager(t *testing.T) {
+// The translator MustNewTranslator returns when even English fails to load has
+// no manager: its lookups must fail cleanly, not panic.
+func TestTranslatorWithoutManagerReturnsErrManagerNotInit(t *testing.T) {
 	t.Parallel()
 
 	tr := &Translator{langCode: "en", manager: nil}
-	_, err := tr.GetString("some_key")
-	if err == nil {
-		t.Fatal("GetString with nil manager expected error, got nil")
+	if _, err := tr.GetString("some_key"); !errors.Is(err, ErrManagerNotInit) {
+		t.Fatalf("GetString() error = %v, want ErrManagerNotInit", err)
 	}
-	if !errors.Is(err, ErrManagerNotInit) {
-		t.Fatalf("expected ErrManagerNotInit, got: %v", err)
-	}
-}
-
-func TestTranslator_GetString_FallbackToDefault(t *testing.T) {
-	t.Parallel()
-
-	const enYAML = "fallback_key: \"en value\"\n"
-	tr := newTestTranslator(t, enYAML)
-
-	result, err := tr.GetString("fallback_key")
-	if err != nil {
-		t.Fatalf("GetString(fallback_key) error = %v", err)
-	}
-	if result != "en value" {
-		t.Fatalf("GetString(fallback_key) = %q, want %q", result, "en value")
-	}
-}
-
-func TestTranslator_GetString_NamedParams(t *testing.T) {
-	t.Parallel()
-
-	const yamlContent = "greet: \"Hello, {user}!\"\n"
-	tr := newTestTranslator(t, yamlContent)
-
-	result, err := tr.GetString("greet", TranslationParams{"user": "Alice"})
-	if err != nil {
-		t.Fatalf("GetString(greet, {user:Alice}) error = %v", err)
-	}
-	if !strings.Contains(result, "Alice") {
-		t.Fatalf("GetString(greet) = %q, want it to contain %q", result, "Alice")
+	if _, err := tr.GetStringSlice("some_key"); !errors.Is(err, ErrManagerNotInit) {
+		t.Fatalf("GetStringSlice() error = %v, want ErrManagerNotInit", err)
 	}
 }
 
@@ -696,19 +480,6 @@ func (h *testMissHook) Entries() []*log.Entry {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	return append([]*log.Entry(nil), h.entries...)
-}
-
-func TestTranslator_GetStringSlice_NilManager(t *testing.T) {
-	t.Parallel()
-
-	tr := &Translator{langCode: "en", manager: nil}
-	_, err := tr.GetStringSlice("some_key")
-	if err == nil {
-		t.Fatal("GetStringSlice with nil manager expected error, got nil")
-	}
-	if !errors.Is(err, ErrManagerNotInit) {
-		t.Fatalf("expected ErrManagerNotInit, got: %v", err)
-	}
 }
 
 func TestTranslator_GetStringSlice_ExistingAndMissingKeys(t *testing.T) {

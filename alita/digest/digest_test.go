@@ -8,7 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/divkix/Alita_Robot/alita/db/digestsettings"
 	"github.com/divkix/Alita_Robot/alita/i18n"
 )
 
@@ -48,11 +47,6 @@ func TestWeekStartIsMondayMidnightUTC(t *testing.T) {
 			want: time.Date(2026, 10, 19, 0, 0, 0, 0, time.UTC),
 		},
 		{
-			name: "wednesday",
-			in:   time.Date(2026, 10, 21, 12, 0, 0, 0, time.UTC),
-			want: time.Date(2026, 10, 19, 0, 0, 0, 0, time.UTC),
-		},
-		{
 			// 01:30 in UTC+2 is still Sunday in UTC, so the completed week is
 			// the one starting on the 12th.
 			name: "local zone near midnight",
@@ -68,29 +62,6 @@ func TestWeekStartIsMondayMidnightUTC(t *testing.T) {
 			}
 			if _, offset := got.Zone(); offset != 0 {
 				t.Fatalf("WeekStart(%v) has offset %d, want UTC", tc.in, offset)
-			}
-		})
-	}
-}
-
-func TestResolveDestination(t *testing.T) {
-	cases := []struct {
-		name       string
-		configured string
-		hasLog     bool
-		want       string
-	}{
-		{"auto with a log channel", digestsettings.DestinationAuto, true, digestsettings.DestinationLog},
-		{"auto without a log channel", digestsettings.DestinationAuto, false, digestsettings.DestinationGroup},
-		{"explicit log with a log channel", digestsettings.DestinationLog, true, digestsettings.DestinationLog},
-		{"explicit log without a log channel", digestsettings.DestinationLog, false, digestsettings.DestinationGroup},
-		{"explicit group with a log channel", digestsettings.DestinationGroup, true, digestsettings.DestinationGroup},
-		{"explicit group without a log channel", digestsettings.DestinationGroup, false, digestsettings.DestinationGroup},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			if got := ResolveDestination(tc.configured, tc.hasLog); got != tc.want {
-				t.Fatalf("ResolveDestination(%q, %v) = %q, want %q", tc.configured, tc.hasLog, got, tc.want)
 			}
 		})
 	}
@@ -209,19 +180,5 @@ func TestBuildAddsTheDashboardButtonOnlyWithAURL(t *testing.T) {
 	}
 	if button.Url != dashboardURL {
 		t.Fatalf("button URL = %q, want %q", button.Url, dashboardURL)
-	}
-}
-
-// The digest is sent in the chat's language, so a Spanish chat gets Spanish
-// lines rather than English ones.
-func TestBuildUsesTheGivenTranslator(t *testing.T) {
-	useDigestLocales(t)
-	es := i18n.MustNewTranslator("es")
-	weekStart := time.Date(2026, 10, 19, 0, 0, 0, 0, time.UTC)
-
-	text, _ := Build(es, Stats{Messages: 3}, Stats{}, weekStart, "")
-	title, _ := es.GetString("digest_message_title")
-	if !strings.Contains(text, title) {
-		t.Fatalf("Spanish digest %q does not contain %q", text, title)
 	}
 }

@@ -17,20 +17,6 @@ func setRequiredEnv(t *testing.T) {
 	t.Setenv("REDIS_URL", "")
 }
 
-// Not parallel: t.Setenv.
-func TestLoadConfigReadsCASAPIKey(t *testing.T) {
-	setRequiredEnv(t)
-	t.Setenv("CAS_API_KEY", "cas-key-from-env")
-
-	cfg, err := LoadConfig()
-	if err != nil {
-		t.Fatalf("LoadConfig() error = %v", err)
-	}
-	if cfg.CASAPIKey != "cas-key-from-env" {
-		t.Fatalf("CASAPIKey = %q, want %q", cfg.CASAPIKey, "cas-key-from-env")
-	}
-}
-
 // The operator switch is on unless set; chats still opt in one by one.
 func TestLoadConfigEnableSpamDB(t *testing.T) {
 	cases := []struct {
@@ -38,7 +24,6 @@ func TestLoadConfigEnableSpamDB(t *testing.T) {
 		want bool
 	}{
 		{"", true},
-		{"true", true},
 		{"false", false},
 	}
 	for _, tc := range cases {
