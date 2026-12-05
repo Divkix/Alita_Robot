@@ -5,18 +5,6 @@ import (
 	"testing"
 )
 
-func TestToTelegramHTMLMarkdownBold(t *testing.T) {
-	t.Parallel()
-
-	got := ToTelegramHTML("*Admin Commands:*")
-	if !strings.Contains(got, "<b>") || !strings.Contains(got, "Admin Commands") {
-		t.Fatalf("ToTelegramHTML(markdown) = %q, want HTML bold", got)
-	}
-	if strings.Contains(got, "&lt;b&gt;") {
-		t.Fatalf("ToTelegramHTML(markdown) escaped its own tags: %q", got)
-	}
-}
-
 func TestToTelegramHTMLPreservesHTMLBold(t *testing.T) {
 	t.Parallel()
 

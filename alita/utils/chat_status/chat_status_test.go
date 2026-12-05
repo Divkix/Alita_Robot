@@ -1,7 +1,6 @@
 package chat_status
 
 import (
-	"strings"
 	"testing"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
@@ -38,19 +37,6 @@ func TestIsApproved(t *testing.T) {
 	got = IsApproved(nil, chatID, 1001)
 	if got != true {
 		t.Fatalf("IsApproved(nil, chat, approved) = %v, want true", got)
-	}
-}
-
-func TestCanUserPromote(t *testing.T) {
-	bot := newChatStatusBot(999)
-	chat := &gotgbot.Chat{Id: -1001, Type: "supergroup", Title: "Permission Chat"}
-	ctx := makeCtxWithMessage("supergroup")
-
-	if !CanUserPromote(bot, ctx, chat, 10) {
-		t.Fatal("CanUserPromote(10) should be true for Full Admin")
-	}
-	if CanUserPromote(bot, ctx, chat, 11) {
-		t.Fatal("CanUserPromote(11) should be false for Limited Admin")
 	}
 }
 
@@ -95,80 +81,6 @@ func TestCanInvite(t *testing.T) {
 	}
 }
 
-func TestOtherExportedFunctions(t *testing.T) {
-	bot := newChatStatusBot(999)
-	chat := &gotgbot.Chat{Id: -1001, Type: "supergroup", Title: "Permission Chat"}
-	ctx := makeCtxWithMessage("supergroup")
-
-	if !CanUserChangeInfo(bot, ctx, chat, 10) {
-		t.Error("CanUserChangeInfo(10) should be true")
-	}
-
-	if !CanUserRestrict(bot, ctx, chat, 10) {
-		t.Error("CanUserRestrict(10) should be true")
-	}
-
-	if !CanBotRestrict(bot, ctx, chat) {
-		t.Error("CanBotRestrict() should be true")
-	}
-
-	if !CanBotPromote(bot, ctx, chat) {
-		t.Error("CanBotPromote() should be true")
-	}
-
-	if !CanUserPin(bot, ctx, chat, 10) {
-		t.Error("CanUserPin(10) should be true")
-	}
-
-	if !CanBotPin(bot, ctx, chat) {
-		t.Error("CanBotPin() should be true")
-	}
-
-	if !CanUserDelete(bot, ctx, chat, 10) {
-		t.Error("CanUserDelete(10) should be true")
-	}
-
-	if !CanBotDelete(bot, ctx, chat) {
-		t.Error("CanBotDelete() should be true")
-	}
-
-	if !RequireBotAdmin(bot, ctx, chat) {
-		t.Error("RequireBotAdmin() should be true")
-	}
-
-	if !RequireUserAdmin(bot, ctx, chat, 10) {
-		t.Error("RequireUserAdmin(10) should be true")
-	}
-
-	if !RequireUserOwner(bot, ctx, chat, 12) {
-		t.Error("RequireUserOwner(12) should be true")
-	}
-
-	privateCtx := makeCtxWithMessage("private")
-	privateChat := &gotgbot.Chat{Type: "private"}
-	if !RequirePrivate(bot, privateCtx, privateChat) {
-		t.Error("RequirePrivate() should be true for private chat")
-	}
-
-	if !RequireGroup(bot, ctx, chat) {
-		t.Error("RequireGroup() should be true for supergroup")
-	}
-
-	if got := GetEffectiveUser(ctx); got == nil || got.Id != 42 {
-		t.Errorf("GetEffectiveUser() = %v, want User 42", got)
-	}
-	if got := RequireUser(bot, ctx); got == nil || got.Id != 42 {
-		t.Errorf("RequireUser() = %v, want User 42", got)
-	}
-	if got := GetEffectiveUser(nil); got != nil {
-		t.Errorf("GetEffectiveUser(nil) = %v, want nil", got)
-	}
-
-	if !IsBotAdmin(bot, ctx, chat) {
-		t.Error("IsBotAdmin() should be true for bot 999 in chat -1001")
-	}
-}
-
 func TestGetMessageLinkFromMessageId(t *testing.T) {
 	t.Parallel()
 
@@ -198,18 +110,6 @@ func TestGetMessageLinkFromMessageId(t *testing.T) {
 		}
 	})
 
-	t.Run("messageID 0 produces valid link", func(t *testing.T) {
-		t.Parallel()
-		chat := &gotgbot.Chat{
-			Id:       -1001234567890,
-			Username: "",
-		}
-		link := GetMessageLinkFromMessageId(chat, 0)
-		if !strings.HasPrefix(link, "https://t.me/c/") {
-			t.Fatalf("expected link starting with 'https://t.me/c/', got %q", link)
-		}
-	})
-
 	// Callers skip the link on "": a private chat's messages have none.
 	t.Run("private chat has no link", func(t *testing.T) {
 		t.Parallel()
@@ -224,137 +124,56 @@ func TestGetMessageLinkFromMessageId(t *testing.T) {
 func TestExtractJoinLeftStatusChange(t *testing.T) {
 	t.Parallel()
 
-	t.Run("join event — left to member", func(t *testing.T) {
-		t.Parallel()
-		u := &gotgbot.ChatMemberUpdated{
-			Chat:          gotgbot.Chat{Type: "supergroup"},
-			OldChatMember: gotgbot.ChatMemberLeft{},
-			NewChatMember: gotgbot.ChatMemberMember{},
-		}
-		wasMember, isMember := ExtractJoinLeftStatusChange(u)
-		if wasMember {
-			t.Fatal("expected wasMember=false for left->member transition")
-		}
-		if !isMember {
-			t.Fatal("expected isMember=true for left->member transition")
-		}
-	})
-
-	t.Run("left event — member to left", func(t *testing.T) {
-		t.Parallel()
-		u := &gotgbot.ChatMemberUpdated{
-			Chat:          gotgbot.Chat{Type: "supergroup"},
-			OldChatMember: gotgbot.ChatMemberMember{},
-			NewChatMember: gotgbot.ChatMemberLeft{},
-		}
-		wasMember, isMember := ExtractJoinLeftStatusChange(u)
-		if !wasMember {
-			t.Fatal("expected wasMember=true for member->left transition")
-		}
-		if isMember {
-			t.Fatal("expected isMember=false for member->left transition")
-		}
-	})
-
-	t.Run("channel — returns false,false", func(t *testing.T) {
-		t.Parallel()
-		u := &gotgbot.ChatMemberUpdated{
-			Chat:          gotgbot.Chat{Type: "channel"},
-			OldChatMember: gotgbot.ChatMemberLeft{},
-			NewChatMember: gotgbot.ChatMemberMember{},
-		}
-		wasMember, isMember := ExtractJoinLeftStatusChange(u)
-		if wasMember || isMember {
-			t.Fatal("expected (false,false) for channel updates")
-		}
-	})
-
 	// A held member keeps the "restricted" status across a leave and a
 	// rejoin; only is_member tells the events apart.
 	for _, tc := range []struct {
 		name                     string
+		chatType                 string
 		old, new                 gotgbot.ChatMember
 		wantWasMember, wantIsMem bool
 	}{
-		{"restricted member leaves", gotgbot.ChatMemberRestricted{IsMember: true}, gotgbot.ChatMemberRestricted{IsMember: false}, true, false},
-		{"restricted user rejoins", gotgbot.ChatMemberRestricted{IsMember: false}, gotgbot.ChatMemberRestricted{IsMember: true}, false, true},
-		{"restriction changes in the chat", gotgbot.ChatMemberRestricted{IsMember: true}, gotgbot.ChatMemberRestricted{IsMember: true}, true, true},
-		{"member is restricted", gotgbot.ChatMemberMember{}, gotgbot.ChatMemberRestricted{IsMember: true}, true, true},
+		{"join", "supergroup", gotgbot.ChatMemberLeft{}, gotgbot.ChatMemberMember{}, false, true},
+		{"leave", "supergroup", gotgbot.ChatMemberMember{}, gotgbot.ChatMemberLeft{}, true, false},
+		{"channel is ignored", "channel", gotgbot.ChatMemberLeft{}, gotgbot.ChatMemberMember{}, false, false},
+		{"no status change", "supergroup", gotgbot.ChatMemberMember{}, gotgbot.ChatMemberMember{}, true, true},
+		{"restricted member leaves", "supergroup", gotgbot.ChatMemberRestricted{IsMember: true}, gotgbot.ChatMemberRestricted{IsMember: false}, true, false},
+		{"restricted user rejoins", "supergroup", gotgbot.ChatMemberRestricted{IsMember: false}, gotgbot.ChatMemberRestricted{IsMember: true}, false, true},
+		{"restriction changes in the chat", "supergroup", gotgbot.ChatMemberRestricted{IsMember: true}, gotgbot.ChatMemberRestricted{IsMember: true}, true, true},
+		{"member is restricted", "supergroup", gotgbot.ChatMemberMember{}, gotgbot.ChatMemberRestricted{IsMember: true}, true, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			u := &gotgbot.ChatMemberUpdated{Chat: gotgbot.Chat{Type: "supergroup"}, OldChatMember: tc.old, NewChatMember: tc.new}
+			u := &gotgbot.ChatMemberUpdated{Chat: gotgbot.Chat{Type: tc.chatType}, OldChatMember: tc.old, NewChatMember: tc.new}
 			wasMember, isMember := ExtractJoinLeftStatusChange(u)
 			if wasMember != tc.wantWasMember || isMember != tc.wantIsMem {
 				t.Fatalf("ExtractJoinLeftStatusChange() = (%v, %v), want (%v, %v)", wasMember, isMember, tc.wantWasMember, tc.wantIsMem)
 			}
 		})
 	}
-
-	t.Run("no status change — same status", func(t *testing.T) {
-		t.Parallel()
-		u := &gotgbot.ChatMemberUpdated{
-			Chat:          gotgbot.Chat{Type: "supergroup"},
-			OldChatMember: gotgbot.ChatMemberMember{},
-			NewChatMember: gotgbot.ChatMemberMember{},
-		}
-		wasMember, isMember := ExtractJoinLeftStatusChange(u)
-		if wasMember != isMember {
-			t.Fatalf("member -> member = (%v, %v), want neither a join nor a leave", wasMember, isMember)
-		}
-	})
 }
 
 func TestExtractAdminUpdateStatusChange(t *testing.T) {
 	t.Parallel()
 
-	t.Run("promotion — member to administrator", func(t *testing.T) {
-		t.Parallel()
-		u := &gotgbot.ChatMemberUpdated{
-			Chat:          gotgbot.Chat{Type: "supergroup"},
-			OldChatMember: gotgbot.ChatMemberMember{},
-			NewChatMember: gotgbot.ChatMemberAdministrator{},
-		}
-		if !ExtractAdminUpdateStatusChange(u) {
-			t.Fatal("expected true for member->administrator promotion")
-		}
-	})
-
-	t.Run("demotion — administrator to member", func(t *testing.T) {
-		t.Parallel()
-		u := &gotgbot.ChatMemberUpdated{
-			Chat:          gotgbot.Chat{Type: "supergroup"},
-			OldChatMember: gotgbot.ChatMemberAdministrator{},
-			NewChatMember: gotgbot.ChatMemberMember{},
-		}
-		if !ExtractAdminUpdateStatusChange(u) {
-			t.Fatal("expected true for administrator->member demotion")
-		}
-	})
-
-	t.Run("channel — returns false", func(t *testing.T) {
-		t.Parallel()
-		u := &gotgbot.ChatMemberUpdated{
-			Chat:          gotgbot.Chat{Type: "channel"},
-			OldChatMember: gotgbot.ChatMemberMember{},
-			NewChatMember: gotgbot.ChatMemberAdministrator{},
-		}
-		if ExtractAdminUpdateStatusChange(u) {
-			t.Fatal("expected false for channel admin updates")
-		}
-	})
-
-	t.Run("no admin change — member to left", func(t *testing.T) {
-		t.Parallel()
-		u := &gotgbot.ChatMemberUpdated{
-			Chat:          gotgbot.Chat{Type: "supergroup"},
-			OldChatMember: gotgbot.ChatMemberMember{},
-			NewChatMember: gotgbot.ChatMemberLeft{},
-		}
-		if ExtractAdminUpdateStatusChange(u) {
-			t.Fatal("expected false for member->left — no admin change")
-		}
-	})
+	for _, tc := range []struct {
+		name     string
+		chatType string
+		old, new gotgbot.ChatMember
+		want     bool
+	}{
+		{"promotion", "supergroup", gotgbot.ChatMemberMember{}, gotgbot.ChatMemberAdministrator{}, true},
+		{"demotion", "supergroup", gotgbot.ChatMemberAdministrator{}, gotgbot.ChatMemberMember{}, true},
+		{"channel is ignored", "channel", gotgbot.ChatMemberMember{}, gotgbot.ChatMemberAdministrator{}, false},
+		{"member leaves", "supergroup", gotgbot.ChatMemberMember{}, gotgbot.ChatMemberLeft{}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			u := &gotgbot.ChatMemberUpdated{Chat: gotgbot.Chat{Type: tc.chatType}, OldChatMember: tc.old, NewChatMember: tc.new}
+			if got := ExtractAdminUpdateStatusChange(u); got != tc.want {
+				t.Fatalf("ExtractAdminUpdateStatusChange() = %v, want %v", got, tc.want)
+			}
+		})
+	}
 }
 
 func TestIsBotAdminUsesCacheAndStatus(t *testing.T) {

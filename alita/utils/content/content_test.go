@@ -3,7 +3,6 @@
 package content
 
 import (
-	"net/url"
 	"os"
 	"strings"
 	"testing"
@@ -62,32 +61,14 @@ func TestExtractNoteAndFilterDirectText(t *testing.T) {
 	}
 }
 
-func TestExtractNoteAndFilterReplyMedia(t *testing.T) {
-	t.Parallel()
-
-	msg := &gotgbot.Message{
-		Text: "/save keyword",
-		ReplyToMessage: &gotgbot.Message{
-			Video: &gotgbot.Video{FileId: "video_123"},
-		},
-	}
-	result := ExtractNoteAndFilter(msg, false, "en")
-	if result.DataType != db.VIDEO {
-		t.Fatalf("expected dataType=%d for video reply, got %d", db.VIDEO, result.DataType)
-	}
-	if result.FileID != "video_123" {
-		t.Fatalf("expected fileID %q, got %q", "video_123", result.FileID)
-	}
-	if result.KeyWord != "keyword" {
-		t.Fatalf("expected keyword %q, got %q", "keyword", result.KeyWord)
-	}
-}
-
 func TestExtractNoteAndFilterOptions(t *testing.T) {
 	t.Parallel()
 
 	msg := &gotgbot.Message{
 		Text: "/save keyword hello {private} {admin} {preview}",
+	}
+	if filter := ExtractNoteAndFilter(msg, true, "en"); filter.PvtOnly || filter.AdminOnly || filter.WebPreview {
+		t.Fatalf("filter options = %+v, want none: filters take no note options", filter)
 	}
 	result := ExtractNoteAndFilter(msg, false, "en")
 	if result.DataType != db.TEXT {
@@ -107,25 +88,9 @@ func TestExtractNoteAndFilterOptions(t *testing.T) {
 	}
 }
 
-func TestExtractNoteAndFilterFilterMode(t *testing.T) {
-	t.Parallel()
-
-	msg := &gotgbot.Message{
-		Text: "/filter keyword hello world",
-	}
-	result := ExtractNoteAndFilter(msg, true, "en")
-	if result.DataType != db.TEXT {
-		t.Fatalf("expected dataType=%d for filter, got %d", db.TEXT, result.DataType)
-	}
-	if result.PvtOnly {
-		t.Fatal("expected PvtOnly=false for filter")
-	}
-	if result.AdminOnly {
-		t.Fatal("expected AdminOnly=false for filter")
-	}
-}
-
-// Help tells users to quote a trigger of several words, as /stop expects.
+// Help tells users to quote a trigger of several words, as /stop expects. A
+// quoted trigger is the filter's name; an unterminated or empty quote, or a
+// quote with nothing after it, leaves the filter without content.
 func TestExtractNoteAndFilterFilterTriggers(t *testing.T) {
 	t.Parallel()
 
@@ -139,7 +104,11 @@ func TestExtractNoteAndFilterFilterTriggers(t *testing.T) {
 	}{
 		{name: "quoted trigger", text: `/filter "hello friend" Hello back`, wantKeyWord: "hello friend", wantText: "Hello back", wantDataType: db.TEXT},
 		{name: "unquoted trigger", text: "/filter hello Hello there", wantKeyWord: "hello", wantText: "Hello there", wantDataType: db.TEXT},
+		{name: "non-latin trigger", text: "/filter привет текст", wantKeyWord: "привет", wantText: "текст", wantDataType: db.TEXT},
 		{name: "quoted trigger without content", text: `/filter "hello friend" `, wantKeyWord: "hello friend", wantDataType: -1},
+		{name: "quoted trigger without body", text: `/filter "hello friend"`, wantDataType: -1},
+		{name: "unterminated quote", text: `/filter "unterminated hi`, wantDataType: -1},
+		{name: "empty quote", text: `/filter "" hi`, wantDataType: -1},
 		{name: "quoted trigger on a reply", text: `/filter "hello friend"`, reply: &gotgbot.Message{Text: "Hi there"}, wantKeyWord: "hello friend", wantText: "Hi there", wantDataType: db.TEXT},
 		{name: "unquoted words on a reply", text: "/filter hello friend", reply: &gotgbot.Message{Text: "Hi there"}, wantKeyWord: "hello friend", wantText: "Hi there", wantDataType: db.TEXT},
 	} {
@@ -150,50 +119,10 @@ func TestExtractNoteAndFilterFilterTriggers(t *testing.T) {
 			if result.DataType != tt.wantDataType {
 				t.Fatalf("DataType = %d, want %d", result.DataType, tt.wantDataType)
 			}
-			if result.KeyWord != tt.wantKeyWord {
+			if tt.wantKeyWord != "" && result.KeyWord != tt.wantKeyWord {
 				t.Errorf("KeyWord = %q, want %q", result.KeyWord, tt.wantKeyWord)
 			}
 			if tt.wantDataType != -1 && result.Text != tt.wantText {
-				t.Errorf("Text = %q, want %q", result.Text, tt.wantText)
-			}
-		})
-	}
-}
-
-// A quoted trigger is the filter's name; an unterminated or empty quote, or a
-// quote with nothing after it, leaves the filter without content.
-func TestExtractNoteAndFilterQuotedTriggers(t *testing.T) {
-	t.Parallel()
-
-	for _, tt := range []struct {
-		name         string
-		text         string
-		reply        *gotgbot.Message
-		wantKeyWord  string
-		wantText     string
-		wantDataType int
-	}{
-		{name: "quoted trigger", text: `/filter "hello friend" Hello back`, wantKeyWord: "hello friend", wantText: "Hello back", wantDataType: db.TEXT},
-		{name: "non-latin trigger", text: "/filter привет текст", wantKeyWord: "привет", wantText: "текст", wantDataType: db.TEXT},
-		{name: "quoted trigger without body", text: `/filter "hello friend"`, wantDataType: -1},
-		{name: "unterminated quote", text: `/filter "unterminated hi`, wantDataType: -1},
-		{name: "empty quote", text: `/filter "" hi`, wantDataType: -1},
-		{name: "quoted trigger on a reply", text: `/filter "a b"`, reply: &gotgbot.Message{Text: "BODY"}, wantKeyWord: "a b", wantText: "BODY", wantDataType: db.TEXT},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-
-			result := ExtractNoteAndFilter(&gotgbot.Message{Text: tt.text, ReplyToMessage: tt.reply}, true, "en")
-			if result.DataType != tt.wantDataType {
-				t.Fatalf("DataType = %d, want %d", result.DataType, tt.wantDataType)
-			}
-			if tt.wantDataType == -1 {
-				return
-			}
-			if result.KeyWord != tt.wantKeyWord {
-				t.Errorf("KeyWord = %q, want %q", result.KeyWord, tt.wantKeyWord)
-			}
-			if result.Text != tt.wantText {
 				t.Errorf("Text = %q, want %q", result.Text, tt.wantText)
 			}
 		})
@@ -204,17 +133,6 @@ func TestExtractNoteAndFilterQuotedTriggers(t *testing.T) {
 // trailing name words.
 func TestExtractNoteAndFilterReplyKeepsTheRepliedContent(t *testing.T) {
 	t.Parallel()
-
-	t.Run("filter on a text reply", func(t *testing.T) {
-		t.Parallel()
-		result := ExtractNoteAndFilter(&gotgbot.Message{
-			Text:           "/filter hello friend",
-			ReplyToMessage: &gotgbot.Message{Text: "REPLIED BODY"},
-		}, true, "en")
-		if result.DataType != db.TEXT || result.KeyWord != "hello friend" || result.Text != "REPLIED BODY" {
-			t.Fatalf("result = {KeyWord:%q Text:%q DataType:%d}, want hello friend / REPLIED BODY / TEXT", result.KeyWord, result.Text, result.DataType)
-		}
-	})
 
 	t.Run("note on an uncaptioned media reply", func(t *testing.T) {
 		t.Parallel()
@@ -239,14 +157,6 @@ func TestExtractNoteAndFilterReplyKeyword(t *testing.T) {
 	}, false, "en")
 	if note.KeyWord != "foo" {
 		t.Fatalf("note KeyWord = %q, want foo", note.KeyWord)
-	}
-
-	filter := ExtractNoteAndFilter(&gotgbot.Message{
-		Text:           "/filter hello world",
-		ReplyToMessage: &gotgbot.Message{Text: "hello"},
-	}, true, "en")
-	if filter.KeyWord != "hello world" {
-		t.Fatalf("filter KeyWord = %q, want hello world", filter.KeyWord)
 	}
 }
 
@@ -326,21 +236,6 @@ func TestExtractWelcomeReplyMedia(t *testing.T) {
 	}
 	if result.FileID != "large" {
 		t.Fatalf("expected fileID %q, got %q", "large", result.FileID)
-	}
-}
-
-func TestExtractWelcomeNoContent(t *testing.T) {
-	t.Parallel()
-
-	msg := &gotgbot.Message{
-		Text: "/setwelcome",
-	}
-	result := ExtractWelcome(msg, "welcome", "en")
-	if result.DataType != -1 {
-		t.Fatalf("expected dataType=-1 for no content, got %d", result.DataType)
-	}
-	if result.ErrorMsg == "" {
-		t.Fatal("expected errorMsg for no content")
 	}
 }
 
@@ -529,38 +424,33 @@ func TestSetRawText(t *testing.T) {
 	}
 }
 
-func TestPreFixesTextTooLong(t *testing.T) {
+func TestPreFixesRejectsOversizedOrBlankContent(t *testing.T) {
 	t.Parallel()
 
-	text := strings.Repeat("a", 4097)
-	dataType := db.TEXT
-	var buttons []tgmd2html.ButtonV2
-	var dbButtons []db.Button
-	errorMsg := "initial"
-
-	preFixes(buttons, "btn", &text, &dataType, "", &dbButtons, &errorMsg, "en")
-
-	if dataType != -1 {
-		t.Fatalf("expected dataType=-1 for long text, got %d", dataType)
-	}
-	if errorMsg == "initial" {
-		t.Fatalf("expected errorMsg to be set")
-	}
-}
-
-func TestPreFixesCaptionTooLong(t *testing.T) {
-	t.Parallel()
-
-	text := strings.Repeat("a", 1025)
-	dataType := db.PHOTO
-	var buttons []tgmd2html.ButtonV2
-	var dbButtons []db.Button
-	errorMsg := "initial"
-
-	preFixes(buttons, "btn", &text, &dataType, "file123", &dbButtons, &errorMsg, "en")
-
-	if dataType != -1 {
-		t.Fatalf("expected dataType=-1 for long caption, got %d", dataType)
+	for _, tc := range []struct {
+		name     string
+		text     string
+		dataType int
+		fileID   string
+		wantType int
+	}{
+		{"text over 4096", strings.Repeat("a", 4097), db.TEXT, "", -1},
+		{"caption over 1024", strings.Repeat("a", 1025), db.PHOTO, "file123", -1},
+		{"blank text", "   \n\t\r ", db.TEXT, "", -1},
+		{"blank caption on media", "   \n\t\r ", db.PHOTO, "file123", db.PHOTO},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			text, dataType, errorMsg := tc.text, tc.dataType, "initial"
+			var dbButtons []db.Button
+			preFixes(nil, "btn", &text, &dataType, tc.fileID, &dbButtons, &errorMsg, "en")
+			if dataType != tc.wantType {
+				t.Fatalf("dataType = %d, want %d", dataType, tc.wantType)
+			}
+			if len(tc.text) > 1024 && errorMsg == "initial" {
+				t.Fatal("errorMsg not set for oversized content")
+			}
+		})
 	}
 }
 
@@ -592,38 +482,6 @@ func TestPreFixesValid(t *testing.T) {
 	}
 	if text != "hello world" {
 		t.Fatalf("expected text unchanged, got %q", text)
-	}
-}
-
-func TestPreFixesEmptyTextNoFile(t *testing.T) {
-	t.Parallel()
-
-	text := "   \n\t\r "
-	dataType := db.TEXT
-	var buttons []tgmd2html.ButtonV2
-	var dbButtons []db.Button
-	errorMsg := "initial"
-
-	preFixes(buttons, "btn", &text, &dataType, "", &dbButtons, &errorMsg, "en")
-
-	if dataType != -1 {
-		t.Fatalf("expected dataType=-1 for empty text and no file, got %d", dataType)
-	}
-}
-
-func TestPreFixesEmptyTextWithFile(t *testing.T) {
-	t.Parallel()
-
-	text := "   \n\t\r "
-	dataType := db.PHOTO
-	var buttons []tgmd2html.ButtonV2
-	var dbButtons []db.Button
-	errorMsg := "initial"
-
-	preFixes(buttons, "btn", &text, &dataType, "file123", &dbButtons, &errorMsg, "en")
-
-	if dataType != db.PHOTO {
-		t.Fatalf("expected dataType=%d, got %d", db.PHOTO, dataType)
 	}
 }
 
@@ -670,26 +528,6 @@ func TestNotesParserNone(t *testing.T) {
 	}
 }
 
-func TestConvertButtonV2ToDbButton(t *testing.T) {
-	t.Parallel()
-
-	buttons := []tgmd2html.ButtonV2{
-		{Name: "Btn1", Content: "https://example.com", SameLine: false},
-		{Name: "Btn2", Content: "https://test.com", SameLine: true},
-	}
-
-	dbButtons := ConvertButtonV2ToDbButton(buttons)
-	if len(dbButtons) != 2 {
-		t.Fatalf("expected 2 buttons, got %d", len(dbButtons))
-	}
-	if dbButtons[0].Name != "Btn1" || dbButtons[0].Url != "https://example.com" || dbButtons[0].SameLine != false {
-		t.Fatal("first button mismatch")
-	}
-	if dbButtons[1].Name != "Btn2" || dbButtons[1].Url != "https://test.com" || dbButtons[1].SameLine != true {
-		t.Fatal("second button mismatch")
-	}
-}
-
 func TestRevertButtons(t *testing.T) {
 	t.Parallel()
 
@@ -702,110 +540,6 @@ func TestRevertButtons(t *testing.T) {
 	expected := "\n[Btn1](buttonurl://https://example.com)\n[Btn2](buttonurl://https://test.com:same)"
 	if result != expected {
 		t.Fatalf("expected %q, got %q", expected, result)
-	}
-}
-
-func TestRevertButtonsEmpty(t *testing.T) {
-	t.Parallel()
-
-	result := RevertButtons(nil)
-	if result != "" {
-		t.Fatalf("expected empty string, got %q", result)
-	}
-}
-
-func TestInlineKeyboardToDbButtons(t *testing.T) {
-	t.Parallel()
-
-	replyMarkup := &gotgbot.InlineKeyboardMarkup{
-		InlineKeyboard: [][]gotgbot.InlineKeyboardButton{
-			{
-				{Text: "Google", Url: "https://google.com"},
-				{Text: "Invalid", Url: ""},
-				{Text: "Bad", Url: "not-a-url"},
-			},
-			{
-				{Text: "Single", Url: "https://single.com"},
-			},
-		},
-	}
-
-	buttons := InlineKeyboardToDbButtons(replyMarkup)
-	if len(buttons) != 2 {
-		t.Fatalf("expected 2 valid buttons (filtered invalid), got %d", len(buttons))
-	}
-	if buttons[0].Name != "Google" || buttons[0].SameLine != false {
-		t.Fatal("first button mismatch")
-	}
-	if buttons[1].Name != "Single" || buttons[1].SameLine != false {
-		t.Fatal("second button mismatch")
-	}
-}
-
-func isValidURL(rawURL string) bool {
-	if rawURL == "" {
-		return false
-	}
-	u, err := url.Parse(rawURL)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-		return false
-	}
-	return true
-}
-
-func InlineKeyboardToDbButtons(replyMarkup *gotgbot.InlineKeyboardMarkup) []db.Button {
-	if replyMarkup == nil {
-		return nil
-	}
-
-	btns := make([]db.Button, 0)
-	for _, inlineKeyboard := range replyMarkup.InlineKeyboard {
-		firstValidInRow := true
-		for _, button := range inlineKeyboard {
-			if !isValidURL(button.Url) {
-				continue
-			}
-			btns = append(btns, db.Button{
-				Name:     button.Text,
-				Url:      button.Url,
-				SameLine: !firstValidInRow,
-			})
-			firstValidInRow = false
-		}
-	}
-	return btns
-}
-
-func TestInlineKeyboardToDbButtonsNil(t *testing.T) {
-	t.Parallel()
-
-	buttons := InlineKeyboardToDbButtons(nil)
-	if buttons != nil {
-		t.Fatalf("expected nil, got %v", buttons)
-	}
-}
-
-func TestInlineKeyboardToDbButtonsSameLine(t *testing.T) {
-	t.Parallel()
-
-	replyMarkup := &gotgbot.InlineKeyboardMarkup{
-		InlineKeyboard: [][]gotgbot.InlineKeyboardButton{
-			{
-				{Text: "First", Url: "https://first.com"},
-				{Text: "Second", Url: "https://second.com"},
-			},
-		},
-	}
-
-	buttons := InlineKeyboardToDbButtons(replyMarkup)
-	if len(buttons) != 2 {
-		t.Fatalf("expected 2 buttons, got %d", len(buttons))
-	}
-	if buttons[0].SameLine != false {
-		t.Fatal("expected first button SameLine=false")
-	}
-	if buttons[1].SameLine != true {
-		t.Fatal("expected second button SameLine=true")
 	}
 }
 

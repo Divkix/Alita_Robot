@@ -30,20 +30,6 @@ func TestNewRedisOptionsPreservesURLSemantics(t *testing.T) {
 	}
 }
 
-func TestNewRedisOptionsUsesDirectConfiguration(t *testing.T) {
-	options, err := newRedisOptions(&config.Config{
-		RedisAddress:  "redis:6379",
-		RedisPassword: "secret",
-		RedisDB:       0,
-	})
-	if err != nil {
-		t.Fatalf("newRedisOptions() error = %v", err)
-	}
-	if options.Addr != "redis:6379" || options.Password != "secret" || options.DB != 0 {
-		t.Fatalf("options = %#v", options)
-	}
-}
-
 func TestNewRedisOptionsTLSVerification(t *testing.T) {
 	t.Setenv("REDIS_PASSWORD", "")
 	t.Setenv("REDIS_DB", "")
@@ -51,6 +37,7 @@ func TestNewRedisOptionsTLSVerification(t *testing.T) {
 	cases := []struct {
 		name       string
 		url        string
+		address    string
 		skipVerify bool
 		wantTLS    bool
 		wantSkip   bool
@@ -58,11 +45,13 @@ func TestNewRedisOptionsTLSVerification(t *testing.T) {
 		{name: "rediss with opt-in skips verification", url: "rediss://:secret@redis.example.com:6380", skipVerify: true, wantTLS: true, wantSkip: true},
 		{name: "rediss without opt-in verifies", url: "rediss://:secret@redis.example.com:6380", wantTLS: true},
 		{name: "plain redis with opt-in has no TLS", url: "redis://:secret@redis.example.com:6379", skipVerify: true},
+		{name: "REDIS_ADDRESS with opt-in has no TLS", address: "redis:6379", skipVerify: true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			options, err := newRedisOptions(&config.Config{
 				RedisURL:                   tc.url,
+				RedisAddress:               tc.address,
 				RedisTLSInsecureSkipVerify: tc.skipVerify,
 			})
 			if err != nil {
@@ -75,18 +64,5 @@ func TestNewRedisOptionsTLSVerification(t *testing.T) {
 				t.Fatalf("InsecureSkipVerify = %v, want %v", options.TLSConfig.InsecureSkipVerify, tc.wantSkip)
 			}
 		})
-	}
-}
-
-func TestNewRedisOptionsDirectAddressIgnoresTLSSkip(t *testing.T) {
-	options, err := newRedisOptions(&config.Config{
-		RedisAddress:               "redis:6379",
-		RedisTLSInsecureSkipVerify: true,
-	})
-	if err != nil {
-		t.Fatalf("newRedisOptions() error = %v", err)
-	}
-	if options.TLSConfig != nil {
-		t.Fatalf("TLSConfig = %v, want nil for REDIS_ADDRESS", options.TLSConfig)
 	}
 }

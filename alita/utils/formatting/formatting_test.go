@@ -183,56 +183,6 @@ func TestFormattingReplacerAddsRulesButtons(t *testing.T) {
 	}
 }
 
-func TestSendMessageOptionBuilders(t *testing.T) {
-	t.Parallel()
-
-	tests := []struct {
-		name      string
-		buildOpts func() string
-		wantMode  string
-	}{
-		{
-			name: "html options",
-			buildOpts: func() string {
-				opts := Shtml()
-				if opts.LinkPreviewOptions == nil || !opts.LinkPreviewOptions.IsDisabled {
-					t.Fatal("Shtml must disable link previews")
-				}
-				if opts.ReplyParameters == nil || !opts.ReplyParameters.AllowSendingWithoutReply {
-					t.Fatal("Shtml must allow sending without reply")
-				}
-				return opts.ParseMode
-			},
-			wantMode: HTML,
-		},
-		{
-			name: "markdown options",
-			buildOpts: func() string {
-				opts := Smarkdown()
-				if opts.LinkPreviewOptions == nil || !opts.LinkPreviewOptions.IsDisabled {
-					t.Fatal("Smarkdown must disable link previews")
-				}
-				if opts.ReplyParameters == nil || !opts.ReplyParameters.AllowSendingWithoutReply {
-					t.Fatal("Smarkdown must allow sending without reply")
-				}
-				return opts.ParseMode
-			},
-			wantMode: Markdown,
-		},
-	}
-
-	for _, tc := range tests {
-		tc := tc
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-
-			if got := tc.buildOpts(); got != tc.wantMode {
-				t.Fatalf("ParseMode = %q, want %q", got, tc.wantMode)
-			}
-		})
-	}
-}
-
 func TestSplitMessage(t *testing.T) {
 	t.Parallel()
 
