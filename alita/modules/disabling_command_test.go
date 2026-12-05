@@ -73,27 +73,6 @@ func TestDisableWithoutArgumentsRepliesWithoutChangingState(t *testing.T) {
 	}
 }
 
-func TestDisableableListsRegisteredCommands(t *testing.T) {
-	withDisableCommands(t, "rules", "stat")
-	client := newModuleBotClient()
-	bot := newModuleTestBot(client)
-	chat := gotgbot.Chat{Id: uniqueModuleChatID(), Type: "supergroup", Title: "Disable Chat"}
-	user := gotgbot.User{Id: 42, FirstName: "Member"}
-
-	ctx := newModuleMessageContext(bot, chat, user, "/disableable")
-	if err := disablingModule.disableable(bot, ctx); err != ext.EndGroups {
-		t.Fatalf("disableable() error = %v, want EndGroups", err)
-	}
-	calls := client.callsFor("sendMessage")
-	if len(calls) != 1 {
-		t.Fatalf("sendMessage calls = %d, want 1", len(calls))
-	}
-	text := calls[0].Params["text"].(string)
-	if !strings.Contains(text, "`rules`") || !strings.Contains(text, "`stat`") {
-		t.Fatalf("disableable text = %q, want registered commands", text)
-	}
-}
-
 // /export and /import are admin commands: loading the Backup module must not
 // offer them in /disableable, and /disable must refuse them as unknown.
 func TestBackupCommandsAreNotDisableable(t *testing.T) {

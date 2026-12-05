@@ -8,49 +8,36 @@ import (
 	logrustest "github.com/sirupsen/logrus/hooks/test"
 )
 
-func TestLogJoinOperationErrorDowngradesExpectedTelegramConditions(t *testing.T) {
-	cases := []string{
-		"unable to sendMessage: Bad Request: TOPIC_CLOSED",
-		"join welcome failed: failed to send text to chat -1001 at errors/errors.go:60 in errors.Wrapf: unable to sendMessage: Bad Request: TOPIC_CLOSED",
-		"bot lacks permission to send messages",
-		"join welcome failed: bot lacks permission to send messages",
-		"unable to sendPhoto: Forbidden: bot was kicked from the group chat",
-	}
-	for _, msg := range cases {
+// Expected Telegram conditions on a join, bare or wrapped, are logged at
+// debug; anything else stays at error level, and a nil error logs nothing.
+func TestLogJoinOperationErrorLevel(t *testing.T) {
+	previous := log.GetLevel()
+	log.SetLevel(log.DebugLevel)
+	t.Cleanup(func() { log.SetLevel(previous) })
+
+	for _, tc := range []struct {
+		err  error
+		want log.Level
+	}{
+		{errors.New("unable to sendMessage: Bad Request: TOPIC_CLOSED"), log.DebugLevel},
+		{errors.New("join welcome failed: failed to send text to chat -1001 at errors/errors.go:60 in errors.Wrapf: unable to sendMessage: Bad Request: TOPIC_CLOSED"), log.DebugLevel},
+		{errors.New("bot lacks permission to send messages"), log.DebugLevel},
+		{errors.New("join welcome failed: bot lacks permission to send messages"), log.DebugLevel},
+		{errors.New("unable to sendPhoto: Forbidden: bot was kicked from the group chat"), log.DebugLevel},
+		{errors.New("connection reset by peer"), log.ErrorLevel},
+		{err: nil},
+	} {
 		hook := logrustest.NewGlobal()
-		previous := log.GetLevel()
-		log.SetLevel(log.DebugLevel)
-		logJoinOperationError("Failed to process new member join", errors.New(msg))
-		log.SetLevel(previous)
+		logJoinOperationError("Failed to process new member join", tc.err)
 		entry := hook.LastEntry()
 		hook.Reset()
-		if entry == nil {
-			t.Fatalf("no log entry for %q", msg)
+		switch {
+		case tc.err == nil && entry != nil:
+			t.Errorf("nil error logged %q at %s, want nothing", entry.Message, entry.Level)
+		case tc.err != nil && entry == nil:
+			t.Errorf("logJoinOperationError(%q) logged nothing", tc.err)
+		case tc.err != nil && entry.Level != tc.want:
+			t.Errorf("logJoinOperationError(%q) logged at %s, want %s", tc.err, entry.Level, tc.want)
 		}
-		if entry.Level != log.DebugLevel {
-			t.Errorf("logJoinOperationError(%q) logged at %s, want debug", msg, entry.Level)
-		}
 	}
-}
-
-func TestLogJoinOperationErrorKeepsUnexpectedErrorsAtErrorLevel(t *testing.T) {
-	hook := logrustest.NewGlobal()
-	logJoinOperationError("Failed to process new member join", errors.New("connection reset by peer"))
-	entry := hook.LastEntry()
-	hook.Reset()
-	if entry == nil {
-		t.Fatal("no log entry")
-	}
-	if entry.Level != log.ErrorLevel {
-		t.Errorf("unexpected error logged at %s, want error", entry.Level)
-	}
-}
-
-func TestLogJoinOperationErrorIgnoresNil(t *testing.T) {
-	hook := logrustest.NewGlobal()
-	logJoinOperationError("Failed to process new member join", nil)
-	if n := len(hook.Entries); n != 0 {
-		t.Errorf("nil error logged %d entries, want 0", n)
-	}
-	hook.Reset()
 }

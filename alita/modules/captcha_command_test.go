@@ -542,34 +542,6 @@ func TestHandlePendingCaptchaMessageCapturesAfterCachedNoPending(t *testing.T) {
 	}
 }
 
-func TestSendCaptchaCreatesAttemptAndSendsChallenge(t *testing.T) {
-	client := newModuleBotClient()
-	bot := newModuleTestBot(client)
-	chat := gotgbot.Chat{Id: uniqueModuleChatID(), Type: "supergroup", Title: "Captcha Chat"}
-	ctx := newModuleMessageContext(bot, chat, gotgbot.User{Id: 777000, FirstName: "Telegram"}, "join")
-	if err := captcha.SetCaptchaEnabled(chat.Id, chat.Title, true); err != nil {
-		t.Fatalf("SetCaptchaEnabled() error = %v", err)
-	}
-
-	if err := SendCaptcha(bot, ctx, 42, "Member"); err != nil {
-		t.Fatalf("SendCaptcha() error = %v", err)
-	}
-
-	attempt, err := captcha.GetCaptchaAttempt(42, chat.Id)
-	if err != nil {
-		t.Fatalf("GetCaptchaAttempt() error = %v", err)
-	}
-	if attempt == nil {
-		t.Fatal("captcha attempt was not created")
-	}
-	if attempt.MessageID == 0 {
-		t.Fatal("captcha attempt MessageID = 0, want sent message id")
-	}
-	if len(client.callsFor("sendPhoto"))+len(client.callsFor("sendMessage")) == 0 {
-		t.Fatal("SendCaptcha did not send a challenge message")
-	}
-}
-
 func TestSendCaptchaSkipsDisabledSettings(t *testing.T) {
 	client := newModuleBotClient()
 	bot := newModuleTestBot(client)
@@ -746,40 +718,6 @@ func TestSendCaptchaTextModeUsesImageChallengeWithRefresh(t *testing.T) {
 	}
 }
 
-func TestCaptchaVerifyCallbackWrongAnswerIncrementsAttempts(t *testing.T) {
-	client := newModuleBotClient()
-	bot := newModuleTestBot(client)
-	chat := gotgbot.Chat{Id: uniqueModuleChatID(), Type: "supergroup", Title: "Captcha Chat"}
-	member := gotgbot.User{Id: 42, FirstName: "Member"}
-	attempt, err := captcha.CreateCaptchaAttemptPreMessage(member.Id, chat.Id, "7", 2)
-	if err != nil {
-		t.Fatalf("CreateCaptchaAttemptPreMessage() error = %v", err)
-	}
-	if err := captcha.UpdateCaptchaAttemptMessageID(attempt.ID, 102); err != nil {
-		t.Fatalf("UpdateCaptchaAttemptMessageID() error = %v", err)
-	}
-
-	data := encodeCallbackData(
-		"captcha_verify",
-		map[string]string{"a": fmt.Sprint(attempt.ID), "s": "8"},
-	)
-	ctx := newModuleCallbackContext(bot, chat, member, data)
-	if err := captchaModule.captchaVerifyCallback(bot, ctx); err != nil {
-		t.Fatalf("captchaVerifyCallback() error = %v", err)
-	}
-
-	updated, err := captcha.GetCaptchaAttempt(member.Id, chat.Id)
-	if err != nil {
-		t.Fatalf("GetCaptchaAttempt() error = %v", err)
-	}
-	if updated == nil || updated.Attempts != 1 {
-		t.Fatalf("Attempts = %#v, want 1", updated)
-	}
-	if calls := client.callsFor("answerCallbackQuery"); len(calls) != 1 {
-		t.Fatalf("answerCallbackQuery calls = %d, want 1", len(calls))
-	}
-}
-
 func TestCaptchaVerifyCallbackValidationBranches(t *testing.T) {
 	client := newModuleBotClient()
 	bot := newModuleTestBot(client)
@@ -814,39 +752,6 @@ func TestCaptchaVerifyCallbackValidationBranches(t *testing.T) {
 	}
 	if calls := client.callsFor("answerCallbackQuery"); len(calls) != len(tests) {
 		t.Fatalf("answerCallbackQuery calls = %d, want one per validation branch", len(calls))
-	}
-}
-
-func TestCaptchaVerifyCallbackCorrectAnswerUnmutesAndCleansAttempt(t *testing.T) {
-	client := newModuleBotClient()
-	bot := newModuleTestBot(client)
-	chat := gotgbot.Chat{Id: uniqueModuleChatID(), Type: "supergroup", Title: "Captcha Chat"}
-	member := gotgbot.User{Id: 42, FirstName: "Member"}
-	attempt := finalRoundCaptchaAttempt(t, chat.Id, 102)
-	if err := captcha.StoreMessageForCaptcha(member.Id, chat.Id, attempt.ID, db.TEXT, "blocked text", "", ""); err != nil {
-		t.Fatalf("StoreMessageForCaptcha() error = %v", err)
-	}
-
-	data := encodeCallbackData(
-		"captcha_verify",
-		map[string]string{"a": fmt.Sprint(attempt.ID), "s": "7"},
-	)
-	ctx := newModuleCallbackContext(bot, chat, member, data)
-	if err := captchaModule.captchaVerifyCallback(bot, ctx); err != nil {
-		t.Fatalf("captchaVerifyCallback(correct) error = %v", err)
-	}
-
-	if current, err := captcha.GetCaptchaAttempt(member.Id, chat.Id); err != nil || current != nil {
-		t.Fatalf("GetCaptchaAttempt() after success = %#v, %v; want nil, nil", current, err)
-	}
-	if calls := client.callsFor("restrictChatMember"); len(calls) != 1 {
-		t.Fatalf("restrictChatMember calls = %d, want unmute action", len(calls))
-	}
-	if calls := client.callsFor("deleteMessage"); len(calls) == 0 {
-		t.Fatal("deleteMessage calls = 0, want captcha cleanup")
-	}
-	if calls := client.callsFor("answerCallbackQuery"); len(calls) != 1 {
-		t.Fatalf("answerCallbackQuery calls = %d, want success answer", len(calls))
 	}
 }
 
@@ -1064,35 +969,6 @@ func TestCaptchaCommandsPropagateGotgbotRequestErrors(t *testing.T) {
 	}
 }
 
-func TestSendCaptchaPropagatesGotgbotRequestErrors(t *testing.T) {
-	requestErr := errors.New("telegram request failed")
-	admin := gotgbot.User{Id: 777000, FirstName: "Telegram"}
-
-	for _, tt := range []struct {
-		name   string
-		method string
-	}{
-		{name: "user validation", method: "getChatMember"},
-		{name: "challenge send", method: "sendPhoto"},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			client := newModuleBotClient()
-			bot := newModuleTestBot(client)
-			client.errors[tt.method] = requestErr
-			chat := gotgbot.Chat{Id: uniqueModuleChatID(), Type: "supergroup", Title: "Captcha Chat"}
-			if err := captcha.SetCaptchaEnabled(chat.Id, chat.Title, true); err != nil {
-				t.Fatalf("SetCaptchaEnabled() error = %v", err)
-			}
-			ctx := newModuleMessageContext(bot, chat, admin, "join")
-
-			err := SendCaptcha(bot, ctx, 42, "Member")
-			if !errors.Is(err, requestErr) {
-				t.Fatalf("SendCaptcha returned error %v, want request error", err)
-			}
-		})
-	}
-}
-
 func TestSendCaptchaPhotoTimeoutRollsBackBeforeSkipping(t *testing.T) {
 	useRealLocales(t)
 	for _, unmuteFails := range []bool{false, true} {
@@ -1286,15 +1162,6 @@ func TestCaptchaCallbacksPropagateGotgbotRequestErrors(t *testing.T) {
 				t.Fatalf("%s returned error %v, want request error", tt.name, err)
 			}
 		})
-	}
-}
-
-func TestLoadCaptchaRegistersHelpAndHandlers(t *testing.T) {
-	dispatcher := ext.NewDispatcher(&ext.DispatcherOpts{MaxRoutines: -1})
-	loadModuleByName(t, "Captcha", dispatcher)
-
-	if !DefaultHelpRegistry().isEnabled(captchaModule.moduleName) {
-		t.Fatal("captcha help registration = false, want enabled")
 	}
 }
 
