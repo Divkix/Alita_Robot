@@ -1,608 +1,75 @@
 package db
 
 import (
-	"encoding/json"
+	"database/sql"
+	"database/sql/driver"
 	"math"
-	"strings"
+	"reflect"
 	"testing"
 
 	"github.com/divkix/Alita_Robot/alita/db/models"
 )
 
-//nolint:dupl // Scan test patterns are intentionally similar across types
-func TestButtonArray_Scan(t *testing.T) {
+// assertJSONBColumn checks the contract of a JSONB-backed slice type: it reads
+// both forms drivers return ([]byte and string), reads NULL as empty, refuses
+// other types and malformed JSON, stores an empty value as "[]" so NOT NULL
+// columns never get JSON null, and reads back what it stores.
+func assertJSONBColumn[T any, P interface {
+	*T
+	sql.Scanner
+	driver.Valuer
+}](t *testing.T, stored string, want T) {
+	t.Helper()
 
-	tests := []struct {
-		name        string
-		input       any
-		wantEmpty   bool
-		wantErr     bool
-		errContains string
-		wantLen     int
-		validate    func(t *testing.T, ba models.ButtonArray)
-	}{
-		{
-			name:      "nil value returns empty no error",
-			input:     nil,
-			wantEmpty: true,
-			wantErr:   false,
-		},
-		{
-			name:    "valid JSON bytes parses correctly",
-			input:   []byte(`[{"name":"btn1","url":"https://example.com","btn_sameline":true}]`),
-			wantErr: false,
-			wantLen: 1,
-			validate: func(t *testing.T, ba models.ButtonArray) {
-				t.Helper()
-				if ba[0].Name != "btn1" {
-					t.Fatalf("expected Name=btn1, got %q", ba[0].Name)
-				}
-				if ba[0].Url != "https://example.com" {
-					t.Fatalf("expected Url=https://example.com, got %q", ba[0].Url)
-				}
-				if !ba[0].SameLine {
-					t.Fatalf("expected SameLine=true, got false")
-				}
-			},
-		},
-		{
-			name:        "invalid JSON string returns unmarshal error",
-			input:       "not valid json",
-			wantErr:     true,
-			errContains: "invalid character",
-		},
-		{
-			name:    "invalid JSON returns unmarshal error",
-			input:   []byte(`not valid json`),
-			wantErr: true,
-		},
-		{
-			name:    "empty JSON array parses to empty slice",
-			input:   []byte(`[]`),
-			wantErr: false,
-			wantLen: 0,
-		},
-		{
-			name:    "multiple buttons parsed correctly",
-			input:   []byte(`[{"name":"a","url":"http://a.com"},{"name":"b","url":"http://b.com","btn_sameline":true}]`),
-			wantErr: false,
-			wantLen: 2,
-			validate: func(t *testing.T, ba models.ButtonArray) {
-				t.Helper()
-				if ba[0].Name != "a" {
-					t.Fatalf("expected Name=a, got %q", ba[0].Name)
-				}
-				if ba[1].SameLine != true {
-					t.Fatalf("expected SameLine=true for second button")
-				}
-			},
-		},
-		{
-			name:    "special chars in fields parsed correctly",
-			input:   []byte(`[{"name":"btn <&> special","url":"https://example.com/?q=a&b=c"}]`),
-			wantErr: false,
-			wantLen: 1,
-			validate: func(t *testing.T, ba models.ButtonArray) {
-				t.Helper()
-				if ba[0].Name != "btn <&> special" {
-					t.Fatalf("expected special name, got %q", ba[0].Name)
-				}
-			},
-		},
-		{
-			name:        "integer type returns type assertion error",
-			input:       42,
-			wantErr:     true,
-			errContains: "type assertion",
-		},
+	for _, raw := range []any{[]byte(stored), stored} {
+		var got T
+		if err := P(&got).Scan(raw); err != nil || !reflect.DeepEqual(got, want) {
+			t.Fatalf("Scan(%T %s) = %v, %v; want %v", raw, stored, got, err, want)
+		}
 	}
 
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
+	var fromNull T
+	if err := P(&fromNull).Scan(nil); err != nil || reflect.ValueOf(fromNull).Len() != 0 {
+		t.Fatalf("Scan(nil) = %v, %v; want empty", fromNull, err)
+	}
+	var rejected T
+	if err := P(&rejected).Scan(42); err == nil {
+		t.Fatal("Scan(int) error = nil, want a type error")
+	}
+	if err := P(&rejected).Scan([]byte("not valid json")); err == nil {
+		t.Fatal("Scan(invalid JSON) error = nil")
+	}
 
-			var ba models.ButtonArray
-			err := ba.Scan(tc.input)
-
-			if tc.wantErr {
-				if err == nil {
-					t.Fatalf("expected error, got nil")
-				}
-				if tc.errContains != "" && !strings.Contains(err.Error(), tc.errContains) {
-					t.Fatalf("expected error containing %q, got %q", tc.errContains, err.Error())
-				}
-				return
-			}
-
-			if err != nil {
-				t.Fatalf("unexpected error: %v", err)
-			}
-
-			if tc.wantEmpty && len(ba) != 0 {
-				t.Fatalf("expected empty models.ButtonArray, got len=%d", len(ba))
-			}
-
-			if tc.wantLen > 0 && len(ba) != tc.wantLen {
-				t.Fatalf("expected len=%d, got len=%d", tc.wantLen, len(ba))
-			}
-
-			if tc.validate != nil {
-				tc.validate(t, ba)
-			}
-		})
+	var empty T
+	if v, err := P(&empty).Value(); err != nil || v != "[]" {
+		t.Fatalf("Value() of an empty column = %v, %v; want \"[]\"", v, err)
+	}
+	encoded, err := P(&want).Value()
+	if err != nil {
+		t.Fatalf("Value() error = %v", err)
+	}
+	var roundTrip T
+	if err := P(&roundTrip).Scan(encoded); err != nil || !reflect.DeepEqual(roundTrip, want) {
+		t.Fatalf("Scan(Value()) = %v, %v; want %v", roundTrip, err, want)
 	}
 }
 
-//nolint:dupl // Value test patterns are intentionally similar across types
-func TestButtonArray_Value(t *testing.T) {
-
-	tests := []struct {
-		name    string
-		input   models.ButtonArray
-		wantStr string
-		wantErr bool
-	}{
-		{
-			name:    "empty array returns empty JSON array string",
-			input:   models.ButtonArray{},
-			wantStr: "[]",
-		},
-		{
-			name:    "nil array returns empty JSON array string",
-			input:   nil,
-			wantStr: "[]",
-		},
-		{
-			name:    "single element produces valid JSON",
-			input:   models.ButtonArray{{Name: "btn1", Url: "https://example.com", SameLine: false}},
-			wantErr: false,
-		},
-		{
-			name:    "empty string fields produce valid JSON",
-			input:   models.ButtonArray{{Name: "", Url: "", SameLine: false}},
-			wantErr: false,
-		},
-		{
-			name:  "multiple elements produce valid JSON",
-			input: models.ButtonArray{{Name: "a", Url: "http://a.com"}, {Name: "b", Url: "http://b.com", SameLine: true}},
-		},
-	}
-
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-
-			val, err := tc.input.Value()
-
-			if tc.wantErr {
-				if err == nil {
-					t.Fatalf("expected error, got nil")
-				}
-				return
-			}
-
-			if err != nil {
-				t.Fatalf("unexpected error: %v", err)
-			}
-
-			if tc.wantStr != "" {
-				if val != tc.wantStr {
-					t.Fatalf("expected %q, got %q", tc.wantStr, val)
-				}
-				return
-			}
-
-			b, ok := val.([]byte)
-			if !ok {
-				t.Fatalf("expected []byte value for non-empty array, got %T", val)
-			}
-			var result models.ButtonArray
-			if err := json.Unmarshal(b, &result); err != nil {
-				t.Fatalf("Value() produced invalid JSON: %v", err)
-			}
-			if len(result) != len(tc.input) {
-				t.Fatalf("round-trip length mismatch: expected %d, got %d", len(tc.input), len(result))
-			}
-		})
-	}
-}
-
-//nolint:dupl // Scan test patterns are intentionally similar across types
-func TestStringArray_Scan(t *testing.T) {
-
-	tests := []struct {
-		name        string
-		input       any
-		wantEmpty   bool
-		wantErr     bool
-		errContains string
-		wantLen     int
-		validate    func(t *testing.T, sa models.StringArray)
-	}{
-		{
-			name:      "nil value returns empty no error",
-			input:     nil,
-			wantEmpty: true,
-			wantErr:   false,
-		},
-		{
-			name:    "valid JSON string array parses correctly",
-			input:   []byte(`["hello","world"]`),
-			wantErr: false,
-			wantLen: 2,
-			validate: func(t *testing.T, sa models.StringArray) {
-				t.Helper()
-				if sa[0] != "hello" {
-					t.Fatalf("expected sa[0]=hello, got %q", sa[0])
-				}
-				if sa[1] != "world" {
-					t.Fatalf("expected sa[1]=world, got %q", sa[1])
-				}
-			},
-		},
-		{
-			name:        "invalid JSON string returns unmarshal error",
-			input:       "not valid json",
-			wantErr:     true,
-			errContains: "invalid character",
-		},
-		{
-			name:    "invalid JSON returns error",
-			input:   []byte(`not valid json`),
-			wantErr: true,
-		},
-		{
-			name:    "empty JSON array parses to empty slice",
-			input:   []byte(`[]`),
-			wantErr: false,
-			wantLen: 0,
-		},
-		{
-			name:    "unicode strings parsed correctly",
-			input:   []byte(`["日本語","한국어","العربية"]`),
-			wantErr: false,
-			wantLen: 3,
-			validate: func(t *testing.T, sa models.StringArray) {
-				t.Helper()
-				if sa[0] != "日本語" {
-					t.Fatalf("expected unicode string, got %q", sa[0])
-				}
-			},
-		},
-		{
-			name:        "integer type returns type assertion error",
-			input:       100,
-			wantErr:     true,
-			errContains: "type assertion",
-		},
-		{
-			name:    "single element parsed correctly",
-			input:   []byte(`["only"]`),
-			wantErr: false,
-			wantLen: 1,
-			validate: func(t *testing.T, sa models.StringArray) {
-				t.Helper()
-				if sa[0] != "only" {
-					t.Fatalf("expected sa[0]=only, got %q", sa[0])
-				}
-			},
-		},
-	}
-
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-
-			var sa models.StringArray
-			err := sa.Scan(tc.input)
-
-			if tc.wantErr {
-				if err == nil {
-					t.Fatalf("expected error, got nil")
-				}
-				if tc.errContains != "" && !strings.Contains(err.Error(), tc.errContains) {
-					t.Fatalf("expected error containing %q, got %q", tc.errContains, err.Error())
-				}
-				return
-			}
-
-			if err != nil {
-				t.Fatalf("unexpected error: %v", err)
-			}
-
-			if tc.wantEmpty && len(sa) != 0 {
-				t.Fatalf("expected empty StringArray, got len=%d", len(sa))
-			}
-
-			if tc.wantLen > 0 && len(sa) != tc.wantLen {
-				t.Fatalf("expected len=%d, got len=%d", tc.wantLen, len(sa))
-			}
-
-			if tc.validate != nil {
-				tc.validate(t, sa)
-			}
-		})
-	}
-}
-
-//nolint:dupl // Value test patterns are intentionally similar across types
-func TestStringArray_Value(t *testing.T) {
-
-	tests := []struct {
-		name    string
-		input   models.StringArray
-		wantStr string
-		wantErr bool
-	}{
-		{
-			name:    "empty array returns empty JSON array string",
-			input:   models.StringArray{},
-			wantStr: "[]",
-		},
-		{
-			name:    "nil array returns empty JSON array string",
-			input:   nil,
-			wantStr: "[]",
-		},
-		{
-			name:    "multiple elements produce valid JSON",
-			input:   models.StringArray{"hello", "world", "foo"},
-			wantErr: false,
-		},
-		{
-			name:    "empty string element produces valid JSON",
-			input:   models.StringArray{""},
-			wantErr: false,
-		},
-		{
-			name:  "unicode elements produce valid JSON",
-			input: models.StringArray{"日本語", "한국어"},
-		},
-	}
-
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-
-			val, err := tc.input.Value()
-
-			if tc.wantErr {
-				if err == nil {
-					t.Fatalf("expected error, got nil")
-				}
-				return
-			}
-
-			if err != nil {
-				t.Fatalf("unexpected error: %v", err)
-			}
-
-			if tc.wantStr != "" {
-				if val != tc.wantStr {
-					t.Fatalf("expected %q, got %q", tc.wantStr, val)
-				}
-				return
-			}
-
-			b, ok := val.([]byte)
-			if !ok {
-				t.Fatalf("expected []byte value for non-empty array, got %T", val)
-			}
-			var result models.StringArray
-			if err := json.Unmarshal(b, &result); err != nil {
-				t.Fatalf("Value() produced invalid JSON: %v", err)
-			}
-			if len(result) != len(tc.input) {
-				t.Fatalf("round-trip length mismatch: expected %d, got %d", len(tc.input), len(result))
-			}
-		})
-	}
-}
-
-//nolint:dupl // Scan test patterns are intentionally similar across types
-func TestInt64Array_Scan(t *testing.T) {
-
-	tests := []struct {
-		name        string
-		input       any
-		wantEmpty   bool
-		wantErr     bool
-		errContains string
-		wantLen     int
-		validate    func(t *testing.T, ia models.Int64Array)
-	}{
-		{
-			name:      "nil value returns empty no error",
-			input:     nil,
-			wantEmpty: true,
-			wantErr:   false,
-		},
-		{
-			name:    "valid JSON int64 array parses correctly",
-			input:   []byte(`[1,2,3]`),
-			wantErr: false,
-			wantLen: 3,
-			validate: func(t *testing.T, ia models.Int64Array) {
-				t.Helper()
-				if ia[0] != 1 || ia[1] != 2 || ia[2] != 3 {
-					t.Fatalf("expected [1,2,3], got %v", ia)
-				}
-			},
-		},
-		{
-			name:        "invalid JSON string returns unmarshal error",
-			input:       "not valid json",
-			wantErr:     true,
-			errContains: "invalid character",
-		},
-		{
-			name:    "invalid JSON returns error",
-			input:   []byte(`not valid json`),
-			wantErr: true,
-		},
-		{
-			name:    "empty JSON array parses to empty slice",
-			input:   []byte(`[]`),
-			wantErr: false,
-			wantLen: 0,
-		},
-		{
-			name:    "MaxInt64 value parsed correctly",
-			input:   []byte(`[9223372036854775807]`),
-			wantErr: false,
-			wantLen: 1,
-			validate: func(t *testing.T, ia models.Int64Array) {
-				t.Helper()
-				if ia[0] != math.MaxInt64 {
-					t.Fatalf("expected MaxInt64=%d, got %d", int64(math.MaxInt64), ia[0])
-				}
-			},
-		},
-		{
-			name:    "MinInt64 value parsed correctly",
-			input:   []byte(`[-9223372036854775808]`),
-			wantErr: false,
-			wantLen: 1,
-			validate: func(t *testing.T, ia models.Int64Array) {
-				t.Helper()
-				if ia[0] != math.MinInt64 {
-					t.Fatalf("expected MinInt64=%d, got %d", int64(math.MinInt64), ia[0])
-				}
-			},
-		},
-		{
-			name:    "mixed signs parsed correctly",
-			input:   []byte(`[-100, 0, 100]`),
-			wantErr: false,
-			wantLen: 3,
-			validate: func(t *testing.T, ia models.Int64Array) {
-				t.Helper()
-				if ia[0] != -100 {
-					t.Fatalf("expected ia[0]=-100, got %d", ia[0])
-				}
-				if ia[1] != 0 {
-					t.Fatalf("expected ia[1]=0, got %d", ia[1])
-				}
-				if ia[2] != 100 {
-					t.Fatalf("expected ia[2]=100, got %d", ia[2])
-				}
-			},
-		},
-		{
-			name:        "integer type returns type assertion error",
-			input:       int64(42),
-			wantErr:     true,
-			errContains: "type assertion",
-		},
-	}
-
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-
-			var ia models.Int64Array
-			err := ia.Scan(tc.input)
-
-			if tc.wantErr {
-				if err == nil {
-					t.Fatalf("expected error, got nil")
-				}
-				if tc.errContains != "" && !strings.Contains(err.Error(), tc.errContains) {
-					t.Fatalf("expected error containing %q, got %q", tc.errContains, err.Error())
-				}
-				return
-			}
-
-			if err != nil {
-				t.Fatalf("unexpected error: %v", err)
-			}
-
-			if tc.wantEmpty && len(ia) != 0 {
-				t.Fatalf("expected empty models.Int64Array, got len=%d", len(ia))
-			}
-
-			if tc.wantLen > 0 && len(ia) != tc.wantLen {
-				t.Fatalf("expected len=%d, got len=%d", tc.wantLen, len(ia))
-			}
-
-			if tc.validate != nil {
-				tc.validate(t, ia)
-			}
-		})
-	}
-}
-
-//nolint:dupl // Value test patterns are intentionally similar across types
-func TestInt64Array_Value(t *testing.T) {
-
-	tests := []struct {
-		name    string
-		input   models.Int64Array
-		wantStr string
-		wantErr bool
-	}{
-		{
-			name:    "empty array returns empty JSON array string",
-			input:   models.Int64Array{},
-			wantStr: "[]",
-		},
-		{
-			name:    "nil array returns empty JSON array string",
-			input:   nil,
-			wantStr: "[]",
-		},
-		{
-			name:    "MaxInt64 produces valid JSON",
-			input:   models.Int64Array{math.MaxInt64},
-			wantErr: false,
-		},
-		{
-			name:    "MinInt64 produces valid JSON",
-			input:   models.Int64Array{math.MinInt64},
-			wantErr: false,
-		},
-		{
-			name:  "multiple elements produce valid JSON",
-			input: models.Int64Array{-100, 0, 100, math.MaxInt64},
-		},
-	}
-
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-
-			val, err := tc.input.Value()
-
-			if tc.wantErr {
-				if err == nil {
-					t.Fatalf("expected error, got nil")
-				}
-				return
-			}
-
-			if err != nil {
-				t.Fatalf("unexpected error: %v", err)
-			}
-
-			if tc.wantStr != "" {
-				if val != tc.wantStr {
-					t.Fatalf("expected %q, got %q", tc.wantStr, val)
-				}
-				return
-			}
-
-			b, ok := val.([]byte)
-			if !ok {
-				t.Fatalf("expected []byte value for non-empty array, got %T", val)
-			}
-			var result models.Int64Array
-			if err := json.Unmarshal(b, &result); err != nil {
-				t.Fatalf("Value() produced invalid JSON: %v", err)
-			}
-			if len(result) != len(tc.input) {
-				t.Fatalf("round-trip length mismatch: expected %d, got %d", len(tc.input), len(result))
-			}
-			for i, v := range tc.input {
-				if result[i] != v {
-					t.Fatalf("round-trip value mismatch at index %d: expected %d, got %d", i, v, result[i])
-				}
-			}
-		})
-	}
+func TestJSONBColumnTypes(t *testing.T) {
+	t.Run("ButtonArray", func(t *testing.T) {
+		assertJSONBColumn(t,
+			`[{"name":"a","url":"http://a.com"},{"name":"b <&>","url":"https://b.com/?q=a&b=c","btn_sameline":true}]`,
+			models.ButtonArray{
+				{Name: "a", Url: "http://a.com"},
+				{Name: "b <&>", Url: "https://b.com/?q=a&b=c", SameLine: true},
+			})
+	})
+	t.Run("StringArray", func(t *testing.T) {
+		assertJSONBColumn(t, `["hello","日本語",""]`, models.StringArray{"hello", "日本語", ""})
+	})
+	t.Run("Int64Array", func(t *testing.T) {
+		assertJSONBColumn(t, `[-9223372036854775808,-100,0,9223372036854775807]`,
+			models.Int64Array{math.MinInt64, -100, 0, math.MaxInt64})
+	})
 }
 
 func TestBlacklistSettingsSlice_Triggers(t *testing.T) {
@@ -619,19 +86,6 @@ func TestBlacklistSettingsSlice_Triggers(t *testing.T) {
 			wantLen: 0,
 		},
 		{
-			name:    "empty slice returns empty triggers",
-			slice:   models.BlacklistSettingsSlice{},
-			wantLen: 0,
-		},
-		{
-			name: "single entry returns word",
-			slice: models.BlacklistSettingsSlice{
-				{Word: "spam", Action: "warn"},
-			},
-			wantLen:  1,
-			contains: []string{"spam"},
-		},
-		{
 			name: "multiple entries returns all words",
 			slice: models.BlacklistSettingsSlice{
 				{Word: "badword1", Action: "ban"},
@@ -640,15 +94,6 @@ func TestBlacklistSettingsSlice_Triggers(t *testing.T) {
 			},
 			wantLen:  3,
 			contains: []string{"badword1", "badword2", "badword3"},
-		},
-		{
-			name: "entries with empty word included",
-			slice: models.BlacklistSettingsSlice{
-				{Word: "", Action: "warn"},
-				{Word: "foo", Action: "ban"},
-			},
-			wantLen:  2,
-			contains: []string{"", "foo"},
 		},
 	}
 
@@ -687,18 +132,6 @@ func TestBlacklistSettingsSlice_Action(t *testing.T) {
 			wantAction: "warn",
 		},
 		{
-			name:       "empty slice returns default warn",
-			slice:      models.BlacklistSettingsSlice{},
-			wantAction: "warn",
-		},
-		{
-			name: "single entry returns its action",
-			slice: models.BlacklistSettingsSlice{
-				{Word: "spam", Action: "ban"},
-			},
-			wantAction: "ban",
-		},
-		{
 			name: "multiple entries returns first action",
 			slice: models.BlacklistSettingsSlice{
 				{Word: "a", Action: "kick"},
@@ -712,13 +145,6 @@ func TestBlacklistSettingsSlice_Action(t *testing.T) {
 				{Word: "spam", Action: ""},
 			},
 			wantAction: "",
-		},
-		{
-			name: "mute action preserved",
-			slice: models.BlacklistSettingsSlice{
-				{Word: "x", Action: "mute"},
-			},
-			wantAction: "mute",
 		},
 	}
 

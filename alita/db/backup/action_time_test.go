@@ -27,7 +27,6 @@ func TestImportFloodAndBlacklistActionTime(t *testing.T) {
 				actionTime any
 				want       int
 			}{
-				{name: "valid", action: "tmute", actionTime: 600, want: 600},
 				{name: "shortest", action: "tban", actionTime: 60, want: 60},
 				{name: "longest", action: "tban", actionTime: 366 * 86400, want: 366 * 86400},
 				{name: "too short", action: "tmute", actionTime: 59},

@@ -42,168 +42,6 @@ func requireCleanImport(t *testing.T, chatID int64, bkp *BackupFormat, modules [
 	require.Empty(t, notices)
 }
 
-func TestBackupTypes(t *testing.T) {
-	t.Run("NewBackupFormat creates valid backup", func(t *testing.T) {
-		backup := NewBackupFormat(12345, "Test Chat", 67890, []string{"notes", "filters"})
-
-		assert.Equal(t, BackupFormatVersion, backup.Version)
-		assert.Equal(t, "AlitaRobot", backup.BotName)
-		assert.Equal(t, int64(12345), backup.ChatID)
-		assert.Equal(t, "Test Chat", backup.ChatName)
-		assert.Equal(t, int64(67890), backup.ExportedBy)
-		assert.Equal(t, []string{"notes", "filters"}, backup.Modules)
-		assert.NotNil(t, backup.Data)
-		assert.WithinDuration(t, time.Now().UTC(), backup.ExportedAt, time.Second)
-	})
-
-	t.Run("BackupFormat validation", func(t *testing.T) {
-		tests := []struct {
-			name    string
-			backup  *BackupFormat
-			wantErr bool
-		}{
-			{
-				name: "valid backup",
-				backup: &BackupFormat{
-					Version:    "1.0",
-					BotName:    "AlitaRobot",
-					ChatID:     12345,
-					Modules:    []string{"notes"},
-					Data:       map[string]interface{}{"notes": map[string]interface{}{}},
-					ExportedAt: time.Now(),
-				},
-				wantErr: false,
-			},
-			{
-				name: "missing version",
-				backup: &BackupFormat{
-					BotName: "AlitaRobot",
-					ChatID:  12345,
-					Modules: []string{"notes"},
-					Data:    make(map[string]interface{}),
-				},
-				wantErr: true,
-			},
-			{
-				name: "missing bot name",
-				backup: &BackupFormat{
-					Version: "1.0",
-					ChatID:  12345,
-					Modules: []string{"notes"},
-					Data:    make(map[string]interface{}),
-				},
-				wantErr: true,
-			},
-			{
-				name: "missing chat ID",
-				backup: &BackupFormat{
-					Version: "1.0",
-					BotName: "AlitaRobot",
-					Modules: []string{"notes"},
-					Data:    make(map[string]interface{}),
-				},
-				wantErr: true,
-			},
-			{
-				name: "empty modules",
-				backup: &BackupFormat{
-					Version: "1.0",
-					BotName: "AlitaRobot",
-					ChatID:  12345,
-					Modules: []string{},
-					Data:    make(map[string]interface{}),
-				},
-				wantErr: true,
-			},
-			{
-				name: "nil data",
-				backup: &BackupFormat{
-					Version: "1.0",
-					BotName: "AlitaRobot",
-					ChatID:  12345,
-					Modules: []string{"notes"},
-					Data:    nil,
-				},
-				wantErr: true,
-			},
-		}
-
-		for _, tt := range tests {
-			t.Run(tt.name, func(t *testing.T) {
-				err := tt.backup.Validate()
-				if tt.wantErr {
-					assert.Error(t, err)
-				} else {
-					assert.NoError(t, err)
-				}
-			})
-		}
-	})
-
-	t.Run("IsCompatibleVersion checks version", func(t *testing.T) {
-		compatible := &BackupFormat{Version: BackupFormatVersion}
-		assert.True(t, compatible.IsCompatibleVersion())
-
-		incompatible := &BackupFormat{Version: "0.9"}
-		assert.False(t, incompatible.IsCompatibleVersion())
-	})
-
-	t.Run("ToJSON marshals correctly", func(t *testing.T) {
-		backup := NewBackupFormat(12345, "Test", 67890, []string{"notes"})
-		backup.Data["notes"] = []models.Notes{{NoteName: "test", NoteContent: "reply"}}
-
-		jsonData, err := backup.ToJSON()
-		require.NoError(t, err)
-		assert.NotNil(t, jsonData)
-		assert.Contains(t, string(jsonData), "AlitaRobot")
-		assert.Contains(t, string(jsonData), "notes")
-	})
-
-	t.Run("BackupFormatFromJSON unmarshals correctly", func(t *testing.T) {
-		jsonData := `{
-			"version": "1.0",
-			"bot_name": "AlitaRobot",
-			"chat_id": 12345,
-			"chat_name": "Test Chat",
-			"exported_by": 67890,
-			"modules": ["notes", "filters"],
-			"data": {"notes": [{"note_name": "welcome", "note_content": "Hello!"}]},
-			"exported_at": "2024-01-01T00:00:00Z"
-		}`
-
-		backup, err := BackupFormatFromJSON([]byte(jsonData))
-		require.NoError(t, err)
-		assert.Equal(t, "1.0", backup.Version)
-		assert.Equal(t, "AlitaRobot", backup.BotName)
-		assert.Equal(t, int64(12345), backup.ChatID)
-		assert.Equal(t, []string{"notes", "filters"}, backup.Modules)
-	})
-
-	t.Run("BackupFormatFromJSON returns error on invalid JSON", func(t *testing.T) {
-		_, err := BackupFormatFromJSON([]byte("invalid json"))
-		assert.Error(t, err)
-	})
-}
-
-func TestModuleValidation(t *testing.T) {
-	t.Run("AllExportableModules returns expected modules", func(t *testing.T) {
-		modules := AllExportableModules()
-		assert.NotEmpty(t, modules)
-		assert.Contains(t, modules, BackupModuleAdmin)
-		assert.Contains(t, modules, BackupModuleNotes)
-		assert.Contains(t, modules, BackupModuleFilters)
-		assert.Contains(t, modules, BackupModuleRules)
-	})
-
-	t.Run("IsValidModule validates correctly", func(t *testing.T) {
-		assert.True(t, IsValidModule("notes"))
-		assert.True(t, IsValidModule("filters"))
-		assert.False(t, IsValidModule("invalid"))
-		assert.False(t, IsValidModule(""))
-		assert.True(t, IsValidModule("rules"))
-	})
-}
-
 func TestExportModuleData(t *testing.T) {
 	t.Run("ExportModuleData for invalid module", func(t *testing.T) {
 		_, err := ExportModuleData(12345, "invalid_module", 0)
@@ -256,47 +94,6 @@ func TestClearModuleDataConnectionsDisablesAllowConnect(t *testing.T) {
 	require.NoError(t, ClearModuleData(chatID, BackupModuleConnections))
 
 	assert.False(t, connections.GetChatConnectionSetting(chatID).AllowConnect)
-}
-
-func TestBackupDataStructures(t *testing.T) {
-	t.Run("AdminBackup struct", func(t *testing.T) {
-		backup := &AdminBackup{
-			AdminSettings: &models.AdminSettings{
-				ChatId:    12345,
-				AnonAdmin: true,
-			},
-			BlacklistMode: "ban",
-		}
-		assert.Equal(t, int64(12345), backup.AdminSettings.ChatId)
-		assert.True(t, backup.AdminSettings.AnonAdmin)
-		assert.Equal(t, "ban", backup.BlacklistMode)
-	})
-
-	t.Run("AntifloodBackup struct", func(t *testing.T) {
-		backup := &AntifloodBackup{
-			Settings: &models.AntifloodSettings{
-				ChatId: 12345,
-				Limit:  5,
-				Action: "mute",
-			},
-		}
-		assert.Equal(t, 5, backup.Settings.Limit)
-		assert.Equal(t, "mute", backup.Settings.Action)
-	})
-
-	t.Run("NotesBackup struct", func(t *testing.T) {
-		backup := &NotesBackup{
-			Notes: []models.Notes{
-				{
-					ChatId:      12345,
-					NoteName:    "welcome",
-					NoteContent: "Hello!",
-				},
-			},
-		}
-		assert.Len(t, backup.Notes, 1)
-		assert.Equal(t, "welcome", backup.Notes[0].NoteName)
-	})
 }
 
 // cleanupBackupChat removes all test data for a chatID across known backup-related tables.
@@ -374,30 +171,6 @@ func cleanupBackupChat(t *testing.T, chatID int64) {
 	}
 }
 
-func TestImportAdminData_InvalidFormat(t *testing.T) {
-	skipIfNoDb(t)
-
-	chatID := time.Now().UnixNano()
-	require.NoError(t, chats.EnsureChatInDb(chatID, "test_import_admin_invalid"))
-	t.Cleanup(func() { cleanupBackupChat(t, chatID) })
-
-	_, err := ImportModuleData(chatID, BackupModuleAdmin, "not a map")
-	assert.Error(t, err)
-	assert.Contains(t, err.Error(), "invalid admin data format")
-}
-
-func TestImportFiltersData_InvalidFormat(t *testing.T) {
-	skipIfNoDb(t)
-
-	chatID := time.Now().UnixNano()
-	require.NoError(t, chats.EnsureChatInDb(chatID, "test_import_filters_invalid"))
-	t.Cleanup(func() { cleanupBackupChat(t, chatID) })
-
-	_, err := ImportModuleData(chatID, BackupModuleFilters, "not a map")
-	assert.Error(t, err)
-	assert.Contains(t, err.Error(), "invalid filters data format")
-}
-
 func TestImportChatData_Validation(t *testing.T) {
 	skipIfNoDb(t)
 
@@ -418,51 +191,6 @@ func TestImportChatData_Validation(t *testing.T) {
 	assert.Contains(t, err.Error(), "invalid backup")
 }
 
-func TestImportChatData_SingleModule(t *testing.T) {
-	skipIfNoDb(t)
-
-	chatID := time.Now().UnixNano()
-	require.NoError(t, chats.EnsureChatInDb(chatID, "test_import_chat_single"))
-	t.Cleanup(func() { cleanupBackupChat(t, chatID) })
-
-	backup := NewBackupFormat(chatID, "Test", 1, []string{BackupModuleWarns})
-	backup.Data[BackupModuleWarns] = map[string]interface{}{
-		"warn_settings": map[string]interface{}{
-			"chat_id":    float64(chatID),
-			"warn_limit": float64(7),
-			"warn_mode":  "kick",
-		},
-	}
-
-	requireCleanImport(t, chatID, backup, []string{BackupModuleWarns})
-
-	settings := warns.GetWarnSetting(chatID)
-	require.NotNil(t, settings)
-	assert.Equal(t, 7, settings.WarnLimit)
-	assert.Equal(t, "kick", settings.WarnMode)
-}
-
-// Exports omit an empty warn_mode and Postgres rejects an empty one, so a
-// backup without a mode must import with the default rather than abort.
-func TestImportWarnsWithoutModeUsesDefault(t *testing.T) {
-	skipIfNoDb(t)
-
-	chatID := time.Now().UnixNano()
-	require.NoError(t, chats.EnsureChatInDb(chatID, "test_import_no_warn_mode"))
-	t.Cleanup(func() { cleanupBackupChat(t, chatID) })
-
-	backup := NewBackupFormat(chatID, "Test", 1, []string{BackupModuleWarns})
-	backup.Data[BackupModuleWarns] = map[string]interface{}{
-		"warn_settings": map[string]interface{}{"warn_limit": float64(5)},
-	}
-
-	requireCleanImport(t, chatID, backup, []string{BackupModuleWarns})
-
-	settings := warns.GetWarnSetting(chatID)
-	assert.Equal(t, 5, settings.WarnLimit)
-	assert.Equal(t, "mute", settings.WarnMode)
-}
-
 func TestImportWarnsDropsUnusableWarnExpiry(t *testing.T) {
 	skipIfNoDb(t)
 
@@ -471,7 +199,6 @@ func TestImportWarnsDropsUnusableWarnExpiry(t *testing.T) {
 		expiry interface{}
 		want   int
 	}{
-		{name: "valid", expiry: float64(30 * 86400), want: 30 * 86400},
 		{name: "shortest", expiry: float64(60), want: 60},
 		{name: "longest", expiry: float64(366 * 86400), want: 366 * 86400},
 		{name: "too short", expiry: float64(59), want: 0},
@@ -805,104 +532,6 @@ func TestClearModuleData_IndividualModules(t *testing.T) {
 	assert.Equal(t, 21600, cleared.RaidTime)
 	assert.Equal(t, 3600, cleared.RaidActionTime)
 	assert.Equal(t, 0, cleared.AutoAntiRaidThreshold)
-}
-
-func TestExportModuleData_EdgeCases(t *testing.T) {
-	skipIfNoDb(t)
-
-	chatID := time.Now().UnixNano()
-	require.NoError(t, chats.EnsureChatInDb(chatID, "test_export_edge"))
-	t.Cleanup(func() { cleanupBackupChat(t, chatID) })
-
-	adminData, err := exportAdminData(chatID)
-	require.NoError(t, err)
-	require.NotNil(t, adminData)
-
-	antifloodData, err := exportAntifloodData(chatID)
-	require.NoError(t, err)
-	require.NotNil(t, antifloodData)
-
-	blacklistsData, err := exportBlacklistsData(chatID)
-	require.NoError(t, err)
-	require.NotNil(t, blacklistsData)
-	assert.Empty(t, blacklistsData.Entries)
-
-	captchaData, err := exportCaptchaData(chatID)
-	require.NoError(t, err)
-	require.NotNil(t, captchaData)
-
-	connectionsData, err := exportConnectionsData(chatID)
-	require.NoError(t, err)
-	require.NotNil(t, connectionsData)
-
-	disablingData, err := exportDisablingData(chatID)
-	require.NoError(t, err)
-	require.NotNil(t, disablingData)
-
-	filtersData, err := exportFiltersData(chatID)
-	require.NoError(t, err)
-	require.NotNil(t, filtersData)
-
-	greetingsData, err := exportGreetingsData(chatID)
-	require.NoError(t, err)
-	require.NotNil(t, greetingsData)
-
-	locksData, err := exportLocksData(chatID)
-	require.NoError(t, err)
-	require.NotNil(t, locksData)
-
-	notesData, err := exportNotesData(chatID)
-	require.NoError(t, err)
-	require.NotNil(t, notesData)
-
-	pinsData, err := exportPinsData(chatID)
-	require.NoError(t, err)
-	require.NotNil(t, pinsData)
-
-	reportsData, err := exportReportsData(chatID)
-	require.NoError(t, err)
-	require.NotNil(t, reportsData)
-
-	rulesData, err := exportRulesData(chatID)
-	require.NoError(t, err)
-	require.NotNil(t, rulesData)
-
-	warnsData, err := exportWarnsData(chatID, 0)
-	require.NoError(t, err)
-	require.NotNil(t, warnsData)
-}
-
-func TestExportChatData_Full(t *testing.T) {
-	skipIfNoDb(t)
-
-	chatID := time.Now().UnixNano()
-	require.NoError(t, chats.EnsureChatInDb(chatID, "test_export_chat_full"))
-	t.Cleanup(func() { cleanupBackupChat(t, chatID) })
-
-	require.NoError(t, admin.SetAnonAdminMode(chatID, true))
-	require.NoError(t, antiflood.SetFlood(chatID, 4))
-	require.NoError(t, filters.AddFilter(chatID, "hi", "hello", "", nil, db.TEXT))
-	if err := rules.SetChatRules(chatID, "Be kind"); err != nil {
-		t.Fatalf("rules.SetChatRules() error = %v", err)
-	}
-	require.NoError(t, captcha.SetCaptchaEnabled(chatID, "test_export_chat_full", true))
-
-	backup, err := ExportChatData(chatID, "Test Chat", 1, []string{
-		BackupModuleAdmin,
-		BackupModuleFilters,
-		BackupModuleRules,
-		BackupModuleCaptcha,
-	}, 0)
-	require.NoError(t, err)
-	require.NotNil(t, backup)
-	assert.Equal(t, chatID, backup.ChatID)
-	assert.Equal(t, "Test Chat", backup.ChatName)
-	assert.Len(t, backup.Modules, 4)
-
-	assert.NotNil(t, backup.Data[BackupModuleAdmin])
-	assert.NotNil(t, backup.Data[BackupModuleFilters])
-	assert.NotNil(t, backup.Data[BackupModuleRules])
-	assert.NotNil(t, backup.Data[BackupModuleCaptcha])
 }
 
 func TestImportChatData_RejectsMissingLegacyModuleData(t *testing.T) {

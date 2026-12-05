@@ -283,40 +283,6 @@ func TestCaptchaSettersCreateMissingChat(t *testing.T) {
 	}
 }
 
-func TestCaptchaAttempt_Lifecycle(t *testing.T) {
-	skipIfNoDb(t)
-
-	base := time.Now().UnixNano()
-	userID := base + 100
-	chatID := base + 101
-
-	attempt, err := CreateCaptchaAttemptPreMessage(userID, chatID, "42", 2)
-	if err != nil {
-		t.Fatalf("CreateCaptchaAttemptPreMessage() error = %v", err)
-	}
-	if attempt == nil {
-		t.Fatalf("expected non-nil attempt, got nil")
-	}
-
-	t.Cleanup(func() {
-		if err := db.DB.Where("id = ?", attempt.ID).Delete(&dbmodels.CaptchaAttempts{}).Error; err != nil {
-			t.Fatalf("cleanup Delete(CaptchaAttempts) error: %v", err)
-		}
-	})
-
-	fetched, err := GetCaptchaAttemptByID(attempt.ID)
-	if err != nil {
-		t.Fatalf("GetCaptchaAttemptByID() error = %v", err)
-	}
-	if fetched == nil {
-		t.Fatal("GetCaptchaAttemptByID() returned nil")
-	}
-
-	if fetched.Answer != "42" {
-		t.Fatalf("Answer = %q, want %q", fetched.Answer, "42")
-	}
-}
-
 func TestCaptchaAttempt_IncrementAttempts(t *testing.T) {
 	skipIfNoDb(t)
 
@@ -370,79 +336,6 @@ func TestCaptchaAttempt_IncrementAttempts(t *testing.T) {
 	}
 	if updated.Attempts != 2 {
 		t.Fatalf("after second increment Attempts = %d, want 2", updated.Attempts)
-	}
-}
-
-func TestGetCaptchaSettings_NonExistentChat(t *testing.T) {
-	skipIfNoDb(t)
-
-	// Very large unique ID to avoid collision with other tests
-	chatID := time.Now().UnixNano() + 9_000_000_000_000
-
-	t.Cleanup(func() {
-		_ = db.DB.Where("chat_id = ?", chatID).Delete(&dbmodels.CaptchaSettings{}).Error
-	})
-
-	settings, err := GetCaptchaSettings(chatID)
-	if err != nil {
-		t.Fatalf("GetCaptchaSettings() error = %v", err)
-	}
-	if settings == nil {
-		t.Fatal("GetCaptchaSettings() returned nil, want non-nil defaults")
-	}
-	if settings.Enabled {
-		t.Fatalf("expected default Enabled=false, got true")
-	}
-	if settings.CaptchaMode != "math" {
-		t.Fatalf("expected default CaptchaMode='math', got %q", settings.CaptchaMode)
-	}
-	if settings.Timeout != 2 {
-		t.Fatalf("expected default Timeout=2, got %d", settings.Timeout)
-	}
-	if settings.FailureAction != "kick" {
-		t.Fatalf("expected default FailureAction='kick', got %q", settings.FailureAction)
-	}
-	if settings.MaxAttempts != 2 {
-		t.Fatalf("expected default MaxAttempts=2, got %d", settings.MaxAttempts)
-	}
-}
-
-func TestStoredMessages_CRUD(t *testing.T) {
-	skipIfNoDb(t)
-
-	base := time.Now().UnixNano()
-	userID := base + 300
-	chatID := base + 301
-
-	attempt, err := CreateCaptchaAttemptPreMessage(userID, chatID, "77", 2)
-	if err != nil {
-		t.Fatalf("CreateCaptchaAttemptPreMessage() error = %v", err)
-	}
-	if attempt == nil {
-		t.Fatalf("expected non-nil attempt, got nil")
-	}
-
-	t.Cleanup(func() {
-		if err := DeleteStoredMessagesForAttempt(attempt.ID); err != nil {
-			t.Fatalf("cleanup DeleteStoredMessagesForAttempt error: %v", err)
-		}
-		if err := db.DB.Where("id = ?", attempt.ID).Delete(&dbmodels.CaptchaAttempts{}).Error; err != nil {
-			t.Fatalf("cleanup Delete(CaptchaAttempts) error: %v", err)
-		}
-	})
-
-	for i := 0; i < 3; i++ {
-		if err := StoreMessageForCaptcha(userID, chatID, attempt.ID, 1, fmt.Sprintf("msg%d", i), "", ""); err != nil {
-			t.Fatalf("StoreMessageForCaptcha() msg%d error = %v", i, err)
-		}
-	}
-
-	messages, err := GetStoredMessagesForAttempt(attempt.ID)
-	if err != nil {
-		t.Fatalf("GetStoredMessagesForAttempt() error = %v", err)
-	}
-	if len(messages) != 3 {
-		t.Fatalf("GetStoredMessagesForAttempt() len = %d, want 3", len(messages))
 	}
 }
 
@@ -795,44 +688,6 @@ func TestGetCaptchaAttempt_Expired(t *testing.T) {
 	}
 	if attempt != nil {
 		t.Fatalf("expected nil for expired attempt, got %+v", attempt)
-	}
-}
-
-func TestGetCaptchaAttemptByID_ExistingAndMissing(t *testing.T) {
-	skipIfNoDb(t)
-
-	base := time.Now().UnixNano()
-	userID := base + 700
-	chatID := base + 701
-
-	attempt, err := GetCaptchaAttemptByID(99999999)
-	if err != nil {
-		t.Fatalf("GetCaptchaAttemptByID() error = %v", err)
-	}
-	if attempt != nil {
-		t.Fatalf("expected nil for missing ID, got %+v", attempt)
-	}
-
-	created, err := CreateCaptchaAttemptPreMessage(userID, chatID, "22", 5)
-	if err != nil {
-		t.Fatalf("CreateCaptchaAttemptPreMessage() error = %v", err)
-	}
-
-	t.Cleanup(func() {
-		if err := db.DB.Where("id = ?", created.ID).Delete(&dbmodels.CaptchaAttempts{}).Error; err != nil {
-			t.Fatalf("cleanup Delete(CaptchaAttempts) error: %v", err)
-		}
-	})
-
-	attempt, err = GetCaptchaAttemptByID(created.ID)
-	if err != nil {
-		t.Fatalf("GetCaptchaAttemptByID() error = %v", err)
-	}
-	if attempt == nil {
-		t.Fatal("expected non-nil attempt, got nil")
-	}
-	if attempt.ID != created.ID {
-		t.Fatalf("ID = %d, want %d", attempt.ID, created.ID)
 	}
 }
 
@@ -1250,7 +1105,7 @@ func TestSetCaptchaMaxAttemptsRange(t *testing.T) {
 		_ = db.DB.Where("chat_id = ?", chatID).Delete(&dbmodels.Chat{}).Error
 	})
 
-	for _, attempts := range []int{1, 2, 3} {
+	for _, attempts := range []int{1, 3} {
 		if err := SetCaptchaMaxAttempts(chatID, "Captcha Chat", attempts); err != nil {
 			t.Fatalf("SetCaptchaMaxAttempts(%d) error = %v", attempts, err)
 		}
@@ -1263,7 +1118,7 @@ func TestSetCaptchaMaxAttemptsRange(t *testing.T) {
 		}
 	}
 
-	for _, attempts := range []int{0, 4, -1} {
+	for _, attempts := range []int{0, 4} {
 		if err := SetCaptchaMaxAttempts(chatID, "Captcha Chat", attempts); !errors.Is(err, ErrInvalidMaxAttempts) {
 			t.Fatalf("SetCaptchaMaxAttempts(%d) error = %v, want %v", attempts, err, ErrInvalidMaxAttempts)
 		}

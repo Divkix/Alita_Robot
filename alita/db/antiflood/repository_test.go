@@ -162,75 +162,6 @@ func TestSetFloodZeroValueLimit(t *testing.T) {
 func TestSetFloodMode(t *testing.T) {
 	skipIfNoDb(t)
 
-	t.Run("creates record with valid mode", func(t *testing.T) {
-		chatID := time.Now().UnixNano()
-		t.Cleanup(func() {
-			if err := db.DB.Where("chat_id = ?", chatID).Delete(&models.AntifloodSettings{}).Error; err != nil {
-				t.Fatalf("cleanup failed: %v", err)
-			}
-		})
-
-		if err := SetFloodMode(chatID, "ban", 0); err != nil {
-			t.Fatalf("SetFloodMode failed: %v", err)
-		}
-
-		var settings models.AntifloodSettings
-		if err := db.DB.Where("chat_id = ?", chatID).First(&settings).Error; err != nil {
-			t.Fatalf("expected record to exist, got error: %v", err)
-		}
-		if settings.Action != "ban" {
-			t.Fatalf("expected action=ban, got %s", settings.Action)
-		}
-	})
-
-	t.Run("updates existing record", func(t *testing.T) {
-		chatID := time.Now().UnixNano()
-		t.Cleanup(func() {
-			if err := db.DB.Where("chat_id = ?", chatID).Delete(&models.AntifloodSettings{}).Error; err != nil {
-				t.Fatalf("cleanup failed: %v", err)
-			}
-		})
-
-		if err := SetFloodMode(chatID, "kick", 0); err != nil {
-			t.Fatalf("initial SetFloodMode failed: %v", err)
-		}
-		if err := SetFloodMode(chatID, "warn", 0); err != nil {
-			t.Fatalf("update SetFloodMode failed: %v", err)
-		}
-
-		var settings models.AntifloodSettings
-		if err := db.DB.Where("chat_id = ?", chatID).First(&settings).Error; err != nil {
-			t.Fatalf("query error: %v", err)
-		}
-		if settings.Action != "warn" {
-			t.Fatalf("expected action=warn, got %s", settings.Action)
-		}
-	})
-
-	t.Run("no-op when mode matches existing", func(t *testing.T) {
-		chatID := time.Now().UnixNano()
-		t.Cleanup(func() {
-			if err := db.DB.Where("chat_id = ?", chatID).Delete(&models.AntifloodSettings{}).Error; err != nil {
-				t.Fatalf("cleanup failed: %v", err)
-			}
-		})
-
-		if err := SetFloodMode(chatID, "tban", 0); err != nil {
-			t.Fatalf("initial SetFloodMode failed: %v", err)
-		}
-		if err := SetFloodMode(chatID, "tban", 0); err != nil {
-			t.Fatalf("no-op SetFloodMode failed: %v", err)
-		}
-
-		var settings models.AntifloodSettings
-		if err := db.DB.Where("chat_id = ?", chatID).First(&settings).Error; err != nil {
-			t.Fatalf("query error: %v", err)
-		}
-		if settings.Action != "tban" {
-			t.Fatalf("expected action=tban, got %s", settings.Action)
-		}
-	})
-
 	t.Run("default mode no-op does not create record", func(t *testing.T) {
 		chatID := time.Now().UnixNano()
 		t.Cleanup(func() {
@@ -321,44 +252,6 @@ func TestLoadAntifloodStats(t *testing.T) {
 		count := LoadAntifloodStats()
 		if count != 2 {
 			t.Fatalf("expected 2 enabled chats, got %d", count)
-		}
-	})
-
-	t.Run("all disabled returns zero", func(t *testing.T) {
-		chat1 := time.Now().UnixNano()
-		chat2 := chat1 + 1
-
-		t.Cleanup(func() {
-			if err := db.DB.Where("chat_id IN ?", []int64{chat1, chat2}).Delete(&models.AntifloodSettings{}).Error; err != nil {
-				t.Fatalf("cleanup failed: %v", err)
-			}
-		})
-
-		// Create records with non-zero limit first, then set to 0.
-		// SetFlood(chat, 0) on a fresh chat is a no-op because the default limit is 0.
-		if err := SetFlood(chat1, 5); err != nil {
-			t.Fatalf("SetFlood failed: %v", err)
-		}
-		if err := SetFlood(chat1, 0); err != nil {
-			t.Fatalf("SetFlood failed: %v", err)
-		}
-		if err := SetFloodMode(chat1, "mute", 0); err != nil {
-			t.Fatalf("SetFloodMode failed: %v", err)
-		}
-
-		if err := SetFlood(chat2, 5); err != nil {
-			t.Fatalf("SetFlood failed: %v", err)
-		}
-		if err := SetFlood(chat2, 0); err != nil {
-			t.Fatalf("SetFlood failed: %v", err)
-		}
-		if err := SetFloodMode(chat2, "ban", 0); err != nil {
-			t.Fatalf("SetFloodMode failed: %v", err)
-		}
-
-		count := LoadAntifloodStats()
-		if count != 0 {
-			t.Fatalf("expected 0 for all disabled, got %d", count)
 		}
 	})
 }

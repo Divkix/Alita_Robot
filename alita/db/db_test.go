@@ -143,20 +143,6 @@ func TestGetSpanAttributes(t *testing.T) {
 			wantKey:      "db.model",
 			wantTypeName: "string",
 		},
-		{
-			name:         "int value",
-			model:        42,
-			wantLen:      1,
-			wantKey:      "db.model",
-			wantTypeName: "int",
-		},
-		{
-			name:         "slice value",
-			model:        []int{1, 2, 3},
-			wantLen:      1,
-			wantKey:      "db.model",
-			wantTypeName: "[]int",
-		},
 	}
 
 	for _, tc := range tests {

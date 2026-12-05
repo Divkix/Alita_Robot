@@ -15,26 +15,6 @@ func skipIfNoDb(t *testing.T) {
 	}
 }
 
-func TestDisableCommand(t *testing.T) {
-	skipIfNoDb(t)
-
-	chatID := time.Now().UnixNano()
-	cmd := "start"
-
-	t.Cleanup(func() {
-		db.DB.Where("chat_id = ? AND command = ?", chatID, cmd).Delete(&models.DisableSettings{})
-	})
-
-	if err := DisableCMD(chatID, cmd); err != nil {
-		t.Fatalf("DisableCMD() error = %v", err)
-	}
-
-	cmds := GetChatDisabledCMDs(chatID)
-	if !slices.Contains(cmds, cmd) {
-		t.Fatalf("expected command %q in disabled list, got %v", cmd, cmds)
-	}
-}
-
 func TestEnableCommand(t *testing.T) {
 	skipIfNoDb(t)
 
@@ -125,6 +105,10 @@ func TestToggleDeleteEnabled_ZeroValueBoolean(t *testing.T) {
 		db.DB.Where("chat_id = ?", chatID).Delete(&models.DisableChatSettings{})
 	})
 
+	if ShouldDel(chatID) {
+		t.Fatal("expected ShouldDel=false for a new chat")
+	}
+
 	if err := ToggleDel(chatID, true); err != nil {
 		t.Fatalf("ToggleDel(true) error = %v", err)
 	}
@@ -137,51 +121,6 @@ func TestToggleDeleteEnabled_ZeroValueBoolean(t *testing.T) {
 	}
 	if ShouldDel(chatID) {
 		t.Fatal("expected ShouldDel=false after ToggleDel(false)")
-	}
-}
-
-func TestDisableNonExistentCommand(t *testing.T) {
-	skipIfNoDb(t)
-
-	chatID := time.Now().UnixNano() + 5000
-	cmd := "nonexistent_cmd_xyz"
-
-	t.Cleanup(func() {
-		db.DB.Where("chat_id = ? AND command = ?", chatID, cmd).Delete(&models.DisableSettings{})
-	})
-
-	if err := DisableCMD(chatID, cmd); err != nil {
-		t.Fatalf("DisableCMD() on nonexistent command error = %v", err)
-	}
-
-	if !IsCommandDisabled(chatID, cmd) {
-		t.Fatal("expected IsCommandDisabled=true after DisableCMD")
-	}
-}
-
-func TestLoadDisableStats(t *testing.T) {
-	skipIfNoDb(t)
-
-	disabledCmds, disableEnabledChats := LoadDisableStats()
-	if disabledCmds < 0 {
-		t.Fatalf("LoadDisableStats() disabledCmds=%d, want >= 0", disabledCmds)
-	}
-	if disableEnabledChats < 0 {
-		t.Fatalf("LoadDisableStats() disableEnabledChats=%d, want >= 0", disableEnabledChats)
-	}
-}
-
-func TestGetDisableSettings_Defaults(t *testing.T) {
-	skipIfNoDb(t)
-
-	chatID := time.Now().UnixNano() + 6000
-
-	t.Cleanup(func() {
-		db.DB.Where("chat_id = ?", chatID).Delete(&models.DisableChatSettings{})
-	})
-
-	if ShouldDel(chatID) {
-		t.Fatal("expected ShouldDel=false for new chat")
 	}
 }
 

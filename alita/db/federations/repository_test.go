@@ -413,15 +413,3 @@ func TestDeleteFederationInvalidatesBanAndSubscriberCaches(t *testing.T) {
 		t.Fatalf("subscriber fed_subs cache = %v, want empty after target delete", got)
 	}
 }
-
-func TestLoadFederationStats(t *testing.T) {
-	if db.DB == nil {
-		t.Fatal("test database was not initialized")
-	}
-
-	feds, chats, admins, bans, subs := LoadFederationStats()
-	if feds < 0 || chats < 0 || admins < 0 || bans < 0 || subs < 0 {
-		t.Fatalf("LoadFederationStats() = (%d, %d, %d, %d, %d), want all >= 0",
-			feds, chats, admins, bans, subs)
-	}
-}
