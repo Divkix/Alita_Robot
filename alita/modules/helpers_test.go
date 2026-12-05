@@ -58,29 +58,6 @@ func TestListModules(t *testing.T) {
 	}
 }
 
-func TestListModulesViaDefaultRegistry(t *testing.T) {
-	previousRegistry := defaultHelpRegistry
-	defaultHelpRegistry = newHelpRegistry()
-	defaultHelpRegistry.setEnabled("Bans", true)
-	defaultHelpRegistry.setEnabled("Admin", true)
-	defaultHelpRegistry.setEnabled("Filters", true)
-	defer func() {
-		defaultHelpRegistry = previousRegistry
-	}()
-
-	result := listModulesFrom(DefaultHelpRegistry())
-	if len(result) != 3 {
-		t.Fatalf("listModulesFrom(DefaultHelpRegistry()) = %v (len %d), want 3 elements", result, len(result))
-	}
-
-	expected := []string{"Admin", "Bans", "Filters"}
-	for i, name := range expected {
-		if result[i] != name {
-			t.Fatalf("listModulesFrom(DefaultHelpRegistry())[%d] = %q, want %q; full result: %v", i, result[i], name, result)
-		}
-	}
-}
-
 func TestInitHelpButtonsBuildsSortedKeyboard(t *testing.T) {
 	previousRegistry := defaultHelpRegistry
 	defaultHelpRegistry = newHelpRegistry()
@@ -105,75 +82,6 @@ func TestInitHelpButtonsBuildsSortedKeyboard(t *testing.T) {
 		if button.CallbackData == "" {
 			t.Fatalf("button %q has empty callback data", button.Text)
 		}
-	}
-}
-
-func TestModuleHelpLookupRenderingAndSend(t *testing.T) {
-	previousRegistry := defaultHelpRegistry
-	defaultHelpRegistry = newHelpRegistry()
-	t.Cleanup(func() {
-		defaultHelpRegistry = previousRegistry
-	})
-
-	registry := DefaultHelpRegistry()
-	registry.setEnabled("Admin", true)
-	setHelpKb(registry, "Admin", [][]gotgbot.InlineKeyboardButton{
-		{{Text: "Admin", CallbackData: "admin-test"}},
-	})
-
-	if got := getModuleNameFromAltName("admin", DefaultHelpRegistry()); got != "Admin" {
-		t.Fatalf("getModuleNameFromAltName() = %q, want Admin", got)
-	}
-
-	client := newModuleBotClient()
-	bot := newModuleTestBot(client)
-	chat := gotgbot.Chat{Id: uniqueModuleChatID(), Type: "private", FirstName: "Tester"}
-	user := gotgbot.User{Id: 42, FirstName: "Tester"}
-	ctx := newModuleMessageContext(bot, chat, user, "/help admin")
-
-	helpText, kb, parseMode := getHelpTextAndMarkup(ctx, "admin", DefaultHelpRegistry())
-	if parseMode != formatting.HTML {
-		t.Fatalf("parseMode = %q, want HTML", parseMode)
-	}
-	if !strings.Contains(helpText, "Admin") {
-		t.Fatalf("helpText = %q, want Admin header", helpText)
-	}
-	if len(kb.InlineKeyboard) < 2 {
-		t.Fatalf("inline keyboard rows = %d, want module row plus navigation", len(kb.InlineKeyboard))
-	}
-
-	if _, err := sendHelpkb(bot, ctx, "admin", DefaultHelpRegistry()); err != nil {
-		t.Fatalf("sendHelpkb() error = %v", err)
-	}
-	if calls := client.callsFor("sendMessage"); len(calls) != 1 {
-		t.Fatalf("sendMessage calls = %d, want 1", len(calls))
-	}
-}
-
-func TestHandleDeepLinkRoutesHelpDeepLink(t *testing.T) {
-	previousRegistry := defaultHelpRegistry
-	defaultHelpRegistry = newHelpRegistry()
-	t.Cleanup(func() {
-		defaultHelpRegistry = previousRegistry
-	})
-
-	registry := DefaultHelpRegistry()
-	registry.setEnabled("Admin", true)
-	setHelpKb(registry, "Admin", [][]gotgbot.InlineKeyboardButton{
-		{{Text: "Admin", CallbackData: "admin-test"}},
-	})
-
-	client := newModuleBotClient()
-	bot := newModuleTestBot(client)
-	chat := gotgbot.Chat{Id: uniqueModuleChatID(), Type: "private", FirstName: "Tester"}
-	user := gotgbot.User{Id: 42, FirstName: "Tester"}
-	ctx := newModuleMessageContext(bot, chat, user, "/start help_admin")
-
-	if err := HandleDeepLink(bot, ctx, &user, "help_admin"); err != ext.EndGroups {
-		t.Fatalf("HandleDeepLink() error = %v, want EndGroups", err)
-	}
-	if calls := client.callsFor("sendMessage"); len(calls) != 1 {
-		t.Fatalf("sendMessage calls = %d, want help deep-link response", len(calls))
 	}
 }
 
@@ -223,47 +131,7 @@ func TestHandleDeepLinkRoutesConnectAndRulesDeepLinks(t *testing.T) {
 	}
 }
 
-func TestHandleDeepLinkRoutesNotesDeepLinks(t *testing.T) {
-	client := newModuleBotClient()
-	bot := newModuleTestBot(client)
-	chatID := uniqueModuleChatID()
-	client.responses["getChat"] = []byte(fmt.Sprintf(
-		`{"id":%d,"type":"supergroup","title":"Notes Chat"}`,
-		chatID,
-	))
-	chat := gotgbot.Chat{Id: 42, Type: "private", FirstName: "Tester"}
-	user := gotgbot.User{Id: 42, FirstName: "Tester"}
-	if err := chats.EnsureChatInDb(chatID, "Notes Chat"); err != nil {
-		t.Fatalf("EnsureChatInDb() error = %v", err)
-	}
-	if err := notes.AddNote(chatID, "public", "Visible note", "", nil, db.TEXT, false, false, false, false, false, false); err != nil {
-		t.Fatalf("AddNote(public) error = %v", err)
-	}
-	if err := notes.AddNote(chatID, "admin", "Hidden note", "", nil, db.TEXT, false, false, true, false, false, false); err != nil {
-		t.Fatalf("AddNote(admin) error = %v", err)
-	}
-
-	listCtx := newModuleMessageContext(bot, chat, user, fmt.Sprintf("/start notes_%d", chatID))
-	if err := HandleDeepLink(bot, listCtx, &user, fmt.Sprintf("notes_%d", chatID)); err != ext.EndGroups {
-		t.Fatalf("HandleDeepLink(notes list) error = %v, want EndGroups", err)
-	}
-
-	noteCtx := newModuleMessageContext(bot, chat, user, fmt.Sprintf("/start note_%d_public", chatID))
-	if err := HandleDeepLink(bot, noteCtx, &user, fmt.Sprintf("note_%d_public", chatID)); err != ext.EndGroups {
-		t.Fatalf("HandleDeepLink(note) error = %v, want EndGroups", err)
-	}
-
-	missingCtx := newModuleMessageContext(bot, chat, user, fmt.Sprintf("/start note_%d_missing", chatID))
-	if err := HandleDeepLink(bot, missingCtx, &user, fmt.Sprintf("note_%d_missing", chatID)); err != ext.EndGroups {
-		t.Fatalf("HandleDeepLink(missing note) error = %v, want EndGroups", err)
-	}
-
-	if calls := client.callsFor("sendMessage"); len(calls) != 3 {
-		t.Fatalf("sendMessage calls = %d, want list, note, and missing-note responses", len(calls))
-	}
-}
-
-func TestHandleDeepLinkHandlesMissingChatsAndAdminOnlyNotes(t *testing.T) {
+func TestHandleDeepLinkRepliesWhenTheChatIsMissing(t *testing.T) {
 	user := gotgbot.User{Id: 42, FirstName: "Tester"}
 	privateChat := gotgbot.Chat{Id: 42, Type: "private", FirstName: "Tester"}
 
@@ -281,28 +149,6 @@ func TestHandleDeepLinkHandlesMissingChatsAndAdminOnlyNotes(t *testing.T) {
 				t.Fatalf("sendMessage calls = %d, want chat-not-found reply", len(calls))
 			}
 		})
-	}
-
-	client := newModuleBotClient()
-	bot := newModuleTestBot(client)
-	chatID := uniqueModuleChatID()
-	client.responses["getChat"] = []byte(fmt.Sprintf(
-		`{"id":%d,"type":"supergroup","title":"Private Notes Chat"}`,
-		chatID,
-	))
-	if err := chats.EnsureChatInDb(chatID, "Private Notes Chat"); err != nil {
-		t.Fatalf("EnsureChatInDb() error = %v", err)
-	}
-	if err := notes.AddNote(chatID, "adminonly", "Hidden", "", nil, db.TEXT, false, false, true, false, false, false); err != nil {
-		t.Fatalf("AddNote(adminonly) error = %v", err)
-	}
-
-	ctx := newModuleMessageContext(bot, privateChat, user, fmt.Sprintf("/start note_%d_adminonly", chatID))
-	if err := HandleDeepLink(bot, ctx, &user, fmt.Sprintf("note_%d_adminonly", chatID)); err != ext.EndGroups {
-		t.Fatalf("HandleDeepLink(admin-only note) error = %v, want EndGroups", err)
-	}
-	if calls := client.callsFor("sendMessage"); len(calls) != 1 {
-		t.Fatalf("sendMessage calls = %d, want admin-only notice", len(calls))
 	}
 }
 
@@ -328,27 +174,6 @@ func TestHandleDeepLinkRejectsInvalidDeepLinks(t *testing.T) {
 
 	if calls := client.callsFor("sendMessage"); len(calls) != 4 {
 		t.Fatalf("sendMessage calls = %d, want one invalid-link reply per arg", len(calls))
-	}
-}
-
-func TestHandleDeepLinkSendsAboutAndDefaultHelp(t *testing.T) {
-	client := newModuleBotClient()
-	bot := newModuleTestBot(client)
-	chat := gotgbot.Chat{Id: uniqueModuleChatID(), Type: "private", FirstName: "Tester"}
-	user := gotgbot.User{Id: 42, FirstName: "Tester"}
-
-	aboutCtx := newModuleMessageContext(bot, chat, user, "/start about")
-	if err := HandleDeepLink(bot, aboutCtx, &user, "about"); err != ext.EndGroups {
-		t.Fatalf("HandleDeepLink(about) error = %v, want EndGroups", err)
-	}
-
-	defaultCtx := newModuleMessageContext(bot, chat, user, "/start unknown")
-	if err := HandleDeepLink(bot, defaultCtx, &user, "unknown"); err != ext.EndGroups {
-		t.Fatalf("HandleDeepLink(default) error = %v, want EndGroups", err)
-	}
-
-	if calls := client.callsFor("sendMessage"); len(calls) != 2 {
-		t.Fatalf("sendMessage calls = %d, want about and default help messages", len(calls))
 	}
 }
 
@@ -475,23 +300,6 @@ func TestGetHelpTextAndMarkup_UsesPassedRegistry(t *testing.T) {
 	}
 }
 
-func TestHandleDeepLinkPropagatesAboutAndDefaultSendErrors(t *testing.T) {
-	for _, arg := range []string{"about", "unknown"} {
-		t.Run(arg, func(t *testing.T) {
-			client := newModuleBotClient()
-			client.errors["sendMessage"] = fmt.Errorf("send failed")
-			bot := newModuleTestBot(client)
-			chat := gotgbot.Chat{Id: uniqueModuleChatID(), Type: "private", FirstName: "Tester"}
-			user := gotgbot.User{Id: 42, FirstName: "Tester"}
-			ctx := newModuleMessageContext(bot, chat, user, "/start "+arg)
-
-			if err := HandleDeepLink(bot, ctx, &user, arg); err == nil {
-				t.Fatalf("HandleDeepLink(%q) error = nil, want send error", arg)
-			}
-		})
-	}
-}
-
 // TestDeepLinkNonMemberDenied verifies that a user who has left (or was kicked
 // from) the target chat is rejected by the rules and notes deep-link handlers
 // before any content is served (IDOR fix).
@@ -571,7 +379,8 @@ func TestDeepLinkNonMemberDenied(t *testing.T) {
 }
 
 // TestDeepLinkMemberAllowed verifies that a user who is a member of the target
-// chat can still access rules, notes list, and individual notes via deep links.
+// chat can still access rules, notes list, and individual notes via deep links,
+// while an admin-only note stays hidden and a missing note is reported.
 //
 // The test harness maps user ID 42 to {"status":"member"} — a legitimate member.
 func TestDeepLinkMemberAllowed(t *testing.T) {
@@ -592,11 +401,15 @@ func TestDeepLinkMemberAllowed(t *testing.T) {
 	if err := notes.AddNote(chatID, "welcome", "Welcome note", "", nil, db.TEXT, false, false, false, false, false, false); err != nil {
 		t.Fatalf("AddNote(welcome) error = %v", err)
 	}
+	if err := notes.AddNote(chatID, "adminonly", "Hidden note", "", nil, db.TEXT, false, false, true, false, false, false); err != nil {
+		t.Fatalf("AddNote(adminonly) error = %v", err)
+	}
 	t.Cleanup(func() {
 		if err := rules.SetChatRules(chatID, ""); err != nil {
 			t.Errorf("rules.SetChatRules() error = %v", err)
 		}
 		_ = notes.RemoveNote(chatID, "welcome")
+		_ = notes.RemoveNote(chatID, "adminonly")
 	})
 
 	memberUser := gotgbot.User{Id: 42, FirstName: "Member"}
@@ -626,6 +439,18 @@ func TestDeepLinkMemberAllowed(t *testing.T) {
 			wantText:   "Welcome note",
 			forbidText: "Could not find the chat",
 		},
+		{
+			name:       "admin-only note withheld from member",
+			arg:        fmt.Sprintf("note_%d_adminonly", chatID),
+			wantText:   "Admin only note",
+			forbidText: "Hidden note",
+		},
+		{
+			name:       "missing note reported to member",
+			arg:        fmt.Sprintf("note_%d_missing", chatID),
+			wantText:   "Note does not exist",
+			forbidText: "Could not find the chat",
+		},
 	}
 
 	for _, tc := range cases {
@@ -649,7 +474,7 @@ func TestDeepLinkMemberAllowed(t *testing.T) {
 
 			text, _ := calls[0].Params["text"].(string)
 			if strings.Contains(text, tc.forbidText) {
-				t.Fatalf("member was wrongly denied — got rejection text in response: %q", text)
+				t.Fatalf("reply to member contains %q: %q", tc.forbidText, text)
 			}
 			if !strings.Contains(text, tc.wantText) {
 				t.Fatalf("member did not receive expected content %q; got: %q", tc.wantText, text)

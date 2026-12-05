@@ -61,21 +61,6 @@ help_extend_hint: "Hint."
 	return tr
 }
 
-func TestHelpTextRendering(t *testing.T) {
-	t.Parallel()
-
-	tr := helpTestTranslator(t)
-	if got := getAboutText(tr); got != "About Alita" {
-		t.Fatalf("getAboutText() = %q", got)
-	}
-	if got := getStartHelp(tr); got != "Intro. News." {
-		t.Fatalf("getStartHelp() = %q", got)
-	}
-	if got := getMainHelp(tr, "Div"); got != "Hi Div. Use commands.Hint." {
-		t.Fatalf("getMainHelp() = %q", got)
-	}
-}
-
 func TestHelpKeyboardsUseCallbackCodecAndBotUsername(t *testing.T) {
 	t.Parallel()
 

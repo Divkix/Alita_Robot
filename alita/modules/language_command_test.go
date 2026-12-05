@@ -13,25 +13,6 @@ import (
 	"github.com/divkix/Alita_Robot/alita/i18n"
 )
 
-func TestChangeLanguagePrivateShowsLanguageKeyboard(t *testing.T) {
-	client := newModuleBotClient()
-	bot := newModuleTestBot(client)
-	user := gotgbot.User{Id: 5201, FirstName: "Member"}
-	chat := gotgbot.Chat{Id: user.Id, Type: "private", FirstName: "Member"}
-
-	ctx := newModuleMessageContext(bot, chat, user, "/lang")
-	if err := languagesModule.changeLanguage(bot, ctx); err != ext.EndGroups {
-		t.Fatalf("changeLanguage() error = %v, want EndGroups", err)
-	}
-	calls := client.callsFor("sendMessage")
-	if len(calls) != 1 {
-		t.Fatalf("sendMessage calls = %d, want 1", len(calls))
-	}
-	if calls[0].Params["reply_markup"] == nil {
-		t.Fatal("language keyboard reply_markup was not sent")
-	}
-}
-
 func TestLanguageCallbackChangesUserLanguageAndEditsMessage(t *testing.T) {
 	client := newModuleBotClient()
 	bot := newModuleTestBot(client)

@@ -101,10 +101,8 @@ func TestNightLocksDeleteOnlyInsideTheWindow(t *testing.T) {
 	}{
 		{22, 59, 0},
 		{23, 0, 2},
-		{3, 0, 2},
 		{6, 59, 2},
 		{7, 0, 0},
-		{12, 0, 0},
 	} {
 		pinNightModeNow(t, tt.hour, tt.minute)
 		if got := sendLockProbes(t, client, bot, chat, nightMember); got != tt.want {

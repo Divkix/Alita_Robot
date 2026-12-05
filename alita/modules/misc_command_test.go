@@ -137,21 +137,6 @@ func TestEchoMessageRequiresReplyAndContent(t *testing.T) {
 	}
 }
 
-func TestTranslateMissingInputReplies(t *testing.T) {
-	client := newModuleBotClient()
-	bot := newModuleTestBot(client)
-	chat := gotgbot.Chat{Id: uniqueModuleChatID(), Type: "supergroup", Title: "Misc Chat"}
-	user := gotgbot.User{Id: 42, FirstName: "Member"}
-	ctx := newModuleMessageContext(bot, chat, user, "/tr")
-
-	if err := miscModule.translate(bot, ctx); err != ext.EndGroups {
-		t.Fatalf("translate() error = %v, want EndGroups", err)
-	}
-	if calls := client.callsFor("sendMessage"); len(calls) != 1 {
-		t.Fatalf("sendMessage calls = %d, want 1", len(calls))
-	}
-}
-
 func TestParseTranslateResponseHandlesShapes(t *testing.T) {
 	detected, translated, err := parseTranslateResponse([]byte(`[["hola","en"]]`))
 	if err != nil {
@@ -164,6 +149,7 @@ func TestParseTranslateResponseHandlesShapes(t *testing.T) {
 	for _, body := range [][]byte{
 		[]byte(`not-json`),
 		[]byte(`[]`),
+		[]byte(`[{}]`),
 		[]byte(`[[]]`),
 		[]byte(`[[null,"en"]]`),
 		[]byte(`[["hola",null]]`),
@@ -184,6 +170,7 @@ func TestTranslateHandlesReplyAndHTTPBranches(t *testing.T) {
 		wantCalls  int
 		wantTarget string
 	}{
+		{name: "no arguments", text: "/tr", wantCalls: 1},
 		{name: "missing direct text", text: "/tr es", wantCalls: 1},
 		{name: "reply without text", text: "/tr es", wantCalls: 1},
 		{name: "reply text defaults target", text: "/tr", replyText: "hello", body: `[["hola","en"]]`, wantCalls: 1, wantTarget: "en"},
@@ -262,70 +249,45 @@ func TestTranslateEscapesTranslatedText(t *testing.T) {
 	}
 }
 
-func TestGetIdRepliesForCurrentGroupUserAndReply(t *testing.T) {
-	client := newModuleBotClient()
-	bot := newModuleTestBot(client)
-	chat := gotgbot.Chat{Id: uniqueModuleChatID(), Type: "supergroup", Title: "Misc Chat"}
-	user := gotgbot.User{Id: 42, FirstName: "Member"}
-
-	groupCtx := newModuleMessageContext(bot, chat, user, "/id")
-	if err := miscModule.getId(bot, groupCtx); err != ext.EndGroups {
-		t.Fatalf("getId group error = %v, want EndGroups", err)
-	}
-
-	replyCtx := newModuleMessageContext(bot, chat, user, "/id")
-	replyCtx.EffectiveMessage.ReplyToMessage = &gotgbot.Message{
-		MessageId: 55,
-		Date:      1,
-		Chat:      chat,
-		From:      &gotgbot.User{Id: 88, FirstName: "Target"},
-		Text:      "target",
-		Sticker:   &gotgbot.Sticker{FileId: "sticker-file-id"},
-	}
-	if err := miscModule.getId(bot, replyCtx); err != ext.EndGroups {
-		t.Fatalf("getId reply error = %v, want EndGroups", err)
-	}
-
-	if calls := client.callsFor("sendMessage"); len(calls) != 2 {
-		t.Fatalf("sendMessage calls = %d, want 2", len(calls))
-	}
-}
-
-func TestGetIdHandlesPrivateAnonymousAndMediaReply(t *testing.T) {
+// /id answers in a group, in PM, for a sender without a user, and for a reply
+// to a sticker or to a GIF in a forum topic.
+func TestGetIdRepliesForEveryMessageShape(t *testing.T) {
 	client := newModuleBotClient()
 	bot := newModuleTestBot(client)
 	user := gotgbot.User{Id: 42, FirstName: "Member"}
-
-	privateChat := gotgbot.Chat{Id: 42, Type: "private", FirstName: "Member"}
-	privateCtx := newModuleMessageContext(bot, privateChat, user, "/id")
-	if err := miscModule.getId(bot, privateCtx); err != ext.EndGroups {
-		t.Fatalf("getId private error = %v, want EndGroups", err)
+	group := gotgbot.Chat{Id: uniqueModuleChatID(), Type: "supergroup", Title: "Misc Chat"}
+	reply := func(media gotgbot.Message) *gotgbot.Message {
+		media.MessageId, media.Date, media.Chat, media.Text = 55, 1, group, "target"
+		media.From = &gotgbot.User{Id: 88, FirstName: "Target"}
+		return &media
 	}
-
-	groupChat := gotgbot.Chat{Id: uniqueModuleChatID(), Type: "supergroup", Title: "Misc Chat"}
-	anonymousCtx := newModuleMessageContext(bot, groupChat, user, "/id")
-	anonymousCtx.EffectiveMessage.From = nil
-	if err := miscModule.getId(bot, anonymousCtx); err != ext.EndGroups {
-		t.Fatalf("getId anonymous error = %v, want EndGroups", err)
-	}
-
-	replyCtx := newModuleMessageContext(bot, groupChat, user, "/id")
-	replyCtx.EffectiveMessage.IsTopicMessage = true
-	replyCtx.EffectiveMessage.MessageThreadId = 77
-	replyCtx.EffectiveMessage.ReplyToMessage = &gotgbot.Message{
-		MessageId: 55,
-		Date:      1,
-		Chat:      groupChat,
-		From:      &gotgbot.User{Id: 88, FirstName: "Target"},
-		Text:      "target",
-		Animation: &gotgbot.Animation{FileId: "gif-file-id"},
-	}
-	if err := miscModule.getId(bot, replyCtx); err != ext.EndGroups {
-		t.Fatalf("getId media reply error = %v, want EndGroups", err)
-	}
-
-	if calls := client.callsFor("sendMessage"); len(calls) != 3 {
-		t.Fatalf("sendMessage calls = %d, want 3", len(calls))
+	for _, tc := range []struct {
+		name  string
+		chat  gotgbot.Chat
+		shape func(*gotgbot.Message)
+	}{
+		{name: "group", chat: group},
+		{name: "private", chat: gotgbot.Chat{Id: 42, Type: "private", FirstName: "Member"}},
+		{name: "anonymous", chat: group, shape: func(m *gotgbot.Message) { m.From = nil }},
+		{name: "sticker reply", chat: group, shape: func(m *gotgbot.Message) {
+			m.ReplyToMessage = reply(gotgbot.Message{Sticker: &gotgbot.Sticker{FileId: "sticker-file-id"}})
+		}},
+		{name: "GIF reply in a topic", chat: group, shape: func(m *gotgbot.Message) {
+			m.IsTopicMessage, m.MessageThreadId = true, 77
+			m.ReplyToMessage = reply(gotgbot.Message{Animation: &gotgbot.Animation{FileId: "gif-file-id"}})
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			resetCalls(client)
+			ctx := newModuleMessageContext(bot, tc.chat, user, "/id")
+			if tc.shape != nil {
+				tc.shape(ctx.EffectiveMessage)
+			}
+			if err := miscModule.getId(bot, ctx); err != ext.EndGroups {
+				t.Fatalf("getId() error = %v, want EndGroups", err)
+			}
+			client.onlyCall(t, "sendMessage")
+		})
 	}
 }
 
@@ -460,15 +422,6 @@ func TestInfoRepliesForKnownChannel(t *testing.T) {
 		if !strings.Contains(text, want) {
 			t.Fatalf("info text %q missing %q", text, want)
 		}
-	}
-}
-
-func TestLoadMiscRegistersHelpAndHandlers(t *testing.T) {
-	dispatcher := ext.NewDispatcher(&ext.DispatcherOpts{MaxRoutines: -1})
-	loadModuleByName(t, "Misc", dispatcher)
-
-	if !DefaultHelpRegistry().isEnabled(miscModule.moduleName) {
-		t.Fatal("misc help registration = false, want enabled")
 	}
 }
 

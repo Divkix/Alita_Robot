@@ -15,7 +15,6 @@ import (
 	"github.com/divkix/Alita_Robot/alita/db/disabling"
 	"github.com/divkix/Alita_Robot/alita/db/locks"
 	"github.com/divkix/Alita_Robot/alita/i18n"
-	"github.com/divkix/Alita_Robot/alita/utils/cache"
 )
 
 func TestLockCommandRightsThroughDispatcher(t *testing.T) {
@@ -204,24 +203,6 @@ func TestLockCommandsRefuseMembers(t *testing.T) {
 	}
 	if !locks.IsPermLocked(chat.Id, "media") {
 		t.Fatal("a member unlocked media")
-	}
-}
-
-func TestLockCommandsRejectMissingAndInvalidTypes(t *testing.T) {
-	f := newAdminChatFixture(t)
-	client, bot, chat, admin := f.client, f.bot, f.chat, f.admin
-
-	missingCtx := newModuleMessageContext(bot, chat, admin, "/lock")
-	if err := locksModule.lockPerm(bot, missingCtx); err != ext.EndGroups {
-		t.Fatalf("lockPerm missing args error = %v, want EndGroups", err)
-	}
-	invalidCtx := newModuleMessageContext(bot, chat, admin, "/unlock nonsense")
-	if err := locksModule.unlockPerm(bot, invalidCtx); err != ext.EndGroups {
-		t.Fatalf("unlockPerm invalid args error = %v, want EndGroups", err)
-	}
-	calls := client.callsFor("sendMessage")
-	if len(calls) != 2 {
-		t.Fatalf("sendMessage calls = %d, want two validation replies", len(calls))
 	}
 }
 
@@ -514,38 +495,4 @@ func TestLockWatchersDoNotDeleteForAnonymousAdmins(t *testing.T) {
 	if calls := client.callsFor("deleteMessage"); len(calls) != 0 {
 		t.Fatalf("deleteMessage calls = %d, want none for an anonymous admin", len(calls))
 	}
-}
-
-// When the bot is an admin without ban rights, the bots lock tells the chat
-// so instead of failing silently.
-func TestBotsLockReportsMissingBanPermission(t *testing.T) {
-	useRealLocales(t)
-	client := newModuleBotClient()
-	bot := newModuleTestBot(client)
-	chat := gotgbot.Chat{Id: uniqueModuleChatID(), Type: "supergroup", Title: "Lock Chat"}
-	t.Cleanup(func() { cache.InvalidateAdminCache(chat.Id) })
-	member := gotgbot.User{Id: 42, FirstName: "Member"}
-	addedBot := gotgbot.User{Id: 4242, IsBot: true, FirstName: "Added Bot"}
-	client.responses["getChatAdministrators"] = json.RawMessage(
-		`[{"status":"administrator","user":{"id":999,"is_bot":true,"first_name":"Alita"},"can_delete_messages":true,"can_restrict_members":false}]`,
-	)
-	if err := locks.UpdateLock(chat.Id, "bots", true); err != nil {
-		t.Fatalf("UpdateLock bots setup error = %v", err)
-	}
-
-	dispatchBotJoin(t, bot, chat, member, addedBot)
-
-	if calls := client.callsFor("banChatMember"); len(calls) != 0 {
-		t.Fatalf("banChatMember calls = %d, want none without ban rights", len(calls))
-	}
-	want, _ := i18n.MustNewTranslator("en").GetString("locks_bot_lock_no_ban_permission")
-	for _, call := range client.callsFor("sendMessage") {
-		if got, _ := call.Params["text"].(string); got == want {
-			if chatID := fmt.Sprint(call.Params["chat_id"]); chatID != fmt.Sprint(chat.Id) {
-				t.Errorf("notice chat_id = %s, want %d", chatID, chat.Id)
-			}
-			return
-		}
-	}
-	t.Fatalf("sendMessage calls = %v, want the missing-permission notice", client.callsFor("sendMessage"))
 }

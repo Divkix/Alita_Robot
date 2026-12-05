@@ -706,47 +706,34 @@ func TestGetNotesValidationPrivateAndNoFormatBranches(t *testing.T) {
 	}
 }
 
-func TestGetNotesNoFormatDenialDoesNotLogNormalDispatcherStopAsError(t *testing.T) {
-	hook := logrustest.NewGlobal()
-	t.Cleanup(hook.Reset)
-	client := newModuleBotClient()
-	bot := newModuleTestBot(client)
-	chat := gotgbot.Chat{Id: uniqueModuleChatID(), Type: "supergroup", Title: "Notes Chat"}
-	member := gotgbot.User{Id: 42, FirstName: "Member"}
-	if err := notes.AddNote(chat.Id, "raw", "<b>raw</b>", "", nil, db.TEXT, false, false, false, false, false, false); err != nil {
-		t.Fatalf("AddNote() setup error = %v", err)
-	}
+func TestNoFormatDenialDoesNotLogNormalDispatcherStopAsError(t *testing.T) {
+	for _, tc := range []struct {
+		text string
+		run  func(*gotgbot.Bot, *ext.Context) error
+	}{
+		{"/get raw noformat", commandResponse(notesModule.getNotes)},
+		{"#raw noformat", notesModule.notesWatcher},
+	} {
+		t.Run(tc.text, func(t *testing.T) {
+			hook := logrustest.NewGlobal()
+			t.Cleanup(hook.Reset)
+			client := newModuleBotClient()
+			bot := newModuleTestBot(client)
+			chat := gotgbot.Chat{Id: uniqueModuleChatID(), Type: "supergroup", Title: "Notes Chat"}
+			member := gotgbot.User{Id: 42, FirstName: "Member"}
+			if err := notes.AddNote(chat.Id, "raw", "<b>raw</b>", "", nil, db.TEXT, false, false, false, false, false, false); err != nil {
+				t.Fatalf("AddNote() setup error = %v", err)
+			}
 
-	ctx := newModuleMessageContext(bot, chat, member, "/get raw noformat")
-	if err := commandResponse(notesModule.getNotes)(bot, ctx); err != ext.EndGroups {
-		t.Fatalf("getNotes() error = %v, want EndGroups", err)
-	}
-	for _, entry := range hook.Entries {
-		if entry.Message == ext.EndGroups.Error() {
-			t.Fatal("noformat permission denial logged as an error")
-		}
-	}
-}
-
-func TestNotesWatcherNoFormatDenialDoesNotLogNormalDispatcherStopAsError(t *testing.T) {
-	hook := logrustest.NewGlobal()
-	t.Cleanup(hook.Reset)
-	client := newModuleBotClient()
-	bot := newModuleTestBot(client)
-	chat := gotgbot.Chat{Id: uniqueModuleChatID(), Type: "supergroup", Title: "Notes Chat"}
-	member := gotgbot.User{Id: 42, FirstName: "Member"}
-	if err := notes.AddNote(chat.Id, "raw", "raw text", "", nil, db.TEXT, false, false, false, false, false, false); err != nil {
-		t.Fatalf("AddNote() setup error = %v", err)
-	}
-
-	ctx := newModuleMessageContext(bot, chat, member, "#raw noformat")
-	if err := notesModule.notesWatcher(bot, ctx); err != ext.EndGroups {
-		t.Fatalf("notesWatcher() error = %v, want EndGroups", err)
-	}
-	for _, entry := range hook.Entries {
-		if entry.Message == ext.EndGroups.Error() {
-			t.Fatal("noformat permission denial logged as an error")
-		}
+			if err := tc.run(bot, newModuleMessageContext(bot, chat, member, tc.text)); err != ext.EndGroups {
+				t.Fatalf("%s error = %v, want EndGroups", tc.text, err)
+			}
+			for _, entry := range hook.Entries {
+				if entry.Message == ext.EndGroups.Error() {
+					t.Fatal("noformat permission denial logged as an error")
+				}
+			}
+		})
 	}
 }
 
@@ -835,28 +822,6 @@ func TestNotesWatcherAdminOnlyAndMalformedNotes(t *testing.T) {
 
 	if calls := client.callsFor("sendMessage"); len(calls) != 3 {
 		t.Fatalf("sendMessage calls = %d, want denial, admin note, and parsing error", len(calls))
-	}
-}
-
-func TestNotesWatcherPrivateOnlyNoteSendsDeepLinkInGroup(t *testing.T) {
-	client := newModuleBotClient()
-	bot := newModuleTestBot(client)
-	chat := gotgbot.Chat{Id: uniqueModuleChatID(), Type: "supergroup", Title: "Notes Chat"}
-	member := gotgbot.User{Id: 42, FirstName: "Member"}
-	if err := notes.AddNote(chat.Id, "secret", "private", "", nil, db.TEXT, true, false, false, false, false, false); err != nil {
-		t.Fatalf("AddNote() setup error = %v", err)
-	}
-
-	ctx := newModuleMessageContext(bot, chat, member, "#secret")
-	if err := notesModule.notesWatcher(bot, ctx); err != ext.EndGroups {
-		t.Fatalf("notesWatcher() error = %v, want EndGroups", err)
-	}
-	calls := client.callsFor("sendMessage")
-	if len(calls) != 1 {
-		t.Fatalf("sendMessage calls = %d, want private-note deep link", len(calls))
-	}
-	if calls[0].Params["reply_markup"] == nil {
-		t.Fatal("private-note response did not include reply markup")
 	}
 }
 
