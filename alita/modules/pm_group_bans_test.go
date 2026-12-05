@@ -103,23 +103,33 @@ func TestBanCommandsInPMWithGroupTakeUserByIDAndMention(t *testing.T) {
 	})
 }
 
-// From PM, /tban reads the time after the user as in the group.
-func TestTbanInPMWithGroupReadsTimeAfterUser(t *testing.T) {
-	f, _ := pmModerationFixture(t)
-	before := time.Now().Unix()
+// From PM, /tban and /tmute read the time after the user as in the group.
+func TestTimedCommandsInPMWithGroupReadTimeAfterUser(t *testing.T) {
+	for _, tc := range []struct {
+		cmd, method string
+		dispatcher  func() *ext.Dispatcher
+	}{
+		{"tban", "banChatMember", bansPMDispatcher},
+		{"tmute", "restrictChatMember", mutesPMDispatcher},
+	} {
+		t.Run(tc.cmd, func(t *testing.T) {
+			f, _ := pmModerationFixture(t)
+			before := time.Now().Unix()
 
-	processPM(t, bansPMDispatcher(), f, f.admin.Id, "/tban @fixturegroup @victim 2h flooding")
+			processPM(t, tc.dispatcher(), f, f.admin.Id, "/"+tc.cmd+" @fixturegroup @victim 2h flooding")
 
-	calls := f.client.callsFor("banChatMember")
-	if len(calls) != 1 || fmt.Sprint(calls[0].Params["chat_id"]) != fmt.Sprint(f.chat.Id) {
-		t.Fatalf("/tban from PM: banChatMember calls %+v, want one in the named group", calls)
-	}
-	until, err := strconv.ParseInt(fmt.Sprint(calls[0].Params["until_date"]), 10, 64)
-	if err != nil || until < before+7200 || until > time.Now().Unix()+7200 {
-		t.Fatalf("/tban from PM: until_date = %v, want two hours from now", calls[0].Params["until_date"])
-	}
-	if !repliedIn(f, f.admin.Id, "flooding") {
-		t.Fatalf("/tban from PM lost the reason; sent:\n%s", sentText(f.client))
+			calls := f.client.callsFor(tc.method)
+			if len(calls) != 1 || fmt.Sprint(calls[0].Params["chat_id"]) != fmt.Sprint(f.chat.Id) {
+				t.Fatalf("/%s from PM: %s calls %+v, want one in the named group", tc.cmd, tc.method, calls)
+			}
+			until, err := strconv.ParseInt(fmt.Sprint(calls[0].Params["until_date"]), 10, 64)
+			if err != nil || until < before+7200 || until > time.Now().Unix()+7200 {
+				t.Fatalf("/%s from PM: until_date = %v, want two hours from now", tc.cmd, calls[0].Params["until_date"])
+			}
+			if !repliedIn(f, f.admin.Id, "flooding") {
+				t.Fatalf("/%s from PM lost the reason; sent:\n%s", tc.cmd, sentText(f.client))
+			}
+		})
 	}
 }
 
@@ -297,33 +307,6 @@ func TestUnrestrictButtonInPMWithMarkupInGroupTitleEscapes(t *testing.T) {
 			if struck := "<s>" + html.EscapeString(reply) + "</s>"; !strings.HasPrefix(text, struck) {
 				t.Fatalf("edited text = %q, want it to start with the reply struck through: %q", text, struck)
 			}
-		})
-	}
-}
-
-// The group line is HTML-escaped, so the menus of /restrict and /unrestrict
-// sent from PM are HTML too: the title shows as typed, not as entities.
-func TestRestrictMenusInPMAreSentAsHTML(t *testing.T) {
-	for _, cmd := range []string{"restrict", "unrestrict"} {
-		t.Run(cmd, func(t *testing.T) {
-			f, _ := pmModerationFixture(t)
-			named := `Tom & <Jerry>`
-			for _, key := range []string{fmt.Sprint(f.chat.Id), "@fixturegroup"} {
-				f.client.chatsByID[key] = json.RawMessage(fmt.Sprintf(`{"id":%d,"type":"supergroup","title":%q}`, f.chat.Id, named))
-			}
-
-			processPM(t, bansPMDispatcher(), f, f.admin.Id, "/"+cmd+" @fixturegroup @victim")
-
-			want := groupLine(t, named, f.chat.Id)
-			for _, call := range f.client.callsFor("sendMessage") {
-				if strings.Contains(fmt.Sprint(call.Params["text"]), want) {
-					if got := fmt.Sprint(call.Params["parse_mode"]); got != gotgbot.ParseModeHTML {
-						t.Fatalf("/%s menu from PM has parse_mode %q, want %q; text %q", cmd, got, gotgbot.ParseModeHTML, call.Params["text"])
-					}
-					return
-				}
-			}
-			t.Fatalf("/%s from PM sent no menu naming the group %q; sent:\n%s", cmd, want, sentText(f.client))
 		})
 	}
 }

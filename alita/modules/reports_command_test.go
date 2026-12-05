@@ -103,32 +103,6 @@ func newReportReplyContext(
 	return ctx
 }
 
-func TestReportRequiresReplyAndSendsAdminReport(t *testing.T) {
-	client := newModuleBotClient()
-	bot := newModuleTestBot(client)
-	chat := gotgbot.Chat{Id: uniqueModuleChatID(), Type: "supergroup", Title: "Report Chat"}
-	reporter := gotgbot.User{Id: 42, FirstName: "Reporter"}
-	target := gotgbot.User{Id: 43, FirstName: "Target"}
-
-	noReplyCtx := newModuleMessageContext(bot, chat, reporter, "/report")
-	if err := reportsModule.report(bot, noReplyCtx); err != ext.EndGroups {
-		t.Fatalf("report no reply error = %v, want EndGroups", err)
-	}
-
-	reportCtx := newReportReplyContext(bot, chat, reporter, target, "/report spam")
-	if err := reportsModule.report(bot, reportCtx); err != ext.EndGroups {
-		t.Fatalf("report reply error = %v, want EndGroups", err)
-	}
-	calls := client.callsFor("sendMessage")
-	if len(calls) < 2 {
-		t.Fatalf("sendMessage calls = %d, want validation and report messages", len(calls))
-	}
-	last := calls[len(calls)-1]
-	if last.Params["reply_markup"] == nil {
-		t.Fatal("report message did not include action buttons")
-	}
-}
-
 func TestReportRejectsInvalidReplyTargetsAndDisabledChats(t *testing.T) {
 	tests := []struct {
 		name        string

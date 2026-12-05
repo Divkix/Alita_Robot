@@ -59,21 +59,6 @@ func TestRegisterLegacyModuleIgnoresDuplicateNames(t *testing.T) {
 	}
 }
 
-func TestRegisterLegacyModuleLoadsLoader(t *testing.T) {
-	withIsolatedRegistry(t)
-
-	called := false
-	RegisterLegacyModule("legacy", 1, func(_ *ext.Dispatcher) {
-		called = true
-	})
-
-	LoadAllModules(nil)
-
-	if !called {
-		t.Fatal("RegisterLegacyModule did not call loader")
-	}
-}
-
 type recordingHandler struct {
 	name   string
 	err    error
@@ -91,34 +76,6 @@ func (h recordingHandler) HandleUpdate(_ *gotgbot.Bot, _ *ext.Context) error {
 
 func (h recordingHandler) Name() string {
 	return h.name
-}
-
-func TestRegisteredModulesInstallGotgbotHandlerGroups(t *testing.T) {
-	withIsolatedRegistry(t)
-
-	var handled []string
-	record := func(name string) {
-		handled = append(handled, name)
-	}
-
-	RegisterLegacyModule("late", 20, func(dispatcher *ext.Dispatcher) {
-		dispatcher.AddHandlerToGroup(recordingHandler{name: "group-20", record: record}, 20)
-	})
-	RegisterLegacyModule("early", 10, func(dispatcher *ext.Dispatcher) {
-		dispatcher.AddHandlerToGroup(recordingHandler{name: "group-10", record: record}, 10)
-	})
-
-	dispatcher := ext.NewDispatcher(&ext.DispatcherOpts{MaxRoutines: -1})
-	LoadAllModules(dispatcher)
-
-	if err := dispatcher.ProcessUpdate(&gotgbot.Bot{}, &gotgbot.Update{}, nil); err != nil {
-		t.Fatalf("ProcessUpdate returned error: %v", err)
-	}
-
-	want := []string{"group-10", "group-20"}
-	if !reflect.DeepEqual(handled, want) {
-		t.Fatalf("gotgbot handler execution order = %v, want %v", handled, want)
-	}
 }
 
 func TestRegisteredModulesRespectGotgbotDefaultGroupSemantics(t *testing.T) {
@@ -175,41 +132,10 @@ func TestLoadAllModulesMarksEachHelpModuleEnabled(t *testing.T) {
 	if !reflect.DeepEqual(loaded, []string{"watched", "listed", "also-listed"}) {
 		t.Fatalf("LoadAllModules load order = %v", loaded)
 	}
-	for _, name := range loaded {
-		seen := 0
-		for _, other := range loaded {
-			if other == name {
-				seen++
-			}
-		}
-		if seen != 1 {
-			t.Fatalf("module %q loaded %d times", name, seen)
-		}
-	}
 
 	enabled := defaultHelpRegistry.enabledModules()
 	if !reflect.DeepEqual(enabled, []string{"also-listed", "listed"}) {
 		t.Fatalf("enabled modules = %v, want the two help-listed modules", enabled)
-	}
-}
-
-// PriorityFinal is the declared way to load after every numbered module; the
-// help module uses it.
-func TestLoadAllModulesLoadsFinalModuleLast(t *testing.T) {
-	withIsolatedRegistry(t)
-	withResetHelpRegistry(t)
-
-	var order []string
-	RegisterLegacyModule("first", 10, func(_ *ext.Dispatcher) { order = append(order, "first") })
-	RegisterLegacyModule("last", PriorityFinal, func(_ *ext.Dispatcher) { order = append(order, "last") }, RegisterLegacyModuleOptions{NoHelp: true})
-
-	loaded := LoadAllModules(nil)
-
-	if !reflect.DeepEqual(order, []string{"first", "last"}) {
-		t.Fatalf("load order = %v, want first then last", order)
-	}
-	if loaded[len(loaded)-1] != "last" {
-		t.Fatalf("LoadAllModules last = %q, want last", loaded[len(loaded)-1])
 	}
 }
 

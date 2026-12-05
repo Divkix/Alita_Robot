@@ -73,15 +73,8 @@ func TestStripPMGroupTokenShiftsEntitiesPastQuotedEmojiTitle(t *testing.T) {
 	}
 }
 
-// iOS Smart Punctuation turns typed quotes into curly ones.
-func TestParsePMGroupTokenAcceptsCurlyQuotes(t *testing.T) {
-	tok, ok := parsePMGroupToken("/notes “My Group” x")
-	if !ok || tok.Raw != "My Group" || !tok.Quoted {
-		t.Fatalf("parsePMGroupToken() = %+v, %v; want quoted My Group", tok, ok)
-	}
-}
-
-// “ and ” are three bytes in UTF-8 but one UTF-16 unit each.
+// iOS Smart Punctuation turns typed quotes into curly ones. “ and ” are three
+// bytes in UTF-8 but one UTF-16 unit each.
 func TestStripPMGroupTokenShiftsEntitiesPastCurlyQuotedTitle(t *testing.T) {
 	msg := &gotgbot.Message{
 		Text: "/save “My Group” note bold",
