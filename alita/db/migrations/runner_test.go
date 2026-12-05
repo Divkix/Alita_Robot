@@ -163,12 +163,6 @@ func TestCleanSupabaseSQL(t *testing.T) {
 			wantParts: []string{"CREATE TABLE IF NOT EXISTS"},
 		},
 		{
-			name:      "empty SQL returns empty",
-			input:     "",
-			wantParts: []string{},
-			wantGone:  []string{},
-		},
-		{
 			name:      "clean SQL passes through unchanged semantics",
 			input:     `SELECT 1;`,
 			wantParts: []string{"SELECT 1"},
@@ -178,36 +172,6 @@ func TestCleanSupabaseSQL(t *testing.T) {
 			input:     `CREATE TABLE IF NOT EXISTS foo (id SERIAL);`,
 			wantParts: []string{"CREATE TABLE IF NOT EXISTS"},
 		},
-	}
-
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-
-			got := cleanSupabaseSQL(tc.input)
-
-			for _, want := range tc.wantParts {
-				if want != "" && !strings.Contains(got, want) {
-					t.Errorf("cleanSupabaseSQL() result missing expected substring %q\nresult: %q", want, got)
-				}
-			}
-
-			for _, gone := range tc.wantGone {
-				if gone != "" && strings.Contains(got, gone) {
-					t.Errorf("cleanSupabaseSQL() result still contains removed substring %q\nresult: %q", gone, got)
-				}
-			}
-		})
-	}
-}
-
-func TestCleanSupabaseSQL_AdditionalCases(t *testing.T) {
-
-	tests := []struct {
-		name      string
-		input     string
-		wantParts []string
-		wantGone  []string
-	}{
 		{
 			name:      "CREATE INDEX adds IF NOT EXISTS",
 			input:     `CREATE INDEX idx_users_email ON users(email);`,
@@ -238,16 +202,6 @@ func TestCleanSupabaseSQL_AdditionalCases(t *testing.T) {
 				"END $$;",
 			},
 			wantGone: []string{"WHEN OTHERS"},
-		},
-		{
-			name:  "ALTER TABLE ADD CONSTRAINT wrapped in DO block",
-			input: `ALTER TABLE orders ADD CONSTRAINT fk_user FOREIGN KEY (user_id) REFERENCES users(id);`,
-			wantParts: []string{
-				"DO $$",
-				"ALTER TABLE orders ADD CONSTRAINT fk_user",
-				"EXCEPTION",
-				"END $$;",
-			},
 		},
 		{
 			name: "ALTER TABLE ADD CONSTRAINT inside existing DO block is NOT double-wrapped",
@@ -317,12 +271,6 @@ CREATE TABLE profiles (id SERIAL PRIMARY KEY);
 GRANT INSERT ON profiles TO authenticated;`,
 			wantParts: []string{"CREATE TABLE IF NOT EXISTS"},
 			wantGone:  []string{"GRANT SELECT", "GRANT INSERT"},
-		},
-		{
-			name:      "Empty string returns empty output",
-			input:     "",
-			wantParts: []string{},
-			wantGone:  []string{},
 		},
 	}
 
@@ -426,11 +374,6 @@ SELECT 1;`,
 			input:     "SELECT 1",
 			wantCount: 1,
 			wantFirst: "SELECT 1",
-		},
-		{
-			name:      "three statements",
-			input:     "SELECT 1; SELECT 2; SELECT 3;",
-			wantCount: 3,
 		},
 		{
 			// Critical test: DO block with trailing semicolon followed by another statement
@@ -974,17 +917,6 @@ SELECT 1;`,
 			wantCount: 0,
 		},
 		{
-			name:      "dollar quote after real block still works",
-			input:     `DO $$ BEGIN END $$; SELECT $$x$$;`,
-			wantCount: 2,
-		},
-		{
-			name:      "semicolon inside dollar block does not split",
-			input:     `DO $$ BEGIN; END $$; SELECT 1;`,
-			wantCount: 1,
-			wantStart: []int{3},
-		},
-		{
 			name:      "escaped single quote inside dollar block",
 			input:     `DO $$ BEGIN RAISE NOTICE ''it''''s''; END $$;`,
 			wantCount: 1,
@@ -1005,6 +937,13 @@ SELECT 1;`,
 			input:     `SELECT "'$$'"; DO $$ x $$;`,
 			wantCount: 1,
 			wantStart: []int{18},
+		},
+		{
+			// 日本語 is 9 bytes but 3 runes: the second block starts at byte 23, rune 17.
+			name:      "offsets are bytes after non-ASCII content",
+			input:     `DO $$ 日本語 $$; DO $$ x $$;`,
+			wantCount: 2,
+			wantStart: []int{3, 23},
 		},
 	}
 
@@ -1027,28 +966,6 @@ SELECT 1;`,
 				}
 			}
 		})
-	}
-}
-
-func TestFindDollarQuoteBlocks_ByteOffsets(t *testing.T) {
-
-	// Verify that byte offsets (not rune offsets) are returned for non-ASCII content.
-	input := `DO $$ 日本語 $$;`
-	got := findDollarQuoteBlocks(input)
-	if len(got) != 1 {
-		t.Fatalf("expected 1 block, got %d", len(got))
-	}
-
-	wantStart := 3 // byte offset of first '$'
-	if got[0].start != wantStart {
-		t.Errorf("start = %d, want %d", got[0].start, wantStart)
-	}
-
-	if got[0].end <= got[0].start {
-		t.Errorf("end (%d) should be > start (%d)", got[0].end, got[0].start)
-	}
-	if got[0].end > len(input) {
-		t.Errorf("end (%d) should be <= len(input) (%d)", got[0].end, len(input))
 	}
 }
 

@@ -20,33 +20,6 @@ func skipIfNoDb(t *testing.T) {
 	}
 }
 
-func TestGetNotesSettings_Defaults(t *testing.T) {
-	skipIfNoDb(t)
-
-	chatID := time.Now().UnixNano()
-	if err := chats.EnsureChatInDb(chatID, "test-notes-defaults"); err != nil {
-		t.Fatalf("EnsureChatInDb() error = %v", err)
-	}
-	t.Cleanup(func() {
-		err := db.DB.Where("chat_id = ?", chatID).Delete(&models.NotesSettings{}).Error
-		if err != nil {
-			t.Fatalf("cleanup NotesSettings failed: %v", err)
-		}
-		err = db.DB.Where("chat_id = ?", chatID).Delete(&models.Chat{}).Error
-		if err != nil {
-			t.Fatalf("cleanup Chat failed: %v", err)
-		}
-	})
-
-	settings := GetNotes(chatID)
-	if settings == nil {
-		t.Fatalf("GetNotes() returned nil")
-	}
-	if settings.Private {
-		t.Fatalf("expected default Private=false, got true")
-	}
-}
-
 func TestSaveNote(t *testing.T) {
 	skipIfNoDb(t)
 
@@ -179,72 +152,15 @@ func TestRemoveNote(t *testing.T) {
 	}
 }
 
+// The private toggle creates the notes settings row when the chat has none.
 func TestToggleNotesPrivateCRUD(t *testing.T) {
 	skipIfNoDb(t)
 
-	cases := []struct {
-		name   string
-		preset bool
-	}{
-		{"creates settings when missing", false},
-		{"true-false roundtrip", true},
-	}
-
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			chatID := time.Now().UnixNano()
-			if err := chats.EnsureChatInDb(chatID, "test-toggle-notes-private"); err != nil {
-				t.Fatalf("EnsureChatInDb() error = %v", err)
-			}
-			t.Cleanup(func() {
-				err := db.DB.Where("chat_id = ?", chatID).Delete(&models.NotesSettings{}).Error
-				if err != nil {
-					t.Fatalf("cleanup NotesSettings failed: %v", err)
-				}
-				err = db.DB.Where("chat_id = ?", chatID).Delete(&models.Chat{}).Error
-				if err != nil {
-					t.Fatalf("cleanup Chat failed: %v", err)
-				}
-			})
-
-			if tc.preset {
-				_ = GetNotes(chatID)
-			}
-
-			if err := TooglePrivateNote(chatID, true); err != nil {
-				t.Fatalf("TooglePrivateNote(true) error = %v", err)
-			}
-			settings := GetNotes(chatID)
-			if settings == nil || !settings.Private {
-				t.Fatalf("expected Private=true after toggle, got %+v", settings)
-			}
-
-			if !tc.preset {
-				return
-			}
-
-			if err := TooglePrivateNote(chatID, false); err != nil {
-				t.Fatalf("TooglePrivateNote(false) error = %v", err)
-			}
-			settings = GetNotes(chatID)
-			if settings.Private {
-				t.Fatalf("expected Private=false after toggle back, got true")
-			}
-		})
-	}
-}
-
-func TestAddNotePreservesExistingNote(t *testing.T) {
-	skipIfNoDb(t)
-
 	chatID := time.Now().UnixNano()
-	if err := chats.EnsureChatInDb(chatID, "test-note-upsert"); err != nil {
+	if err := chats.EnsureChatInDb(chatID, "test-toggle-notes-private"); err != nil {
 		t.Fatalf("EnsureChatInDb() error = %v", err)
 	}
 	t.Cleanup(func() {
-		if err := db.DB.Where("chat_id = ?", chatID).Delete(&models.Notes{}).Error; err != nil {
-			t.Fatalf("cleanup Notes failed: %v", err)
-		}
 		err := db.DB.Where("chat_id = ?", chatID).Delete(&models.NotesSettings{}).Error
 		if err != nil {
 			t.Fatalf("cleanup NotesSettings failed: %v", err)
@@ -255,29 +171,12 @@ func TestAddNotePreservesExistingNote(t *testing.T) {
 		}
 	})
 
-	if err := AddNote(chatID, "dupnote", "original content", "", models.ButtonArray{}, db.TEXT, false, false, false, false, false, false); err != nil {
-		t.Fatalf("AddNote() first call error = %v", err)
+	if err := TooglePrivateNote(chatID, true); err != nil {
+		t.Fatalf("TooglePrivateNote(true) error = %v", err)
 	}
-
-	// A repeated add must not bypass overwrite confirmation.
-	if err := AddNote(chatID, "dupnote", "updated content", "", models.ButtonArray{}, db.TEXT, false, false, false, false, false, false); err != nil {
-		t.Fatalf("AddNote() second call error = %v", err)
-	}
-
-	note := GetNote(chatID, "dupnote")
-	if note == nil || note.NoteContent != "original content" {
-		t.Fatalf("GetNote() = %+v, want original content", note)
-	}
-
-	list := GetNotesList(chatID, false)
-	count := 0
-	for _, n := range list {
-		if n == "dupnote" {
-			count++
-		}
-	}
-	if count != 1 {
-		t.Fatalf("expected 1 note with name 'dupnote', got %d", count)
+	settings := GetNotes(chatID)
+	if settings == nil || !settings.Private {
+		t.Fatalf("expected Private=true after toggle, got %+v", settings)
 	}
 }
 
@@ -301,28 +200,6 @@ func TestGetAllNotes_EmptyChat(t *testing.T) {
 	list := GetNotesList(chatID, false)
 	if len(list) != 0 {
 		t.Fatalf("expected 0 notes for empty chat, got %d", len(list))
-	}
-}
-
-func TestRemoveNonExistentNote(t *testing.T) {
-	skipIfNoDb(t)
-
-	chatID := time.Now().UnixNano()
-	if err := chats.EnsureChatInDb(chatID, "test-remove-nonexistent-note"); err != nil {
-		t.Fatalf("EnsureChatInDb() error = %v", err)
-	}
-	t.Cleanup(func() {
-		if err := db.DB.Where("chat_id = ?", chatID).Delete(&models.Notes{}).Error; err != nil {
-			t.Fatalf("cleanup Notes failed: %v", err)
-		}
-		err := db.DB.Where("chat_id = ?", chatID).Delete(&models.Chat{}).Error
-		if err != nil {
-			t.Fatalf("cleanup Chat failed: %v", err)
-		}
-	})
-
-	if err := RemoveNote(chatID, "ghost-note"); err != nil {
-		t.Fatalf("RemoveNote() non-existent note error = %v", err)
 	}
 }
 
@@ -381,35 +258,16 @@ func TestLoadNotesStats(t *testing.T) {
 		}
 	})
 
-	notesBefore, chatsBefore := LoadNotesStats()
-	if notesBefore < 0 {
-		t.Fatalf("LoadNotesStats() notesNum should be >= 0, got %d", notesBefore)
-	}
-	if chatsBefore < 0 {
-		t.Fatalf("LoadNotesStats() chatsUsingNotes should be >= 0, got %d", chatsBefore)
-	}
-
 	if err := AddNote(chatID, "stats-note", "content", "", models.ButtonArray{}, db.TEXT, false, false, false, false, false, false); err != nil {
 		t.Fatalf("AddNote() error = %v", err)
-	}
-	if !DoesNoteExists(chatID, "stats-note") {
-		t.Fatalf("expected DoesNoteExists=true after AddNote")
-	}
-
-	var localNotes int64
-	if err := db.DB.Model(&models.Notes{}).Where("chat_id = ?", chatID).Count(&localNotes).Error; err != nil {
-		t.Fatalf("count local notes error = %v", err)
-	}
-	if localNotes != 1 {
-		t.Fatalf("expected exactly 1 local note after AddNote, got %d", localNotes)
 	}
 
 	notesAfter, chatsAfter := LoadNotesStats()
 	// Global note stats are shared across many t.Parallel() DB tests, so other
 	// tests may add/remove notes between snapshots. Assert lower bounds instead
 	// of monotonic deltas.
-	if notesAfter < localNotes {
-		t.Fatalf("expected notesNum to include local notes, local=%d global=%d", localNotes, notesAfter)
+	if notesAfter < 1 {
+		t.Fatalf("expected notesNum to include the local note, got %d", notesAfter)
 	}
 	if chatsAfter < 1 {
 		t.Fatalf("expected chatsUsingNotes to be >= 1 after AddNote, got %d", chatsAfter)

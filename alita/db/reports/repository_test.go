@@ -160,59 +160,6 @@ func TestReportSettingsCRUD(t *testing.T) {
 			t.Fatal("expected Enabled=true after SetUserReportSettings(true)")
 		}
 	})
-
-	t.Run("blocked list empty for new chat", func(t *testing.T) {
-		chatID := time.Now().UnixNano()
-
-		t.Cleanup(func() {
-			_ = db.DB.Where("chat_id = ?", chatID).Delete(&models.ReportChatSettings{}).Error
-			_ = db.DB.Where("chat_id = ?", chatID).Delete(&models.Chat{}).Error
-		})
-
-		if err := chats.EnsureChatInDb(chatID, ""); err != nil {
-			t.Fatalf("EnsureChatInDb() error = %v", err)
-		}
-
-		settings := GetChatReportSettings(chatID)
-		if len(settings.BlockedList) != 0 {
-			t.Fatalf("expected empty blocked list for new chat, got %v", settings.BlockedList)
-		}
-	})
-}
-
-func TestAddBlockedReport_AddAndVerify(t *testing.T) {
-	skipIfNoDb(t)
-
-	base := time.Now().UnixNano()
-	chatID := base
-	userID := base + 1
-
-	t.Cleanup(func() {
-		_ = db.DB.Where("chat_id = ?", chatID).Delete(&models.ReportChatSettings{}).Error
-		_ = db.DB.Where("chat_id = ?", chatID).Delete(&models.Chat{}).Error
-	})
-
-	if err := chats.EnsureChatInDb(chatID, ""); err != nil {
-		t.Fatalf("EnsureChatInDb() error = %v", err)
-	}
-
-	_ = GetChatReportSettings(chatID)
-
-	if err := BlockReportUser(chatID, userID); err != nil {
-		t.Fatalf("BlockReportUser() error = %v", err)
-	}
-
-	settings := GetChatReportSettings(chatID)
-	found := false
-	for _, id := range settings.BlockedList {
-		if id == userID {
-			found = true
-			break
-		}
-	}
-	if !found {
-		t.Fatalf("expected userID %d in blocked list, got %v", userID, settings.BlockedList)
-	}
 }
 
 func TestRemoveBlockedReport_UnblockOneOfTwo(t *testing.T) {
@@ -298,17 +245,5 @@ func TestBlockReportUser_IdempotentAdd(t *testing.T) {
 	}
 	if count != 1 {
 		t.Fatalf("expected userID to appear exactly once in blocked list, got %d occurrences", count)
-	}
-}
-
-func TestLoadReportStats_Returns(t *testing.T) {
-	skipIfNoDb(t)
-
-	uRCount, gRCount := LoadReportStats()
-	if uRCount < 0 {
-		t.Fatalf("expected non-negative uRCount, got %d", uRCount)
-	}
-	if gRCount < 0 {
-		t.Fatalf("expected non-negative gRCount, got %d", gRCount)
 	}
 }

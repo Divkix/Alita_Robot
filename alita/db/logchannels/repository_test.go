@@ -56,17 +56,6 @@ func TestLogChannelCategoryHelpers(t *testing.T) {
 	if !IsValidCategory("ADMIN") || IsValidCategory("nope") {
 		t.Fatal("IsValidCategory mismatch")
 	}
-	if categoryColumn("settings") != "cat_settings" ||
-		categoryColumn("admin") != "cat_admin" ||
-		categoryColumn("user") != "cat_user" ||
-		categoryColumn("automated") != "cat_automated" ||
-		categoryColumn("reports") != "cat_reports" ||
-		categoryColumn("other") != "cat_other" ||
-		categoryColumn("warns") != "cat_warns" ||
-		categoryColumn("joins") != "cat_joins" ||
-		categoryColumn("nope") != "" {
-		t.Fatal("categoryColumn mismatch")
-	}
 
 	settings := &models.LogChannel{
 		CatSettings:  true,

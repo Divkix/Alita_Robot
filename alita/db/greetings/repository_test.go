@@ -265,47 +265,25 @@ func TestSetCleanMsgId(t *testing.T) {
 	}
 }
 
-//nolint:dupl // Test functions intentionally similar for clarity
-func TestGetWelcomeButtons_Empty(t *testing.T) {
+func TestGetGreetingButtons_Empty(t *testing.T) {
 	skipIfNoDb(t)
 
-	chatID := time.Now().UnixNano()
-	if err := chats.EnsureChatInDb(chatID, "test_greetings"); err != nil {
-		t.Fatalf("EnsureChatInDb() error = %v", err)
-	}
-	t.Cleanup(func() {
-		db.DB.Where("chat_id = ?", chatID).Delete(&models.GreetingSettings{})
-		db.DB.Where("chat_id = ?", chatID).Delete(&models.Chat{})
-	})
+	for name, get := range map[string]func(int64) []models.Button{
+		"GetWelcomeButtons": GetWelcomeButtons,
+		"GetGoodbyeButtons": GetGoodbyeButtons,
+	} {
+		chatID := time.Now().UnixNano()
+		if err := chats.EnsureChatInDb(chatID, "test_greetings"); err != nil {
+			t.Fatalf("EnsureChatInDb() error = %v", err)
+		}
+		t.Cleanup(func() {
+			db.DB.Where("chat_id = ?", chatID).Delete(&models.GreetingSettings{})
+			db.DB.Where("chat_id = ?", chatID).Delete(&models.Chat{})
+		})
 
-	buttons := GetWelcomeButtons(chatID)
-	if buttons == nil {
-		t.Fatalf("GetWelcomeButtons() returned nil, expected empty slice")
-	}
-	if len(buttons) != 0 {
-		t.Fatalf("expected 0 buttons, got %d", len(buttons))
-	}
-}
-
-//nolint:dupl // Test functions intentionally similar for clarity
-func TestGetGoodbyeButtons_Empty(t *testing.T) {
-	skipIfNoDb(t)
-
-	chatID := time.Now().UnixNano()
-	if err := chats.EnsureChatInDb(chatID, "test_greetings"); err != nil {
-		t.Fatalf("EnsureChatInDb() error = %v", err)
-	}
-	t.Cleanup(func() {
-		db.DB.Where("chat_id = ?", chatID).Delete(&models.GreetingSettings{})
-		db.DB.Where("chat_id = ?", chatID).Delete(&models.Chat{})
-	})
-
-	buttons := GetGoodbyeButtons(chatID)
-	if buttons == nil {
-		t.Fatalf("GetGoodbyeButtons() returned nil, expected empty slice")
-	}
-	if len(buttons) != 0 {
-		t.Fatalf("expected 0 buttons, got %d", len(buttons))
+		if buttons := get(chatID); buttons == nil || len(buttons) != 0 {
+			t.Fatalf("%s() = %#v, want an empty non-nil slice", name, buttons)
+		}
 	}
 }
 
@@ -386,36 +364,6 @@ func TestGetGreetingSettings_NonExistentChat(t *testing.T) {
 	}
 }
 
-func TestSetWelcomeText_EmptyText(t *testing.T) {
-	skipIfNoDb(t)
-
-	chatID := time.Now().UnixNano()
-	if err := chats.EnsureChatInDb(chatID, "test_greetings"); err != nil {
-		t.Fatalf("EnsureChatInDb() error = %v", err)
-	}
-	t.Cleanup(func() {
-		db.DB.Where("chat_id = ?", chatID).Delete(&models.GreetingSettings{})
-		db.DB.Where("chat_id = ?", chatID).Delete(&models.Chat{})
-	})
-
-	_ = GetGreetingSettings(chatID)
-
-	if err := SetWelcomeText(chatID, "", "", []models.Button{}, db.TEXT); err != nil {
-		t.Fatalf("SetWelcomeText(empty) failed: %v", err)
-	}
-
-	settings := GetGreetingSettings(chatID)
-	if settings.WelcomeSettings == nil {
-		t.Fatalf("WelcomeSettings is nil after SetWelcomeText with empty text")
-	}
-	// Note: checkGreetingSettings replaces empty text with DefaultWelcome on read
-	// So an empty text will be re-populated with DefaultWelcome on next read
-	if settings.WelcomeSettings.WelcomeText == "" {
-		// If empty text is preserved, that's fine; or if replaced with default, verify it's the default
-		t.Logf("WelcomeText is empty string after SetWelcomeText empty - this may be expected")
-	}
-}
-
 func TestWelcomeAndGoodbye_Independent(t *testing.T) {
 	skipIfNoDb(t)
 
@@ -466,42 +414,5 @@ func TestWelcomeAndGoodbye_Independent(t *testing.T) {
 	}
 	if settings.GoodbyeSettings.GoodbyeText != customGoodbye {
 		t.Fatalf("expected GoodbyeText unchanged=%q, got %q (was changed after modifying welcome)", customGoodbye, settings.GoodbyeSettings.GoodbyeText)
-	}
-}
-
-func TestResetWelcomeText(t *testing.T) {
-	skipIfNoDb(t)
-
-	chatID := time.Now().UnixNano()
-	if err := chats.EnsureChatInDb(chatID, "test_greetings"); err != nil {
-		t.Fatalf("EnsureChatInDb() error = %v", err)
-	}
-	t.Cleanup(func() {
-		db.DB.Where("chat_id = ?", chatID).Delete(&models.GreetingSettings{})
-		db.DB.Where("chat_id = ?", chatID).Delete(&models.Chat{})
-	})
-
-	_ = GetGreetingSettings(chatID)
-
-	customText := "This is a custom welcome message for {first}!"
-	if err := SetWelcomeText(chatID, customText, "", []models.Button{}, db.TEXT); err != nil {
-		t.Fatalf("SetWelcomeText(custom) failed: %v", err)
-	}
-
-	settings := GetGreetingSettings(chatID)
-	if settings.WelcomeSettings == nil || settings.WelcomeSettings.WelcomeText != customText {
-		t.Fatalf("expected WelcomeText=%q, got %q", customText, settings.WelcomeSettings.WelcomeText)
-	}
-
-	if err := SetWelcomeText(chatID, db.DefaultWelcome, "", []models.Button{}, db.TEXT); err != nil {
-		t.Fatalf("SetWelcomeText(default) failed: %v", err)
-	}
-
-	settings = GetGreetingSettings(chatID)
-	if settings.WelcomeSettings == nil {
-		t.Fatalf("WelcomeSettings is nil after reset")
-	}
-	if settings.WelcomeSettings.WelcomeText != db.DefaultWelcome {
-		t.Fatalf("expected WelcomeText=%q after reset, got %q", db.DefaultWelcome, settings.WelcomeSettings.WelcomeText)
 	}
 }

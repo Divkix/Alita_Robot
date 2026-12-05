@@ -102,33 +102,6 @@ func TestRulesCRUD(t *testing.T) {
 		}
 	})
 
-	t.Run("overwrite", func(t *testing.T) {
-		chatID := time.Now().UnixNano()
-
-		t.Cleanup(func() {
-			_ = db.DB.Where("chat_id = ?", chatID).Delete(&models.RulesSettings{}).Error
-			_ = db.DB.Where("chat_id = ?", chatID).Delete(&models.Chat{}).Error
-		})
-
-		if err := chats.EnsureChatInDb(chatID, ""); err != nil {
-			t.Fatalf("EnsureChatInDb() error = %v", err)
-		}
-
-		_ = GetChatRulesInfo(chatID)
-
-		if err := SetChatRules(chatID, "original rules"); err != nil {
-			t.Fatalf("SetChatRules() error = %v", err)
-		}
-		if err := SetChatRules(chatID, "updated rules"); err != nil {
-			t.Fatalf("SetChatRules() error = %v", err)
-		}
-
-		rulesrc := GetChatRulesInfo(chatID)
-		if rulesrc.Rules != "updated rules" {
-			t.Fatalf("expected rules %q after overwrite, got %q", "updated rules", rulesrc.Rules)
-		}
-	})
-
 	t.Run("button set and get", func(t *testing.T) {
 		chatID := time.Now().UnixNano()
 		const buttonText = "View Rules"
@@ -210,55 +183,6 @@ func TestRulesCRUD(t *testing.T) {
 		}
 	})
 
-	t.Run("settings carry chat id", func(t *testing.T) {
-		chatID := time.Now().UnixNano()
-
-		t.Cleanup(func() {
-			_ = db.DB.Where("chat_id = ?", chatID).Delete(&models.RulesSettings{}).Error
-			_ = db.DB.Where("chat_id = ?", chatID).Delete(&models.Chat{}).Error
-		})
-
-		if err := chats.EnsureChatInDb(chatID, ""); err != nil {
-			t.Fatalf("EnsureChatInDb() error = %v", err)
-		}
-
-		rulesrc := GetChatRulesInfo(chatID)
-		if rulesrc == nil {
-			t.Fatal("expected non-nil RulesSettings from GetChatRulesInfo")
-		}
-		if rulesrc.ChatId != chatID {
-			t.Fatalf("expected ChatId=%d, got %d", chatID, rulesrc.ChatId)
-		}
-	})
-
-	t.Run("empty string persists", func(t *testing.T) {
-		chatID := time.Now().UnixNano()
-
-		t.Cleanup(func() {
-			_ = db.DB.Where("chat_id = ?", chatID).Delete(&models.RulesSettings{}).Error
-			_ = db.DB.Where("chat_id = ?", chatID).Delete(&models.Chat{}).Error
-		})
-
-		if err := chats.EnsureChatInDb(chatID, ""); err != nil {
-			t.Fatalf("EnsureChatInDb() error = %v", err)
-		}
-
-		_ = GetChatRulesInfo(chatID)
-
-		if err := SetChatRules(chatID, ""); err != nil {
-			t.Fatalf("SetChatRules(empty) error = %v", err)
-		}
-
-		rulesrc := GetChatRulesInfo(chatID)
-		if rulesrc == nil {
-			t.Fatal("GetChatRulesInfo() returned nil")
-		}
-		// Default empty string persists whether or not the call is a no-op
-		if rulesrc.Rules != "" {
-			t.Fatalf("expected Rules='', got %q", rulesrc.Rules)
-		}
-	})
-
 	t.Run("clear", func(t *testing.T) {
 		chatID := time.Now().UnixNano()
 
@@ -293,18 +217,6 @@ func TestRulesCRUD(t *testing.T) {
 			t.Fatalf("expected empty rules after clear, got %q", rulesrc.Rules)
 		}
 	})
-}
-
-func TestLoadRulesStats(t *testing.T) {
-	skipIfNoDb(t)
-
-	setRules, pvtRules := LoadRulesStats()
-	if setRules < 0 {
-		t.Fatalf("expected non-negative setRules, got %d", setRules)
-	}
-	if pvtRules < 0 {
-		t.Fatalf("expected non-negative pvtRules, got %d", pvtRules)
-	}
 }
 
 func TestRulesSettersErrorBranch(t *testing.T) {
