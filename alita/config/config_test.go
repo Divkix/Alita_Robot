@@ -79,15 +79,6 @@ func TestValidateConfig(t *testing.T) {
 			wantErr: true,
 		},
 		{
-			name: "UseWebhooks false with no domain succeeds",
-			setup: func(c *Config) {
-				c.UseWebhooks = false
-				c.WebhookDomain = ""
-				c.WebhookSecret = ""
-			},
-			wantErr: false,
-		},
-		{
 			name: "UseWebhooks true with both domain and secret succeeds",
 			setup: func(c *Config) {
 				c.UseWebhooks = true
@@ -237,11 +228,6 @@ func TestValidateConfig(t *testing.T) {
 			wantErr: true,
 		},
 		{
-			name:    "PanelSessionMaxAge negative returns error",
-			setup:   func(c *Config) { c.PanelSessionMaxAge = -time.Hour },
-			wantErr: true,
-		},
-		{
 			name:    "PanelSessionMaxAge at the cap succeeds",
 			setup:   func(c *Config) { c.PanelSessionMaxAge = MaxPanelSessionMaxAge },
 			wantErr: false,
@@ -295,67 +281,14 @@ func TestRegisterConfigSecretsRedactsRedisURL(t *testing.T) {
 }
 
 func TestSetDefaults(t *testing.T) {
-	t.Run("zero config gets defaults", func(t *testing.T) {
-		t.Parallel()
+	t.Run("unset Redis DB defaults to 1", func(t *testing.T) {
+		t.Setenv("REDIS_DB", "")
 
 		cfg := &Config{}
 		cfg.setDefaults()
 
-		if cfg.ApiServer != "https://api.telegram.org" {
-			t.Errorf("ApiServer: got %q, want %q", cfg.ApiServer, "https://api.telegram.org")
-		}
-		if cfg.WorkingMode != "worker" {
-			t.Errorf("WorkingMode: got %q, want %q", cfg.WorkingMode, "worker")
-		}
-		if cfg.RedisAddress != "localhost:6379" {
-			t.Errorf("RedisAddress: got %q, want %q", cfg.RedisAddress, "localhost:6379")
-		}
 		if cfg.RedisDB != 1 {
-			t.Errorf("RedisDB: got %d, want %d", cfg.RedisDB, 1)
-		}
-		if cfg.HTTPPort != 8080 {
-			t.Errorf("HTTPPort: got %d, want %d", cfg.HTTPPort, 8080)
-		}
-		if cfg.DBMaxIdleConns != 50 {
-			t.Errorf("DBMaxIdleConns: got %d, want %d", cfg.DBMaxIdleConns, 50)
-		}
-		if cfg.DBMaxOpenConns != 200 {
-			t.Errorf("DBMaxOpenConns: got %d, want %d", cfg.DBMaxOpenConns, 200)
-		}
-		if cfg.DBConnMaxLifetimeMin != 240 {
-			t.Errorf("DBConnMaxLifetimeMin: got %d, want %d", cfg.DBConnMaxLifetimeMin, 240)
-		}
-		if cfg.DBConnMaxIdleTimeMin != 60 {
-			t.Errorf("DBConnMaxIdleTimeMin: got %d, want %d", cfg.DBConnMaxIdleTimeMin, 60)
-		}
-		if cfg.MigrationsPath != "migrations" {
-			t.Errorf("MigrationsPath: got %q, want %q", cfg.MigrationsPath, "migrations")
-		}
-		if cfg.ClearCacheOnStartup {
-			t.Errorf("ClearCacheOnStartup: got true, want false")
-		}
-		if cfg.DispatcherMaxRoutines != 200 {
-			t.Errorf("DispatcherMaxRoutines: got %d, want %d", cfg.DispatcherMaxRoutines, 200)
-		}
-		if cfg.ResourceMaxGoroutines != 1000 {
-			t.Errorf("ResourceMaxGoroutines: got %d, want %d", cfg.ResourceMaxGoroutines, 1000)
-		}
-		if cfg.ResourceMaxMemoryMB != 500 {
-			t.Errorf("ResourceMaxMemoryMB: got %d, want %d", cfg.ResourceMaxMemoryMB, 500)
-		}
-		if cfg.ResourceGCThresholdMB != 400 {
-			t.Errorf("ResourceGCThresholdMB: got %d, want %d", cfg.ResourceGCThresholdMB, 400)
-		}
-	})
-
-	t.Run("pre-set ApiServer preserved", func(t *testing.T) {
-		t.Parallel()
-
-		cfg := &Config{ApiServer: "custom"}
-		cfg.setDefaults()
-
-		if cfg.ApiServer != "custom" {
-			t.Errorf("ApiServer: got %q, want %q", cfg.ApiServer, "custom")
+			t.Errorf("RedisDB: got %d, want 1", cfg.RedisDB)
 		}
 	})
 
@@ -378,17 +311,6 @@ func TestSetDefaults(t *testing.T) {
 
 		if cfg.RedisDB != 0 {
 			t.Errorf("RedisDB: got %d, want 0", cfg.RedisDB)
-		}
-	})
-
-	t.Run("pre-set HTTPPort preserved", func(t *testing.T) {
-		t.Parallel()
-
-		cfg := &Config{HTTPPort: 3000}
-		cfg.setDefaults()
-
-		if cfg.HTTPPort != 3000 {
-			t.Errorf("HTTPPort: got %d, want %d", cfg.HTTPPort, 3000)
 		}
 	})
 

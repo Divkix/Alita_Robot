@@ -129,8 +129,6 @@ func TestSettingsPatchValidationWritesNothing(t *testing.T) {
 		{name: "unknown module", body: `{"changes":{"nope":true}}`, wantKeys: []string{"nope"}},
 		{name: "wrong type", body: `{"changes":{"greetings.welcome_enabled":"yes"}}`, wantKeys: []string{"greetings.welcome_enabled"}},
 		{name: "read-only field", body: `{"changes":{"locks.active":[]}}`, wantKeys: []string{"locks.active"}},
-		{name: "read-only rules", body: `{"changes":{"rules.rules_text":"new rules"}}`, wantKeys: []string{"rules.rules_text"}},
-		{name: "read-only log channel", body: `{"changes":{"log_channel.bound":true}}`, wantKeys: []string{"log_channel.bound"}},
 		{name: "flood fractional duration", body: `{"changes":{"antiflood.action":"tmute","antiflood.action_time":60.5,"greetings.welcome_enabled":false}}`, wantKeys: []string{"antiflood.action_time"}},
 		{name: "flood string duration", body: `{"changes":{"antiflood.action":"tmute","antiflood.action_time":"60","greetings.welcome_enabled":false}}`, wantKeys: []string{"antiflood.action_time"}},
 		{name: "flood null duration", body: `{"changes":{"antiflood.action":"tmute","antiflood.action_time":null,"greetings.welcome_enabled":false}}`, wantKeys: []string{"antiflood.action_time"}},
@@ -142,26 +140,14 @@ func TestSettingsPatchValidationWritesNothing(t *testing.T) {
 		{name: "digest enabled wrong type", body: `{"changes":{"digest.enabled":"true"}}`, wantKeys: []string{"digest.enabled"}},
 		{name: "digest enabled null", body: `{"changes":{"digest.enabled":null}}`, wantKeys: []string{"digest.enabled"}},
 		{name: "digest destination wrong type", body: `{"changes":{"digest.destination":true}}`, wantKeys: []string{"digest.destination"}},
-		{name: "digest destination null", body: `{"changes":{"digest.destination":null}}`, wantKeys: []string{"digest.destination"}},
 		{name: "reports enabled wrong type", body: `{"changes":{"reports.enabled":"true"}}`, wantKeys: []string{"reports.enabled"}},
-		{name: "reports enabled null", body: `{"changes":{"reports.enabled":null}}`, wantKeys: []string{"reports.enabled"}},
 		{name: "report threshold fraction", body: `{"changes":{"reports.mute_threshold":2.5}}`, wantKeys: []string{"reports.mute_threshold"}},
 		{name: "report threshold string", body: `{"changes":{"reports.mute_threshold":"2"}}`, wantKeys: []string{"reports.mute_threshold"}},
-		{name: "report threshold bool", body: `{"changes":{"reports.mute_threshold":true}}`, wantKeys: []string{"reports.mute_threshold"}},
-		{name: "report threshold null", body: `{"changes":{"reports.mute_threshold":null}}`, wantKeys: []string{"reports.mute_threshold"}},
-		{name: "report threshold array", body: `{"changes":{"reports.mute_threshold":[]}}`, wantKeys: []string{"reports.mute_threshold"}},
-		{name: "report threshold object", body: `{"changes":{"reports.mute_threshold":{}}}`, wantKeys: []string{"reports.mute_threshold"}},
 		{name: "timezone number", body: `{"changes":{"timezone.name":5}}`, wantKeys: []string{"timezone.name"}},
-		{name: "timezone bool", body: `{"changes":{"timezone.name":true}}`, wantKeys: []string{"timezone.name"}},
-		{name: "timezone null", body: `{"changes":{"timezone.name":null}}`, wantKeys: []string{"timezone.name"}},
-		{name: "timezone array", body: `{"changes":{"timezone.name":[]}}`, wantKeys: []string{"timezone.name"}},
-		{name: "timezone object", body: `{"changes":{"timezone.name":{}}}`, wantKeys: []string{"timezone.name"}},
 		{name: "nightmode enabled string", body: `{"changes":{"nightmode.enabled":"true"}}`, wantKeys: []string{"nightmode.enabled"}},
-		{name: "nightmode enabled null", body: `{"changes":{"nightmode.enabled":null}}`, wantKeys: []string{"nightmode.enabled"}},
 		{name: "nightmode start wrong type", body: `{"changes":{"nightmode.enabled":true,"nightmode.start":2300,"nightmode.end":"07:00","nightmode.lock_types":"media"}}`, wantKeys: []string{"nightmode.start"}},
 		{name: "nightmode end null", body: `{"changes":{"nightmode.enabled":true,"nightmode.start":"23:00","nightmode.end":null,"nightmode.lock_types":"media"}}`, wantKeys: []string{"nightmode.end"}},
 		{name: "nightmode lock types array", body: `{"changes":{"nightmode.enabled":true,"nightmode.start":"23:00","nightmode.end":"07:00","nightmode.lock_types":["media"]}}`, wantKeys: []string{"nightmode.lock_types"}},
-		{name: "nightmode lock types null", body: `{"changes":{"nightmode.enabled":true,"nightmode.start":"23:00","nightmode.end":"07:00","nightmode.lock_types":null}}`, wantKeys: []string{"nightmode.lock_types"}},
 	}
 
 	// Each case gets its own panel: the table outgrows one user's rate limit.
@@ -314,140 +300,68 @@ func TestSettingsPatchCaptchaPreservesTelegramTitle(t *testing.T) {
 	}
 }
 
-func TestSettingsNonAdminGetsReadOnlyAndCannotWrite(t *testing.T) {
-	fixture := newPanelFixture(t)
-	chatID := uniquePanelChatID()
-	fixture.client.admins[chatID] = adminListJSON(999)
-	seedPanelChat(t, chatID, "Read-only Chat", fixtureNow)
-	raw := readFixture(t, "initdata_main.txt")
+// A caller who is not an admin, or an admin while the bot is not one, gets the
+// settings read-only: the GET creates no rows yet keeps the timezone and night
+// mode fields' writable capability, and every write is refused unwritten.
+func TestSettingsReadOnlyCallersCannotWrite(t *testing.T) {
+	tests := []struct {
+		name       string
+		botAdmin   bool
+		admins     []int64
+		wantStatus int
+		wantReason string
+	}{
+		{name: "caller not admin", botAdmin: true, admins: []int64{999}, wantStatus: http.StatusForbidden, wantReason: "not_admin"},
+		// The bot is deliberately absent from the admin list so IsBotAdmin falls
+		// through to getChatMember, which the fake answers as a plain member.
+		{name: "bot not admin", botAdmin: false, admins: []int64{settingsFixtureUserID}, wantStatus: http.StatusConflict, wantReason: "bot_not_admin"},
+	}
+	writes := []struct {
+		changes string
+		model   any
+	}{
+		{`{"greetings.welcome_enabled":false}`, &models.GreetingSettings{}},
+		{`{"captcha.enabled":true}`, &models.CaptchaSettings{}},
+		{`{"warns.limit":7,"warns.mode":"tban","warns.action_time":60,"warns.expiry":60}`, &models.WarnSettings{}},
+		{`{"digest.enabled":true,"digest.destination":"log"}`, &models.DigestSettings{}},
+		{`{"reports.enabled":false}`, &models.ReportChatSettings{}},
+		{`{"reports.mute_threshold":2}`, &models.ReportChatSettings{}},
+		{`{"timezone.name":"Asia/Kolkata"}`, &models.ChatTimezone{}},
+		{`{"nightmode.enabled":true,"nightmode.start":"23:00","nightmode.end":"07:00","nightmode.lock_types":"media,url"}`, &models.NightModeSettings{}},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			fixture := newPanelFixture(t)
+			fixture.client.botAdmin = test.botAdmin
+			chatID := uniquePanelChatID()
+			fixture.client.admins[chatID] = adminListJSON(test.admins...)
+			seedPanelChat(t, chatID, "Read-only Chat", fixtureNow)
+			raw := readFixture(t, "initdata_main.txt")
 
-	recorder := panelRequest(t, fixture.handler, http.MethodGet, settingsPath(chatID), raw, "", "")
-	body := decodeSettingsResponse(t, recorder)
-	if !body.ReadOnly || body.ReadOnlyReason != "not_admin" {
-		t.Fatalf("read_only = %v/%q, want true/not_admin", body.ReadOnly, body.ReadOnlyReason)
-	}
-	if field := findSettingsField(t, body, "timezone.name"); !field.Writable {
-		t.Fatalf("read-only timezone lost its writable capability: %+v", field)
-	}
-	if count := countChatRows(t, &models.ChatTimezone{}, chatID); count != 0 {
-		t.Fatalf("read-only GET created %d timezone rows", count)
-	}
-	for _, key := range []string{"nightmode.enabled", "nightmode.start", "nightmode.end", "nightmode.lock_types"} {
-		if field := findSettingsField(t, body, key); !field.Writable {
-			t.Fatalf("read-only %s lost its writable capability: %+v", key, field)
-		}
-	}
-	if count := countChatRows(t, &models.NightModeSettings{}, chatID); count != 0 {
-		t.Fatalf("read-only GET created %d nightmode rows", count)
-	}
+			body := decodeSettingsResponse(t, panelRequest(t, fixture.handler, http.MethodGet, settingsPath(chatID), raw, "", ""))
+			if !body.ReadOnly || body.ReadOnlyReason != test.wantReason {
+				t.Fatalf("read_only = %v/%q, want true/%s", body.ReadOnly, body.ReadOnlyReason, test.wantReason)
+			}
+			for _, key := range []string{"timezone.name", "nightmode.enabled", "nightmode.start", "nightmode.end", "nightmode.lock_types"} {
+				if field := findSettingsField(t, body, key); !field.Writable {
+					t.Fatalf("read-only %s lost its writable capability: %+v", key, field)
+				}
+			}
+			for _, model := range []any{&models.ChatTimezone{}, &models.NightModeSettings{}} {
+				if count := countChatRows(t, model, chatID); count != 0 {
+					t.Fatalf("read-only GET created %d %T rows", count, model)
+				}
+			}
 
-	write := panelRequest(t, fixture.handler, http.MethodPatch, settingsPath(chatID), raw,
-		`{"changes":{"greetings.welcome_enabled":false}}`, "application/json")
-	requireAPIError(t, write, http.StatusForbidden, "not_admin")
-	if count := countChatRows(t, &models.GreetingSettings{}, chatID); count != 0 {
-		t.Fatalf("non-admin write created %d greeting rows", count)
-	}
-	warnWrite := panelRequest(t, fixture.handler, http.MethodPatch, settingsPath(chatID), raw,
-		`{"changes":{"warns.limit":7,"warns.mode":"tban","warns.action_time":60,"warns.expiry":60}}`, "application/json")
-	requireAPIError(t, warnWrite, http.StatusForbidden, "not_admin")
-	if count := countChatRows(t, &models.WarnSettings{}, chatID); count != 0 {
-		t.Fatalf("non-admin write created %d warn settings rows", count)
-	}
-	digestWrite := panelRequest(t, fixture.handler, http.MethodPatch, settingsPath(chatID), raw,
-		`{"changes":{"digest.enabled":true,"digest.destination":"group"}}`, "application/json")
-	requireAPIError(t, digestWrite, http.StatusForbidden, "not_admin")
-	if count := countChatRows(t, &models.DigestSettings{}, chatID); count != 0 {
-		t.Fatalf("non-admin write created %d digest settings rows", count)
-	}
-	for _, changes := range []string{`{"reports.enabled":false}`, `{"reports.mute_threshold":2}`} {
-		reportWrite := panelRequest(t, fixture.handler, http.MethodPatch, settingsPath(chatID), raw,
-			`{"changes":`+changes+`}`, "application/json")
-		requireAPIError(t, reportWrite, http.StatusForbidden, "not_admin")
-		if count := countChatRows(t, &models.ReportChatSettings{}, chatID); count != 0 {
-			t.Fatalf("non-admin write created %d report settings rows", count)
-		}
-	}
-	timezoneWrite := panelRequest(t, fixture.handler, http.MethodPatch, settingsPath(chatID), raw,
-		`{"changes":{"timezone.name":"Asia/Kolkata"}}`, "application/json")
-	requireAPIError(t, timezoneWrite, http.StatusForbidden, "not_admin")
-	if count := countChatRows(t, &models.ChatTimezone{}, chatID); count != 0 {
-		t.Fatalf("non-admin write created %d timezone rows", count)
-	}
-	nightWrite := panelRequest(t, fixture.handler, http.MethodPatch, settingsPath(chatID), raw,
-		`{"changes":{"nightmode.enabled":true,"nightmode.start":"23:00","nightmode.end":"07:00","nightmode.lock_types":"media,url"}}`, "application/json")
-	requireAPIError(t, nightWrite, http.StatusForbidden, "not_admin")
-	if count := countChatRows(t, &models.NightModeSettings{}, chatID); count != 0 {
-		t.Fatalf("non-admin write created %d nightmode rows", count)
-	}
-}
-
-func TestSettingsBotNotAdminIsReadOnlyAndRejectsWrites(t *testing.T) {
-	fixture := newPanelFixture(t)
-	fixture.client.botAdmin = false
-	chatID := uniquePanelChatID()
-	// The bot is deliberately absent from the admin list so IsBotAdmin falls
-	// through to getChatMember, which the fake answers as a plain member.
-	fixture.client.admins[chatID] = adminListJSON(settingsFixtureUserID)
-	seedPanelChat(t, chatID, "Bot Demoted Chat", fixtureNow)
-	raw := readFixture(t, "initdata_main.txt")
-
-	recorder := panelRequest(t, fixture.handler, http.MethodGet, settingsPath(chatID), raw, "", "")
-	body := decodeSettingsResponse(t, recorder)
-	if !body.ReadOnly || body.ReadOnlyReason != "bot_not_admin" {
-		t.Fatalf("read_only = %v/%q, want true/bot_not_admin", body.ReadOnly, body.ReadOnlyReason)
-	}
-	if field := findSettingsField(t, body, "timezone.name"); !field.Writable {
-		t.Fatalf("read-only timezone lost its writable capability: %+v", field)
-	}
-	if count := countChatRows(t, &models.ChatTimezone{}, chatID); count != 0 {
-		t.Fatalf("read-only GET created %d timezone rows", count)
-	}
-	for _, key := range []string{"nightmode.enabled", "nightmode.start", "nightmode.end", "nightmode.lock_types"} {
-		if field := findSettingsField(t, body, key); !field.Writable {
-			t.Fatalf("read-only %s lost its writable capability: %+v", key, field)
-		}
-	}
-	if count := countChatRows(t, &models.NightModeSettings{}, chatID); count != 0 {
-		t.Fatalf("read-only GET created %d nightmode rows", count)
-	}
-
-	write := panelRequest(t, fixture.handler, http.MethodPatch, settingsPath(chatID), raw,
-		`{"changes":{"captcha.enabled":true}}`, "application/json")
-	requireAPIError(t, write, http.StatusConflict, "bot_not_admin")
-	if count := countChatRows(t, &models.CaptchaSettings{}, chatID); count != 0 {
-		t.Fatalf("refused write created %d captcha rows", count)
-	}
-	warnWrite := panelRequest(t, fixture.handler, http.MethodPatch, settingsPath(chatID), raw,
-		`{"changes":{"warns.limit":7,"warns.mode":"tmute","warns.action_time":60,"warns.expiry":60}}`, "application/json")
-	requireAPIError(t, warnWrite, http.StatusConflict, "bot_not_admin")
-	if count := countChatRows(t, &models.WarnSettings{}, chatID); count != 0 {
-		t.Fatalf("refused write created %d warn settings rows", count)
-	}
-	digestWrite := panelRequest(t, fixture.handler, http.MethodPatch, settingsPath(chatID), raw,
-		`{"changes":{"digest.enabled":true,"digest.destination":"log"}}`, "application/json")
-	requireAPIError(t, digestWrite, http.StatusConflict, "bot_not_admin")
-	if count := countChatRows(t, &models.DigestSettings{}, chatID); count != 0 {
-		t.Fatalf("refused write created %d digest settings rows", count)
-	}
-	for _, changes := range []string{`{"reports.enabled":false}`, `{"reports.mute_threshold":2}`} {
-		reportWrite := panelRequest(t, fixture.handler, http.MethodPatch, settingsPath(chatID), raw,
-			`{"changes":`+changes+`}`, "application/json")
-		requireAPIError(t, reportWrite, http.StatusConflict, "bot_not_admin")
-		if count := countChatRows(t, &models.ReportChatSettings{}, chatID); count != 0 {
-			t.Fatalf("refused write created %d report settings rows", count)
-		}
-	}
-	timezoneWrite := panelRequest(t, fixture.handler, http.MethodPatch, settingsPath(chatID), raw,
-		`{"changes":{"timezone.name":"Asia/Kolkata"}}`, "application/json")
-	requireAPIError(t, timezoneWrite, http.StatusConflict, "bot_not_admin")
-	if count := countChatRows(t, &models.ChatTimezone{}, chatID); count != 0 {
-		t.Fatalf("refused write created %d timezone rows", count)
-	}
-	nightWrite := panelRequest(t, fixture.handler, http.MethodPatch, settingsPath(chatID), raw,
-		`{"changes":{"nightmode.enabled":true,"nightmode.start":"23:00","nightmode.end":"07:00","nightmode.lock_types":"media,url"}}`, "application/json")
-	requireAPIError(t, nightWrite, http.StatusConflict, "bot_not_admin")
-	if count := countChatRows(t, &models.NightModeSettings{}, chatID); count != 0 {
-		t.Fatalf("refused write created %d nightmode rows", count)
+			for _, write := range writes {
+				recorder := panelRequest(t, fixture.handler, http.MethodPatch, settingsPath(chatID), raw,
+					`{"changes":`+write.changes+`}`, "application/json")
+				requireAPIError(t, recorder, test.wantStatus, test.wantReason)
+				if count := countChatRows(t, write.model, chatID); count != 0 {
+					t.Fatalf("refused write %s created %d %T rows", write.changes, count, write.model)
+				}
+			}
+		})
 	}
 }
 

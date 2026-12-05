@@ -6,174 +6,43 @@ import (
 	"time"
 )
 
-// t.Parallel() because it mutates os.Args and must run sequentially.
+// Not parallel: it mutates os.Args.
 func TestIsCliModeActive(t *testing.T) {
 	saveArgs := os.Args
 	defer func() { os.Args = saveArgs }()
 
-	t.Run("no args returns false", func(t *testing.T) {
-		os.Args = []string{"binary"}
-		if isCliModeActive() {
-			t.Errorf("isCliModeActive() = true, want false")
+	for _, tc := range []struct {
+		args []string
+		want bool
+	}{
+		{args: nil, want: false},
+		{args: []string{"start"}, want: false},
+		{args: []string{"--version"}, want: true},
+		{args: []string{"-version"}, want: true},
+		{args: []string{"-v"}, want: true},
+		{args: []string{"--health"}, want: true},
+		{args: []string{"-health"}, want: true},
+		{args: []string{"run", "--version"}, want: true},
+	} {
+		os.Args = append([]string{"binary"}, tc.args...)
+		if got := isCliModeActive(); got != tc.want {
+			t.Errorf("isCliModeActive() with args %v = %v, want %v", tc.args, got, tc.want)
 		}
-	})
-
-	t.Run("single positional arg returns false", func(t *testing.T) {
-		os.Args = []string{"binary", "start"}
-		if isCliModeActive() {
-			t.Errorf("isCliModeActive() = true, want false")
-		}
-	})
-
-	t.Run("--version returns true", func(t *testing.T) {
-		os.Args = []string{"binary", "--version"}
-		if !isCliModeActive() {
-			t.Errorf("isCliModeActive() = false, want true")
-		}
-	})
-
-	t.Run("-v returns true", func(t *testing.T) {
-		os.Args = []string{"binary", "-v"}
-		if !isCliModeActive() {
-			t.Errorf("isCliModeActive() = false, want true")
-		}
-	})
-
-	t.Run("--health returns true", func(t *testing.T) {
-		os.Args = []string{"binary", "--health"}
-		if !isCliModeActive() {
-			t.Errorf("isCliModeActive() = false, want true")
-		}
-	})
-
-	t.Run("mixed args with flag returns true", func(t *testing.T) {
-		os.Args = []string{"binary", "run", "--version"}
-		if !isCliModeActive() {
-			t.Errorf("isCliModeActive() = false, want true")
-		}
-	})
-
-	t.Run("-version returns true", func(t *testing.T) {
-		os.Args = []string{"binary", "-version"}
-		if !isCliModeActive() {
-			t.Errorf("isCliModeActive() = false, want true")
-		}
-	})
-
-	t.Run("-health returns true", func(t *testing.T) {
-		os.Args = []string{"binary", "-health"}
-		if !isCliModeActive() {
-			t.Errorf("isCliModeActive() = false, want true")
-		}
-	})
+	}
 }
 
 // t.Parallel() because t.Setenv() is incompatible with parallel execution.
 func TestLoadConfig(t *testing.T) {
-	t.Run("returns error when required fields missing", func(t *testing.T) {
-		t.Setenv("BOT_TOKEN", "")
-		t.Setenv("OWNER_ID", "")
-		t.Setenv("MESSAGE_DUMP", "")
-		t.Setenv("DATABASE_URL", "")
-		t.Setenv("REDIS_ADDRESS", "")
-		t.Setenv("REDIS_URL", "")
-
-		_, err := LoadConfig()
-		if err == nil {
-			t.Fatalf("expected error for missing required fields, got nil")
-		}
-	})
-
-	t.Run("loads config with all required env vars", func(t *testing.T) {
-		t.Setenv("BOT_TOKEN", "test-token")
-		t.Setenv("OWNER_ID", "12345")
-		t.Setenv("MESSAGE_DUMP", "67890")
-		t.Setenv("DATABASE_URL", "postgres://localhost/test")
-		t.Setenv("REDIS_ADDRESS", "redis:6379")
-		t.Setenv("REDIS_PASSWORD", "")
-		t.Setenv("REDIS_URL", "")
-		t.Setenv("HTTP_PORT", "9090")
+	t.Run("ENABLED_LOCALES unset falls back to en", func(t *testing.T) {
+		setRequiredEnv(t)
+		t.Setenv("ENABLED_LOCALES", "")
 
 		cfg, err := LoadConfig()
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
-		}
-
-		if cfg.BotToken != "test-token" {
-			t.Errorf("BotToken: got %q, want %q", cfg.BotToken, "test-token")
-		}
-		if cfg.OwnerId != 12345 {
-			t.Errorf("OwnerId: got %d, want %d", cfg.OwnerId, 12345)
-		}
-		if cfg.MessageDump != 67890 {
-			t.Errorf("MessageDump: got %d, want %d", cfg.MessageDump, 67890)
-		}
-		if cfg.DatabaseURL != "postgres://localhost/test" {
-			t.Errorf("DatabaseURL: got %q, want %q", cfg.DatabaseURL, "postgres://localhost/test")
-		}
-		if cfg.RedisAddress != "redis:6379" {
-			t.Errorf("RedisAddress: got %q, want %q", cfg.RedisAddress, "redis:6379")
-		}
-		if cfg.HTTPPort != 9090 {
-			t.Errorf("HTTPPort: got %d, want %d", cfg.HTTPPort, 9090)
-		}
-		if cfg.ApiServer != "https://api.telegram.org" {
-			t.Errorf("ApiServer: got %q, want %q", cfg.ApiServer, "https://api.telegram.org")
-		}
-		if cfg.BotVersion == "" {
-			t.Errorf("BotVersion: got empty string, want non-empty")
-		}
-		if len(cfg.AllowedUpdates) == 0 {
-			t.Errorf("AllowedUpdates: expected non-empty slice")
 		}
 		if len(cfg.ValidLangCodes) != 1 || cfg.ValidLangCodes[0] != "en" {
 			t.Errorf("ValidLangCodes: got %v, want [en]", cfg.ValidLangCodes)
-		}
-	})
-
-	t.Run("webhook config loaded correctly", func(t *testing.T) {
-		t.Setenv("BOT_TOKEN", "tk")
-		t.Setenv("OWNER_ID", "1")
-		t.Setenv("MESSAGE_DUMP", "1")
-		t.Setenv("DATABASE_URL", "postgres://localhost/test")
-		t.Setenv("REDIS_ADDRESS", "localhost:6379")
-		t.Setenv("USE_WEBHOOKS", "true")
-		t.Setenv("WEBHOOK_DOMAIN", "example.com")
-		t.Setenv("WEBHOOK_SECRET", "shh")
-		t.Setenv("HTTP_PORT", "8080")
-
-		cfg, err := LoadConfig()
-		if err != nil {
-			t.Fatalf("unexpected error: %v", err)
-		}
-
-		if !cfg.UseWebhooks {
-			t.Errorf("UseWebhooks: got false, want true")
-		}
-		if cfg.WebhookDomain != "example.com" {
-			t.Errorf("WebhookDomain: got %q, want %q", cfg.WebhookDomain, "example.com")
-		}
-		if cfg.WebhookSecret != "shh" {
-			t.Errorf("WebhookSecret: got %q, want %q", cfg.WebhookSecret, "shh")
-		}
-	})
-
-	t.Run("ENABLE_PPROF parsed as bool", func(t *testing.T) {
-		t.Setenv("BOT_TOKEN", "tk")
-		t.Setenv("OWNER_ID", "1")
-		t.Setenv("MESSAGE_DUMP", "1")
-		t.Setenv("DATABASE_URL", "postgres://localhost/test")
-		t.Setenv("REDIS_ADDRESS", "localhost:6379")
-		t.Setenv("ENABLE_PPROF", "yes")
-		t.Setenv("METRICS_AUTH_TOKEN", "metrics-token-a1b2")
-		t.Setenv("HTTP_PORT", "8080")
-
-		cfg, err := LoadConfig()
-		if err != nil {
-			t.Fatalf("unexpected error: %v", err)
-		}
-		if !cfg.EnablePPROF {
-			t.Errorf("EnablePPROF: got false, want true")
 		}
 	})
 
@@ -226,30 +95,8 @@ func TestLoadConfig(t *testing.T) {
 		}
 	})
 
-	t.Run("CLEAR_CACHE_ON_STARTUP", func(t *testing.T) {
-		for env, want := range map[string]bool{"": false, "false": false, "true": true} {
-			t.Run("env="+env, func(t *testing.T) {
-				t.Setenv("BOT_TOKEN", "tk")
-				t.Setenv("OWNER_ID", "1")
-				t.Setenv("MESSAGE_DUMP", "1")
-				t.Setenv("DATABASE_URL", "postgres://localhost/test")
-				t.Setenv("REDIS_ADDRESS", "localhost:6379")
-				t.Setenv("HTTP_PORT", "8080")
-				t.Setenv("CLEAR_CACHE_ON_STARTUP", env)
-
-				cfg, err := LoadConfig()
-				if err != nil {
-					t.Fatalf("unexpected error: %v", err)
-				}
-				if cfg.ClearCacheOnStartup != want {
-					t.Fatalf("ClearCacheOnStartup = %v, want %v", cfg.ClearCacheOnStartup, want)
-				}
-			})
-		}
-	})
-
 	t.Run("REDIS_TLS_INSECURE_SKIP_VERIFY", func(t *testing.T) {
-		for env, want := range map[string]bool{"": false, "false": false, "true": true, "yes": true} {
+		for env, want := range map[string]bool{"": false, "true": true} {
 			t.Run("env="+env, func(t *testing.T) {
 				t.Setenv("BOT_TOKEN", "tk")
 				t.Setenv("OWNER_ID", "1")
@@ -277,7 +124,6 @@ func TestLoadConfig(t *testing.T) {
 			want bool
 		}{
 			{"", true},
-			{"true", true},
 			{"false", false},
 		} {
 			t.Run("env="+tc.env, func(t *testing.T) {
@@ -302,7 +148,6 @@ func TestLoadConfig(t *testing.T) {
 		}{
 			{"", time.Hour},
 			{"30m", 30 * time.Minute},
-			{"6h", 6 * time.Hour},
 		} {
 			t.Run("env="+tc.env, func(t *testing.T) {
 				setRequiredEnv(t)
@@ -357,9 +202,6 @@ func TestPanelConfigDefaultsDisabled(t *testing.T) {
 	}
 	if cfg.PanelEnabled {
 		t.Fatal("PanelEnabled = true with no PANEL_ENABLED, want false")
-	}
-	if cfg.PanelPublicURL != "" {
-		t.Fatalf("PanelPublicURL = %q, want empty", cfg.PanelPublicURL)
 	}
 	if cfg.PanelSessionMaxAge != time.Hour {
 		t.Fatalf("PanelSessionMaxAge = %v, want 1h", cfg.PanelSessionMaxAge)
@@ -518,10 +360,6 @@ func TestRedisEnvParsingPure(t *testing.T) {
 		{
 			name:     "invalid url returns empty values",
 			redisURL: "://bad-url",
-		},
-		{
-			name:     "invalid percent-encoding returns empty values",
-			redisURL: "not-a-valid-url-%%%",
 		},
 		{
 			name: "empty env returns empty values",

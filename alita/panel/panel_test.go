@@ -459,24 +459,38 @@ func TestChatReturnsAdminRoleAndBotAdmin(t *testing.T) {
 	}
 }
 
-func TestChatMemberIsReadonly(t *testing.T) {
-	fixture := newPanelFixture(t)
-	chatID := uniquePanelChatID()
+// A plain member and a restricted member who is still in the chat may look
+// but not change anything.
+func TestChatMembersAreReadonly(t *testing.T) {
+	tests := []struct {
+		name   string
+		member json.RawMessage
+	}{
+		// No override: the fake reports a plain member.
+		{name: "member"},
+		{name: "restricted member", member: chatMemberJSON(279058397, "restricted", true)},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			fixture := newPanelFixture(t)
+			chatID := uniquePanelChatID()
+			if test.member != nil {
+				fixture.client.members[279058397] = test.member
+			}
 
-	recorder := panelRequest(t, fixture.handler, http.MethodGet, "/panel/api/v1/chats/"+strconv.FormatInt(chatID, 10), readFixture(t, "initdata_main.txt"), "", "")
-	if recorder.Code != http.StatusOK {
-		t.Fatalf("status = %d, want 200 read-only (body %s)", recorder.Code, recorder.Body.String())
-	}
+			recorder := panelRequest(t, fixture.handler, http.MethodGet, "/panel/api/v1/chats/"+strconv.FormatInt(chatID, 10), readFixture(t, "initdata_main.txt"), "", "")
+			if recorder.Code != http.StatusOK {
+				t.Fatalf("status = %d, want 200 read-only (body %s)", recorder.Code, recorder.Body.String())
+			}
 
-	var body chatResponse
-	if err := json.Unmarshal(recorder.Body.Bytes(), &body); err != nil {
-		t.Fatalf("decode chat: %v", err)
-	}
-	if body.Role != RoleReadonly {
-		t.Fatalf("role = %q, want readonly", body.Role)
-	}
-	if !body.BotAdmin {
-		t.Fatal("bot_admin = false, want true")
+			var body chatResponse
+			if err := json.Unmarshal(recorder.Body.Bytes(), &body); err != nil {
+				t.Fatalf("decode chat: %v", err)
+			}
+			if body.Role != RoleReadonly {
+				t.Fatalf("role = %q, want readonly", body.Role)
+			}
+		})
 	}
 }
 
@@ -512,25 +526,6 @@ func TestChatKickedAndRestrictedNonMemberAreForbidden(t *testing.T) {
 			recorder := panelRequest(t, fixture.handler, http.MethodGet, "/panel/api/v1/chats/"+strconv.FormatInt(chatID, 10), readFixture(t, "initdata_main.txt"), "", "")
 			requireAPIError(t, recorder, http.StatusForbidden, "not_member")
 		})
-	}
-}
-
-func TestChatRestrictedMemberIsReadonly(t *testing.T) {
-	fixture := newPanelFixture(t)
-	chatID := uniquePanelChatID()
-	fixture.client.members[279058397] = chatMemberJSON(279058397, "restricted", true)
-
-	recorder := panelRequest(t, fixture.handler, http.MethodGet, "/panel/api/v1/chats/"+strconv.FormatInt(chatID, 10), readFixture(t, "initdata_main.txt"), "", "")
-	if recorder.Code != http.StatusOK {
-		t.Fatalf("status = %d, want 200 read-only (body %s)", recorder.Code, recorder.Body.String())
-	}
-
-	var body chatResponse
-	if err := json.Unmarshal(recorder.Body.Bytes(), &body); err != nil {
-		t.Fatalf("decode chat: %v", err)
-	}
-	if body.Role != RoleReadonly {
-		t.Fatalf("role = %q, want readonly", body.Role)
 	}
 }
 

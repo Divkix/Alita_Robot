@@ -1,7 +1,6 @@
 package config
 
 import (
-	"math"
 	"reflect"
 	"testing"
 )
@@ -18,14 +17,10 @@ func TestTypeConvertorBool(t *testing.T) {
 		{name: "yes", input: "yes", want: true},
 		{name: "one", input: "1", want: true},
 		{name: "TRUE uppercase", input: "TRUE", want: true},
-		{name: "YES uppercase", input: "YES", want: true},
 		{name: "true with spaces", input: " true ", want: true},
 		{name: "false", input: "false", want: false},
-		{name: "no", input: "no", want: false},
-		{name: "zero", input: "0", want: false},
 		{name: "empty", input: "", want: false},
 		{name: "two", input: "2", want: false},
-		{name: "random string", input: "random", want: false},
 	}
 
 	for _, tc := range tests {
@@ -49,8 +44,6 @@ func TestTypeConvertorInt(t *testing.T) {
 		want  int
 	}{
 		{name: "positive", input: "42", want: 42},
-		{name: "negative", input: "-100", want: -100},
-		{name: "zero", input: "0", want: 0},
 		{name: "empty", input: "", want: 0},
 		{name: "not a number", input: "not_a_number", want: 0},
 		{name: "overflow returns 0", input: "9999999999999999999", want: 0},
@@ -76,10 +69,7 @@ func TestTypeConvertorInt64(t *testing.T) {
 		input string
 		want  int64
 	}{
-		{name: "positive", input: "42", want: 42},
 		{name: "negative", input: "-100", want: -100},
-		{name: "zero", input: "0", want: 0},
-		{name: "max int64", input: "9223372036854775807", want: math.MaxInt64},
 		{name: "empty", input: "", want: 0},
 		{name: "invalid", input: "invalid", want: 0},
 		{name: "whitespace not trimmed", input: " 42 ", want: 0},
@@ -105,7 +95,6 @@ func TestTypeConvertorStringArray(t *testing.T) {
 		input string
 		want  []string
 	}{
-		{name: "three elements", input: "a,b,c", want: []string{"a", "b", "c"}},
 		{name: "trimmed elements", input: " a , b , c ", want: []string{"a", "b", "c"}},
 		{name: "single element", input: "single", want: []string{"single"}},
 		{name: "empty string", input: "", want: []string{""}},

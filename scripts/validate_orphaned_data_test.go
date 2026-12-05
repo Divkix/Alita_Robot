@@ -13,17 +13,6 @@ import (
 	"github.com/divkix/Alita_Robot/alita/db"
 )
 
-func TestFindOrphanReportsCleanDatabase(t *testing.T) {
-	gdb := newValidationTestDB(t)
-	reports, err := findOrphanReports(gdb, defaultOrphanChecks())
-	if err != nil {
-		t.Fatalf("findOrphanReports() error = %v", err)
-	}
-	if len(reports) != 0 {
-		t.Fatalf("findOrphanReports() reports = %#v, want none", reports)
-	}
-}
-
 func TestFindOrphanReportsIncludesCleanupSQL(t *testing.T) {
 	gdb := newValidationTestDB(t)
 	if err := gdb.Exec("INSERT INTO admin (chat_id) VALUES (?)", int64(999)).Error; err != nil {

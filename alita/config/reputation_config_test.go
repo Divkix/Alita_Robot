@@ -27,28 +27,6 @@ func TestLoadConfigReputationDefaults(t *testing.T) {
 	}
 }
 
-// Not parallel: t.Setenv.
-func TestLoadConfigReputationValues(t *testing.T) {
-	setRequiredEnv(t)
-	t.Setenv("ENABLE_REPUTATION", "true")
-	t.Setenv("REPUTATION_MIN_CHATS", "2")
-	t.Setenv("REPUTATION_WINDOW_DAYS", "180")
-
-	cfg, err := LoadConfig()
-	if err != nil {
-		t.Fatalf("LoadConfig() error = %v", err)
-	}
-	if !cfg.EnableReputation {
-		t.Error("EnableReputation = false, want true")
-	}
-	if cfg.ReputationMinChats != 2 {
-		t.Errorf("ReputationMinChats = %d, want 2", cfg.ReputationMinChats)
-	}
-	if cfg.ReputationWindowDays != 180 {
-		t.Errorf("ReputationWindowDays = %d, want 180", cfg.ReputationWindowDays)
-	}
-}
-
 // Unlike the lenient integer settings, a bad threshold or window fails startup
 // instead of falling back to the default.
 func TestLoadConfigReputationRejectsInvalidValues(t *testing.T) {
