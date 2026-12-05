@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -257,11 +258,8 @@ func TestWrapCommandWithDisableable(t *testing.T) {
 
 	found := false
 	cmdsMu.Lock()
-	for _, c := range DisableCmds {
-		if c == "testdisableable" {
-			found = true
-			break
-		}
+	if slices.Contains(DisableCmds, "testdisableable") {
+		found = true
 	}
 	cmdsMu.Unlock()
 	if !found {

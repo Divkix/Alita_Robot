@@ -3,6 +3,7 @@ package helpers
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -166,9 +167,7 @@ func CommandManifest() map[string]CommandEntry {
 	commandManifestMu.Lock()
 	defer commandManifestMu.Unlock()
 	out := make(map[string]CommandEntry, len(commandManifest))
-	for k, v := range commandManifest {
-		out[k] = v
-	}
+	maps.Copy(out, commandManifest)
 	return out
 }
 

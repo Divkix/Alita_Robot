@@ -111,7 +111,7 @@ func TestAddRefusesPastTheChatLimit(t *testing.T) {
 	cache.SetupTestMemoryMarshaler(t)
 	chatID := newRecurringChat(t)
 
-	for i := 0; i < MaxPerChat; i++ {
+	for range MaxPerChat {
 		mustAdd(t, newMessage(chatID, time.Now().Add(time.Hour)))
 	}
 	err := Add(newMessage(chatID, time.Now().Add(time.Hour)))
@@ -132,10 +132,8 @@ func TestAddHoldsTheLimitUnderConcurrentAdds(t *testing.T) {
 
 	var wg sync.WaitGroup
 	var added, refused atomic.Int64
-	for i := 0; i < MaxPerChat+3; i++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+	for range MaxPerChat + 3 {
+		wg.Go(func() {
 			err := Add(newMessage(chatID, time.Now().Add(time.Hour)))
 			switch {
 			case err == nil:
@@ -145,7 +143,7 @@ func TestAddHoldsTheLimitUnderConcurrentAdds(t *testing.T) {
 			default:
 				t.Errorf("Add() error = %v", err)
 			}
-		}()
+		})
 	}
 	wg.Wait()
 

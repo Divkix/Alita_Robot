@@ -157,11 +157,9 @@ func TestTwoReplicasMeasureAChatOnce(t *testing.T) {
 
 	var wg sync.WaitGroup
 	for _, replica := range replicas {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			replica.runDue(context.Background(), now)
-		}()
+		})
 	}
 	wg.Wait()
 

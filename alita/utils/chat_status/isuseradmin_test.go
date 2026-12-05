@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"testing"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
@@ -640,11 +641,8 @@ func TestIsUserAdminCachedEmptyListInPrivateChatIsNotAdmin(t *testing.T) {
 	if IsUserAdmin(bot, userID, userID) {
 		t.Error("IsUserAdmin(user, own private chat) = true, want false")
 	}
-	for _, call := range rec.calls {
-		if call == "getChatMember" {
-			t.Errorf("API calls = %v, want no getChatMember in a private chat", rec.calls)
-			break
-		}
+	if slices.Contains(rec.calls, "getChatMember") {
+		t.Errorf("API calls = %v, want no getChatMember in a private chat", rec.calls)
 	}
 }
 

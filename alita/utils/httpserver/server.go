@@ -337,16 +337,14 @@ func (s *Server) enqueueUpdate(update webhookUpdate) bool {
 		}
 		s.dispatchQueue = make(chan webhookUpdate, workers)
 		for range workers {
-			s.dispatchWG.Add(1)
-			go func() {
-				defer s.dispatchWG.Done()
+			s.dispatchWG.Go(func() {
 				for update := range s.dispatchQueue {
 					metrics.WebhookQueueDepth.Dec()
 					if s.dispatchContext.Err() == nil {
 						s.processWebhookUpdate(update)
 					}
 				}
-			}()
+			})
 		}
 	}
 	// Counted before the send, so a worker's Dec never runs first.

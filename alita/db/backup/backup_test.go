@@ -30,7 +30,7 @@ import (
 
 // ImportModuleData imports one module's data in its own transaction, the way
 // ImportChatData imports each module, without a backup envelope around it.
-func ImportModuleData(chatID int64, module string, data interface{}) ([]ImportNotice, error) {
+func ImportModuleData(chatID int64, module string, data any) ([]ImportNotice, error) {
 	var notices []ImportNotice
 	if err := withBackupTx(func(tx *gorm.DB) ([]string, error) {
 		return importModuleData(tx, chatID, module, data, false, &notices)
@@ -70,7 +70,7 @@ func TestExportModuleData(t *testing.T) {
 	})
 
 	t.Run("ImportModuleData with invalid module", func(t *testing.T) {
-		_, err := ImportModuleData(12345, "invalid_module", map[string]interface{}{})
+		_, err := ImportModuleData(12345, "invalid_module", map[string]any{})
 		assert.Error(t, err)
 	})
 
@@ -204,7 +204,7 @@ func TestImportChatData_Validation(t *testing.T) {
 		BotName: "OtherBot",
 		ChatID:  chatID,
 		Modules: []string{"notes"},
-		Data:    map[string]interface{}{},
+		Data:    map[string]any{},
 	}
 
 	_, err := ImportChatData(chatID, invalidBackup, []string{"notes"})
@@ -217,7 +217,7 @@ func TestImportWarnsDropsUnusableWarnExpiry(t *testing.T) {
 
 	for _, tc := range []struct {
 		name   string
-		expiry interface{}
+		expiry any
 		want   int
 	}{
 		{name: "shortest", expiry: float64(60), want: 60},
@@ -235,12 +235,12 @@ func TestImportWarnsDropsUnusableWarnExpiry(t *testing.T) {
 			t.Cleanup(func() { cleanupBackupChat(t, chatID) })
 			require.NoError(t, warns.SetWarnExpiry(chatID, 7*86400))
 
-			settings := map[string]interface{}{"warn_limit": float64(3), "warn_mode": "mute"}
+			settings := map[string]any{"warn_limit": float64(3), "warn_mode": "mute"}
 			if tc.expiry != nil {
 				settings["warn_expiry"] = tc.expiry
 			}
 			backup := NewBackupFormat(chatID, "Test", 1, []string{BackupModuleWarns})
-			backup.Data[BackupModuleWarns] = map[string]interface{}{"warn_settings": settings}
+			backup.Data[BackupModuleWarns] = map[string]any{"warn_settings": settings}
 
 			requireCleanImport(t, chatID, backup, []string{BackupModuleWarns})
 			assert.Equal(t, tc.want, warns.GetWarnSettingContext(t.Context(), chatID).WarnExpiry)
@@ -269,8 +269,8 @@ func TestImportWarnsDropsUnusableWarnActionTime(t *testing.T) {
 			t.Cleanup(func() { cleanupBackupChat(t, chatID) })
 
 			backup := NewBackupFormat(chatID, "Test", 1, []string{BackupModuleWarns})
-			backup.Data[BackupModuleWarns] = map[string]interface{}{
-				"warn_settings": map[string]interface{}{
+			backup.Data[BackupModuleWarns] = map[string]any{
+				"warn_settings": map[string]any{
 					"warn_limit":       float64(3),
 					"warn_mode":        "tban",
 					"warn_action_time": tc.actionTime,
@@ -308,12 +308,12 @@ func TestImportWarnsReplacesUnusableWarnMode(t *testing.T) {
 			require.NoError(t, chats.EnsureChatInDb(chatID, "test_import_warn_mode"))
 			t.Cleanup(func() { cleanupBackupChat(t, chatID) })
 
-			settings := map[string]interface{}{"warn_limit": float64(3)}
+			settings := map[string]any{"warn_limit": float64(3)}
 			if tc.mode != "" {
 				settings["warn_mode"] = tc.mode
 			}
 			backup := NewBackupFormat(chatID, "Test", 1, []string{BackupModuleWarns})
-			backup.Data[BackupModuleWarns] = map[string]interface{}{"warn_settings": settings}
+			backup.Data[BackupModuleWarns] = map[string]any{"warn_settings": settings}
 
 			requireCleanImport(t, chatID, backup, []string{BackupModuleWarns})
 			assert.Equal(t, tc.want, warns.GetWarnSettingContext(t.Context(), chatID).WarnMode)
@@ -345,11 +345,11 @@ func TestImportBlacklistsReplacesUnusableAction(t *testing.T) {
 			require.NoError(t, chats.EnsureChatInDb(chatID, "test_import_blacklist_action"))
 			t.Cleanup(func() { cleanupBackupChat(t, chatID) })
 
-			entry := map[string]interface{}{"word": "spam"}
+			entry := map[string]any{"word": "spam"}
 			if tc.action != "" {
 				entry["action"] = tc.action
 			}
-			payload := map[string]interface{}{"entries": []interface{}{entry}}
+			payload := map[string]any{"entries": []any{entry}}
 			if tc.mode != "" {
 				payload["blacklist_mode"] = tc.mode
 			}
@@ -374,11 +374,11 @@ func TestImportDisablingSkipsBackupCommands(t *testing.T) {
 	t.Cleanup(func() { cleanupBackupChat(t, chatID) })
 
 	backup := NewBackupFormat(chatID, "Test", 1, []string{BackupModuleDisabling})
-	backup.Data[BackupModuleDisabling] = map[string]interface{}{
-		"commands": []interface{}{
-			map[string]interface{}{"command": "rules", "disabled": true},
-			map[string]interface{}{"command": "export", "disabled": true},
-			map[string]interface{}{"command": "Import", "disabled": true},
+	backup.Data[BackupModuleDisabling] = map[string]any{
+		"commands": []any{
+			map[string]any{"command": "rules", "disabled": true},
+			map[string]any{"command": "export", "disabled": true},
+			map[string]any{"command": "Import", "disabled": true},
 		},
 	}
 
@@ -407,7 +407,7 @@ func TestImportAdminIgnoresUnusableBlacklistMode(t *testing.T) {
 			require.NoError(t, blacklists.SetBlacklistAction(chatID, "mute", 0))
 
 			backup := NewBackupFormat(chatID, "Test", 1, []string{BackupModuleAdmin})
-			backup.Data[BackupModuleAdmin] = map[string]interface{}{"blacklist_mode": tc.mode}
+			backup.Data[BackupModuleAdmin] = map[string]any{"blacklist_mode": tc.mode}
 
 			requireCleanImport(t, chatID, backup, []string{BackupModuleAdmin})
 			word := blacklists.GetBlacklistSettings(chatID).Find("spam")
@@ -564,8 +564,8 @@ func TestImportChatData_RejectsMissingLegacyModuleData(t *testing.T) {
 
 	backup := NewBackupFormat(chatID, "Test", 1, []string{BackupModuleFilters, BackupModuleNotes})
 	backup.Version = legacyFormatVersion
-	backup.Data[BackupModuleFilters] = map[string]interface{}{
-		"filters": []map[string]interface{}{
+	backup.Data[BackupModuleFilters] = map[string]any{
+		"filters": []map[string]any{
 			{"chat_id": float64(chatID), "keyword": "k", "filter_reply": "r", "msgtype": float64(db.TEXT)},
 		},
 	}

@@ -177,7 +177,7 @@ func TestCountFilters(t *testing.T) {
 		t.Fatal("expected count=0 for new chat")
 	}
 
-	for i := 0; i < 3; i++ {
+	for i := range 3 {
 		if err := AddFilter(chatID, fmt.Sprintf("word%d", i), "reply", "", nil, 1); err != nil {
 			t.Fatalf("AddFilter failed: %v", err)
 		}

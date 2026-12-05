@@ -301,7 +301,7 @@ func TestSequentialMultipleWarns(t *testing.T) {
 	})
 
 	const total = 5
-	for i := 0; i < total; i++ {
+	for i := range total {
 		_, _, _ = WarnUser(userID, chatID, models.WarnEntry{Reason: fmt.Sprintf("reason %d", i)})
 	}
 
@@ -420,7 +420,7 @@ func TestConcurrentWarnAndRemovePreserveCount(t *testing.T) {
 	})
 
 	const operations = 10
-	for i := 0; i < operations; i++ {
+	for i := range operations {
 		if _, _, err := WarnUser(userID, chatID, models.WarnEntry{Reason: fmt.Sprintf("seed %d", i)}); err != nil {
 			t.Fatalf("WarnUser(seed %d) error = %v", i, err)
 		}
@@ -432,7 +432,7 @@ func TestConcurrentWarnAndRemovePreserveCount(t *testing.T) {
 	warnErrs := make(chan error, operations)
 	var workers sync.WaitGroup
 	workers.Add(operations * 2)
-	for i := 0; i < operations; i++ {
+	for i := range operations {
 		go func(i int) {
 			defer workers.Done()
 			<-start

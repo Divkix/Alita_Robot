@@ -43,8 +43,7 @@ func TestGetOrCreateMatcher(t *testing.T) {
 		wg.Add(goroutines)
 
 		matchers := make([]*KeywordMatcher, goroutines)
-		for i := 0; i < goroutines; i++ {
-			i := i
+		for i := range goroutines {
 			go func() {
 				defer wg.Done()
 				matchers[i] = c.GetOrCreateMatcher(500, patterns)

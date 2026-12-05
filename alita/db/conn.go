@@ -105,7 +105,7 @@ func init() {
 	}
 
 	maxRetries := 5
-	for attempt := 0; attempt < maxRetries; attempt++ {
+	for attempt := range maxRetries {
 		DB, err = gorm.Open(postgres.Open(dsn), newGormConfig(gormLogger))
 		if err == nil {
 			break

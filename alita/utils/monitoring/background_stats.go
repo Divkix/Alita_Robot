@@ -45,11 +45,11 @@ type BackgroundStatsCollector struct {
 	databaseStatsInterval time.Duration
 	reportingInterval     time.Duration
 
-	messageCounter int64
-	errorCounter   int64
+	messageCounter atomic.Int64
+	errorCounter   atomic.Int64
 	startTime      time.Time
 
-	peakMemoryUsage uint64
+	peakMemoryUsage atomic.Uint64
 }
 
 type DatabaseStats struct {
@@ -95,17 +95,17 @@ func (collector *BackgroundStatsCollector) collectSystemStats() {
 		MemorySysMB:       float64(m.Sys) / 1024 / 1024,
 		GCPauseMs:         float64(m.PauseNs[(m.NumGC+255)%256]) / 1000000,
 		CPUCount:          runtime.NumCPU(),
-		ProcessedMessages: atomic.LoadInt64(&collector.messageCounter),
-		ErrorCount:        atomic.LoadInt64(&collector.errorCounter),
+		ProcessedMessages: collector.messageCounter.Load(),
+		ErrorCount:        collector.errorCounter.Load(),
 		UptimeSeconds:     int64(time.Since(collector.startTime).Seconds()),
 		Timestamp:         time.Now(),
 	}
 
 	currentMemory := m.Alloc
-	if currentMemory > atomic.LoadUint64(&collector.peakMemoryUsage) {
-		atomic.StoreUint64(&collector.peakMemoryUsage, currentMemory)
+	if currentMemory > collector.peakMemoryUsage.Load() {
+		collector.peakMemoryUsage.Store(currentMemory)
 	}
-	metrics.PeakMemoryUsageMB = float64(atomic.LoadUint64(&collector.peakMemoryUsage)) / 1024 / 1024
+	metrics.PeakMemoryUsageMB = float64(collector.peakMemoryUsage.Load()) / 1024 / 1024
 
 	metrics.RestrictedChatHits, metrics.RestrictedChatMisses = cache.GetRestrictedCacheStats()
 
@@ -172,11 +172,11 @@ func (collector *BackgroundStatsCollector) reportStats() {
 }
 
 func (collector *BackgroundStatsCollector) RecordError() {
-	atomic.AddInt64(&collector.errorCounter, 1)
+	collector.errorCounter.Add(1)
 }
 
 func (collector *BackgroundStatsCollector) RecordMessage() {
-	atomic.AddInt64(&collector.messageCounter, 1)
+	collector.messageCounter.Add(1)
 }
 
 func (collector *BackgroundStatsCollector) GetCurrentMetrics() SystemMetrics {

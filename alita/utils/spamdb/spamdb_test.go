@@ -319,7 +319,7 @@ func TestCheckCachesVerdictsInRedis(t *testing.T) {
 			cas := newFakeService(t, http.StatusOK, tc.casBody)
 			c := newTestChecker(cas, Options{Redis: func() *redis.Client { return client }})
 
-			for i := 0; i < 2; i++ {
+			for i := range 2 {
 				listed, err := checkCAS(c, context.Background(), testUserID)
 				if err != nil || listed != tc.listed {
 					t.Fatalf("Check() #%d = %v, %v; want listed=%v", i, listed, err, tc.listed)
@@ -342,7 +342,7 @@ func TestCheckDoesNotCacheFailures(t *testing.T) {
 	cas := newFakeService(t, http.StatusUnauthorized, casBadKey)
 	c := newTestChecker(cas, Options{Redis: func() *redis.Client { return client }})
 
-	for i := 0; i < 2; i++ {
+	for i := range 2 {
 		if _, err := checkCAS(c, context.Background(), testUserID); err == nil {
 			t.Fatalf("Check() #%d error = nil, want CAS failure", i)
 		}
@@ -359,7 +359,7 @@ func TestCheckCachesInProcessWithoutRedis(t *testing.T) {
 	cas := newFakeService(t, http.StatusOK, casListed)
 	c := newTestChecker(cas, Options{Redis: func() *redis.Client { return nil }})
 
-	for i := 0; i < 2; i++ {
+	for i := range 2 {
 		listed, err := checkCAS(c, context.Background(), testUserID)
 		if err != nil || !listed {
 			t.Fatalf("Check() #%d = %v, %v; want listed by CAS", i, listed, err)
@@ -378,14 +378,12 @@ func TestCheckSharesConcurrentLookups(t *testing.T) {
 	c := newTestChecker(cas, Options{Timeout: slowerThanAny, Redis: func() *redis.Client { return nil }})
 
 	var wg sync.WaitGroup
-	for i := 0; i < 8; i++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+	for range 8 {
+		wg.Go(func() {
 			if _, err := checkCAS(c, context.Background(), testUserID); err != nil {
 				t.Errorf("Check() error = %v", err)
 			}
-		}()
+		})
 	}
 	wg.Wait()
 

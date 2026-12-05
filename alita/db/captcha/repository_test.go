@@ -88,7 +88,7 @@ func TestDeleteCaptchaAttemptByIDAtomicSingleClaim(t *testing.T) {
 	results := make(chan bool, workers)
 	errs := make(chan error, workers)
 
-	for i := 0; i < workers; i++ {
+	for range workers {
 		go func() {
 			defer wg.Done()
 			claimed, claimErr := DeleteCaptchaAttemptByIDAtomic(attempt.ID, userID, chatID)
@@ -709,7 +709,7 @@ func TestStoreMessageForCaptchaAndGetStoredMessagesForUser(t *testing.T) {
 		}
 	})
 
-	for i := 0; i < 3; i++ {
+	for i := range 3 {
 		if err := StoreMessageForCaptcha(userID, chatID, attempt.ID, 1, fmt.Sprintf("content%d", i), "", ""); err != nil {
 			t.Fatalf("StoreMessageForCaptcha() msg %d error = %v", i, err)
 		}
@@ -1067,7 +1067,7 @@ func TestStoredMessages_CountAndDeleteByUser(t *testing.T) {
 		}
 	})
 
-	for i := 0; i < 3; i++ {
+	for i := range 3 {
 		if err := StoreMessageForCaptcha(userID, chatID, attempt.ID, 1, fmt.Sprintf("msg-%d", i), "", ""); err != nil {
 			t.Fatalf("StoreMessageForCaptcha(%d) error = %v", i, err)
 		}

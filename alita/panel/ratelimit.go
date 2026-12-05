@@ -51,10 +51,7 @@ func (l *rateLimiter) allow(userID int64) time.Duration {
 		entry = rateLimitEntry{windowStart: now}
 	}
 	if entry.count >= rateLimitPerWindow {
-		retryAfter := entry.windowStart.Add(rateLimitWindow).Sub(now)
-		if retryAfter < time.Second {
-			retryAfter = time.Second
-		}
+		retryAfter := max(entry.windowStart.Add(rateLimitWindow).Sub(now), time.Second)
 		l.entries[userID] = entry
 		return retryAfter
 	}

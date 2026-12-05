@@ -114,14 +114,12 @@ func (am *ActivityMonitor) performActivityCheck() {
 }
 
 func countAsync(wg *sync.WaitGroup, query func() error, errMsg string) {
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
+	wg.Go(func() {
 		defer error_handling.RecoverFromPanic("calculateMetrics", "ActivityMonitor")
 		if err := query(); err != nil {
 			log.Errorf("[ActivityMonitor] %s: %v", errMsg, err)
 		}
-	}()
+	})
 }
 
 func (am *ActivityMonitor) calculateMetrics() {

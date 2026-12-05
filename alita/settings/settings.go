@@ -36,8 +36,7 @@ type Refusal string
 func (r Refusal) Error() string { return string(r) }
 
 func RefusalKey(err error) string {
-	var refusal Refusal
-	if errors.As(err, &refusal) {
+	if refusal, ok := errors.AsType[Refusal](err); ok {
 		return string(refusal)
 	}
 	return ""

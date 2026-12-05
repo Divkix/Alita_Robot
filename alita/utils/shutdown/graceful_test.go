@@ -100,11 +100,9 @@ func TestRegisterConcurrency(t *testing.T) {
 	numHandlers := 100
 
 	for range numHandlers {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			m.Register("handler", PhaseModuleDrains, func(context.Context) error { return nil })
-		}()
+		})
 	}
 
 	wg.Wait()

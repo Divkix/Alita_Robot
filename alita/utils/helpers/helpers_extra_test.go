@@ -19,13 +19,13 @@ func TestAddCmdToDisableableThreadSafe(t *testing.T) {
 
 	const n = 100
 	done := make(chan bool, n)
-	for i := 0; i < n; i++ {
+	for i := range n {
 		go func(idx int) {
 			AddCmdToDisableable(fmt.Sprintf("concurrent_cmd_%d", idx))
 			done <- true
 		}(i)
 	}
-	for i := 0; i < n; i++ {
+	for range n {
 		<-done
 	}
 

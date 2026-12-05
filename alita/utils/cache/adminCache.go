@@ -50,8 +50,7 @@ func (e *AdminLoadPanicError) Error() string {
 // RethrowAdminLoadPanic panics again in the caller's goroutine when err is an
 // AdminLoadPanicError, as the load did before it ran on its own goroutine.
 func RethrowAdminLoadPanic(err error) {
-	var loadPanic *AdminLoadPanicError
-	if errors.As(err, &loadPanic) {
+	if loadPanic, ok := errors.AsType[*AdminLoadPanicError](err); ok {
 		panic(loadPanic)
 	}
 }
@@ -245,7 +244,7 @@ func loadAdminCacheFromTelegram(ctx context.Context, b *gotgbot.Bot, chatId int6
 	var adminList []gotgbot.ChatMember
 	var err error
 
-	for attempt := 0; attempt < maxRetries; attempt++ {
+	for attempt := range maxRetries {
 		attemptCtx, attemptCancel := context.WithTimeout(ctx, constants.DefaultTimeout)
 		adminList, err = b.GetChatAdministratorsWithContext(
 			attemptCtx,

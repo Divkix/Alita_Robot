@@ -7,9 +7,8 @@ import (
 )
 
 func TestDisableSettingsDoesNotMapChatLevelDeleteSetting(t *testing.T) {
-	modelType := reflect.TypeOf(DisableSettings{})
-	for i := range modelType.NumField() {
-		field := modelType.Field(i)
+	modelType := reflect.TypeFor[DisableSettings]()
+	for field := range modelType.Fields() {
 		if strings.Contains(field.Tag.Get("gorm"), "column:delete_commands") {
 			t.Fatalf("DisableSettings.%s maps delete_commands; that column belongs to DisableChatSettings", field.Name)
 		}

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"slices"
 	"time"
 
 	"github.com/divkix/Alita_Robot/alita/db/models"
@@ -16,14 +17,14 @@ const (
 )
 
 type BackupFormat struct {
-	Version    string                 `json:"version"`
-	ExportedAt time.Time              `json:"exported_at"`
-	BotName    string                 `json:"bot_name"`
-	ChatID     int64                  `json:"chat_id"`
-	ChatName   string                 `json:"chat_name"`
-	ExportedBy int64                  `json:"exported_by"`
-	Modules    []string               `json:"modules"`
-	Data       map[string]interface{} `json:"data"`
+	Version    string         `json:"version"`
+	ExportedAt time.Time      `json:"exported_at"`
+	BotName    string         `json:"bot_name"`
+	ChatID     int64          `json:"chat_id"`
+	ChatName   string         `json:"chat_name"`
+	ExportedBy int64          `json:"exported_by"`
+	Modules    []string       `json:"modules"`
+	Data       map[string]any `json:"data"`
 }
 
 // ImportNotice reports a federation membership an import skipped without
@@ -43,7 +44,7 @@ func NewBackupFormat(chatID int64, chatName string, exportedBy int64, modules []
 		ChatName:   chatName,
 		ExportedBy: exportedBy,
 		Modules:    modules,
-		Data:       make(map[string]interface{}),
+		Data:       make(map[string]any),
 	}
 }
 
@@ -145,12 +146,7 @@ func AllExportableModules() []string {
 }
 
 func IsValidModule(module string) bool {
-	for _, m := range AllExportableModules() {
-		if m == module {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(AllExportableModules(), module)
 }
 
 type AdminBackup struct {

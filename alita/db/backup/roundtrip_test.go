@@ -118,7 +118,7 @@ func TestAllModulesRoundTripEveryMeaningfulField(t *testing.T) {
 	}).Error)
 	require.NoError(t, db.DB.Model(&models.ReportChatSettings{}).
 		Where("chat_id = ?", srcChat).
-		Updates(map[string]interface{}{"enabled": false, "status": false}).Error)
+		Updates(map[string]any{"enabled": false, "status": false}).Error)
 	require.NoError(t, db.DB.Create(&models.RulesSettings{
 		ChatId: srcChat, Rules: "be kind", RulesBtn: "Read", Private: true,
 	}).Error)
@@ -345,11 +345,11 @@ func TestImportChatDataRollsBackEarlierModules(t *testing.T) {
 	}).Error)
 
 	backup := NewBackupFormat(chatID, "chat", 1, []string{BackupModuleRules, BackupModuleCaptcha})
-	backup.Data[BackupModuleRules] = map[string]interface{}{
-		"settings": map[string]interface{}{"rules": "replacement"},
+	backup.Data[BackupModuleRules] = map[string]any{
+		"settings": map[string]any{"rules": "replacement"},
 	}
-	backup.Data[BackupModuleCaptcha] = map[string]interface{}{
-		"settings": map[string]interface{}{
+	backup.Data[BackupModuleCaptcha] = map[string]any{
+		"settings": map[string]any{
 			"enabled": true, "captcha_mode": "invalid", "timeout": 2,
 			"failure_action": "kick", "max_attempts": 3,
 		},
@@ -374,10 +374,10 @@ func TestImportWarnsCreatesMissingParents(t *testing.T) {
 	})
 
 	bkp := NewBackupFormat(chatID, "fresh", 1, []string{BackupModuleWarns})
-	bkp.Data[BackupModuleWarns] = map[string]interface{}{
-		"warn_settings": map[string]interface{}{"warn_limit": 3, "warn_mode": "mute"},
-		"warns": []interface{}{
-			map[string]interface{}{"user_id": userID, "num_warns": 1, "warns": []interface{}{"reason"}},
+	bkp.Data[BackupModuleWarns] = map[string]any{
+		"warn_settings": map[string]any{"warn_limit": 3, "warn_mode": "mute"},
+		"warns": []any{
+			map[string]any{"user_id": userID, "num_warns": 1, "warns": []any{"reason"}},
 		},
 	}
 	requireCleanImport(t, chatID, bkp, nil)
@@ -400,11 +400,11 @@ func TestImportChatDataSkipsMissingFederation(t *testing.T) {
 
 	const missingFedID = "00000000-0000-0000-0000-000000000000"
 	bkp := NewBackupFormat(chatID, "chat", 1, []string{BackupModuleRules, BackupModuleFederations})
-	bkp.Data[BackupModuleRules] = map[string]interface{}{
-		"settings": map[string]interface{}{"rules": "restored"},
+	bkp.Data[BackupModuleRules] = map[string]any{
+		"settings": map[string]any{"rules": "restored"},
 	}
-	bkp.Data[BackupModuleFederations] = map[string]interface{}{
-		"membership": map[string]interface{}{"fed_id": missingFedID, "quiet": true},
+	bkp.Data[BackupModuleFederations] = map[string]any{
+		"membership": map[string]any{"fed_id": missingFedID, "quiet": true},
 	}
 
 	notices, err := ImportChatData(chatID, bkp, nil)

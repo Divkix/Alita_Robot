@@ -215,8 +215,7 @@ func TestReplySafeBotClientReturnsErrorsWithoutRetry(t *testing.T) {
 	reply := &gotgbot.ReplyParameters{MessageId: 42}
 	params := map[string]any{"reply_parameters": reply, "text": "original text"}
 	opts := &gotgbot.RequestOpts{OverrideParams: map[string]any{"text": "override text"}}
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	ctx := t.Context()
 	wantErr := errors.New("send failed")
 	calls := 0
 	client := helpers.ReplySafeBotClient{BotClient: replySafeTestBotClient{request: func(gotCtx context.Context, token string, method string, got map[string]any, gotOpts *gotgbot.RequestOpts) (json.RawMessage, error) {

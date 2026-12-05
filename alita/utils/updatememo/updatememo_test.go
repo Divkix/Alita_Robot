@@ -83,16 +83,14 @@ func TestGetConcurrent(t *testing.T) {
 	var wg sync.WaitGroup
 
 	for i := range 8 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			for j := range 50 {
 				key := testKey{(i + j) % 4}
 				if got := Get(memo, key, func() int { loads.Add(1); return key.id }); got != key.id {
 					t.Errorf("Get(%v) = %d, want %d", key, got, key.id)
 				}
 			}
-		}()
+		})
 	}
 	wg.Wait()
 

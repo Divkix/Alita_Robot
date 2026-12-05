@@ -1,6 +1,9 @@
 package helpers
 
-import "sync"
+import (
+	"slices"
+	"sync"
+)
 
 var (
 	DisableCmds = make([]string, 0)
@@ -19,12 +22,7 @@ func AddCmdToDisableable(cmd string) {
 func IsDisableable(cmd string) bool {
 	cmdsMu.Lock()
 	defer cmdsMu.Unlock()
-	for _, c := range DisableCmds {
-		if c == cmd {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(DisableCmds, cmd)
 }
 
 // DisableableCommands returns a snapshot copy for listing (/disableable).

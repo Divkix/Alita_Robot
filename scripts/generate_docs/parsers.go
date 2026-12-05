@@ -69,40 +69,40 @@ func parseTranslations(localesPath string) (map[string]string, map[string]Extend
 		}
 
 		// Extract extended documentation
-		if strings.HasSuffix(key, "_extended_docs") {
-			moduleName := strings.TrimSuffix(key, "_extended_docs")
+		if before, ok0 := strings.CutSuffix(key, "_extended_docs"); ok0 {
+			moduleName := before
 			docs := extendedDocs[moduleName]
 			docs.Extended = str
 			extendedDocs[moduleName] = docs
 			continue
 		}
 
-		if strings.HasSuffix(key, "_features_docs") {
-			moduleName := strings.TrimSuffix(key, "_features_docs")
+		if before, ok0 := strings.CutSuffix(key, "_features_docs"); ok0 {
+			moduleName := before
 			docs := extendedDocs[moduleName]
 			docs.Features = str
 			extendedDocs[moduleName] = docs
 			continue
 		}
 
-		if strings.HasSuffix(key, "_permissions_docs") {
-			moduleName := strings.TrimSuffix(key, "_permissions_docs")
+		if before, ok0 := strings.CutSuffix(key, "_permissions_docs"); ok0 {
+			moduleName := before
 			docs := extendedDocs[moduleName]
 			docs.Permissions = str
 			extendedDocs[moduleName] = docs
 			continue
 		}
 
-		if strings.HasSuffix(key, "_examples_docs") {
-			moduleName := strings.TrimSuffix(key, "_examples_docs")
+		if before, ok0 := strings.CutSuffix(key, "_examples_docs"); ok0 {
+			moduleName := before
 			docs := extendedDocs[moduleName]
 			docs.Examples = str
 			extendedDocs[moduleName] = docs
 			continue
 		}
 
-		if strings.HasSuffix(key, "_notes_docs") {
-			moduleName := strings.TrimSuffix(key, "_notes_docs")
+		if before, ok0 := strings.CutSuffix(key, "_notes_docs"); ok0 {
+			moduleName := before
 			docs := extendedDocs[moduleName]
 			docs.Notes = str
 			extendedDocs[moduleName] = docs
