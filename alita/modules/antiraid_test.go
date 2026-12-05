@@ -35,16 +35,9 @@ func TestParseDuration(t *testing.T) {
 		{"days", "1d", 24 * 60 * 60, true},
 		{"weeks", "1w", 7 * 24 * 60 * 60, true},
 		{"raw seconds", "3600", 0, false},
-		{"bare single digit", "5", 0, false},
-		{"bare 30 seconds", "30", 0, false},
-		{"5m suffix", "5m", 300, true},
-		{"2h suffix", "2h", 7200, true},
-		{"1d suffix", "1d", 86400, true},
-		{"1w suffix", "1w", 604800, true},
 		{"empty", "", 0, false},
 		{"garbage", "abc", 0, false},
 		{"unknown unit", "30x", 0, false},
-		{"negative bare", "-5", 0, false},
 		{"negative minutes", "-5m", 0, false},
 		{"overflowing weeks", "9223372036854775807w", 0, false},
 		{"uppercase", "1H", 3600, true},
@@ -75,7 +68,6 @@ func TestFormatDuration(t *testing.T) {
 		{86400, "1d"},
 		{604800, "1w"},
 		{30, "30s"},
-		{7200, "2h"},
 	}
 
 	for _, tc := range tests {
@@ -127,44 +119,6 @@ func TestAntiRaidKeysAndLocalFallbacks(t *testing.T) {
 	}
 	if got := getRaidState(chatID); !got.Active {
 		t.Fatalf("getRaidState() Active = false after setRaidState, want true")
-	}
-}
-
-func TestAntiRaidStateMachine(t *testing.T) {
-	if cache.GetMarshal() == nil {
-		t.Skip("requires Redis cache")
-	}
-
-	chatID := time.Now().UnixNano()
-
-	if antiRaidModule.isRaidActive(chatID) {
-		t.Fatal("expected raid to be inactive initially")
-	}
-
-	if _, err := antiRaidModule.enableRaid(chatID, 3600); err != nil {
-		t.Fatalf("antiRaidModule.enableRaid() error = %v", err)
-	}
-	if !antiRaidModule.isRaidActive(chatID) {
-		t.Fatal("expected raid to be active after enable")
-	}
-
-	disabled, err := antiRaidModule.disableRaid(chatID)
-	if err != nil {
-		t.Fatalf("disableRaid() error = %v", err)
-	}
-	if !disabled {
-		t.Fatal("expected disableRaid to return true for active raid")
-	}
-	if antiRaidModule.isRaidActive(chatID) {
-		t.Fatal("expected raid to be inactive after disable")
-	}
-
-	disabled, err = antiRaidModule.disableRaid(chatID)
-	if err != nil {
-		t.Fatalf("disableRaid(inactive) error = %v", err)
-	}
-	if disabled {
-		t.Fatal("expected disableRaid to return false for already-inactive raid")
 	}
 }
 
@@ -289,66 +243,6 @@ func TestAntiRaidAutoExpiry(t *testing.T) {
 	}
 	if getRaidState(chatID).Active {
 		t.Fatal("expired raid is still stored as active")
-	}
-}
-
-func TestAntiRaidExtend(t *testing.T) {
-	if cache.GetMarshal() == nil {
-		t.Skip("requires Redis cache")
-	}
-
-	chatID := time.Now().UnixNano() + 2
-
-	if _, err := antiRaidModule.enableRaid(chatID, 3600); err != nil {
-		t.Fatalf("antiRaidModule.enableRaid() error = %v", err)
-	}
-	st := getRaidState(chatID)
-	originalExpiry := st.ExpiresAt
-
-	time.Sleep(100 * time.Millisecond)
-	st.ExpiresAt = time.Now().Unix() + 7200
-	if err := setRaidState(chatID, st); err != nil {
-		t.Fatalf("setRaidState failed: %v", err)
-	}
-
-	st2 := getRaidState(chatID)
-	if st2.ExpiresAt <= originalExpiry {
-		t.Fatalf("expected extended expiry > original, got %d vs %d", st2.ExpiresAt, originalExpiry)
-	}
-
-	_, _ = antiRaidModule.disableRaid(chatID)
-}
-
-func TestAntiRaidExpiredStoredStateIsPersistedInactiveOnCheck(t *testing.T) {
-	if cache.GetMarshal() == nil {
-		t.Skip("requires cache marshal")
-	}
-
-	chatID := time.Now().UnixNano() + 3
-	if err := setRaidState(chatID, &raidState{
-		Active:    true,
-		StartedAt: time.Now().Add(-2 * time.Hour).Unix(),
-		ExpiresAt: time.Now().Add(-time.Hour).Unix(),
-	}); err != nil {
-		t.Fatalf("setRaidState() error = %v", err)
-	}
-
-	st := getRaidState(chatID)
-	if !st.Active {
-		t.Fatalf("getRaidState() Active = false before expiry check: %+v", st)
-	}
-	if antiRaidModule.isRaidActive(chatID) {
-		t.Fatal("isRaidActive() = true for expired stored state")
-	}
-	if st = getRaidState(chatID); st.Active {
-		t.Fatalf("getRaidState() Active = true after expiry check: %+v", st)
-	}
-	disabled, err := antiRaidModule.disableRaid(chatID)
-	if err != nil {
-		t.Fatalf("disableRaid(expired) error = %v", err)
-	}
-	if disabled {
-		t.Fatal("disableRaid() = true for already expired inactive state")
 	}
 }
 

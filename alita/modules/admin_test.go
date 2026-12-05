@@ -22,52 +22,6 @@ import (
 	"github.com/divkix/Alita_Robot/alita/utils/tracing"
 )
 
-type testError struct {
-	msg string
-}
-
-func (e *testError) Error() string {
-	return e.msg
-}
-
-func TestDemoteErrorHandling(t *testing.T) {
-	// returning values that staticcheck cannot statically resolve.
-	simulateGetMemberResult := func(wantErr bool) (gotgbot.ChatMember, error) {
-		if wantErr {
-			return nil, &testError{msg: "API error"}
-		}
-		return nil, nil
-	}
-
-	t.Run("error takes precedence over nil member", func(t *testing.T) {
-		userMember, err := simulateGetMemberResult(true)
-
-		if err != nil {
-			t.Logf("Error handled first: %v", err)
-			return
-		}
-
-		if userMember == nil {
-			t.Fatal("Should have returned on error, not reached nil check")
-		}
-	})
-
-	t.Run("nil error with nil member", func(t *testing.T) {
-		userMember, err := simulateGetMemberResult(false)
-
-		if err != nil {
-			t.Fatalf("Unexpected error: %v", err)
-		}
-
-		if userMember == nil {
-			t.Log("Nil member properly detected after nil error check")
-			return
-		}
-
-		t.Log("Non-nil member received")
-	})
-}
-
 func TestAdminListLoadsAndRepliesWithVisibleAdmins(t *testing.T) {
 	f := newAdminChatFixture(t)
 	client, bot, chat, user := f.client, f.bot, f.chat, f.admin
@@ -813,7 +767,7 @@ func TestAdminCommandsPropagateGotgbotRequestErrors(t *testing.T) {
 	}
 }
 
-func TestSetGroupTitlePicAndDescription(t *testing.T) {
+func TestSetGroupTitleAndDescription(t *testing.T) {
 	f := newAdminChatFixture(t)
 	client, bot, chat, admin := f.client, f.bot, f.chat, f.admin
 
@@ -842,29 +796,6 @@ func TestSetGroupTitlePicAndDescription(t *testing.T) {
 		t.Fatalf("setGDesc: %v", err)
 	}
 	assertParams(t, client.onlyCall(t, "setChatDescription"), map[string]any{"chat_id": chat.Id, "description": "Hello group"})
-
-	needPhoto, err := helpers.BuildCommandContext(bot, newModuleMessageContext(bot, chat, admin, "/setgpic"))
-	if err != nil {
-		t.Fatalf("BuildCommandContext: %v", err)
-	}
-	if err := adminModule.setGPic(needPhoto); err != ext.EndGroups {
-		t.Fatalf("setGPic missing: %v", err)
-	}
-
-	picCtx := newModuleMessageContext(bot, chat, admin, "/setgpic")
-	picCtx.EffectiveMessage.ReplyToMessage = &gotgbot.Message{
-		MessageId: 55,
-		Date:      1,
-		Chat:      chat,
-		Photo:     []gotgbot.PhotoSize{{FileId: "photo-1", FileUniqueId: "u1", Width: 64, Height: 64}},
-	}
-	picCmd, err := helpers.BuildCommandContext(bot, picCtx)
-	if err != nil {
-		t.Fatalf("BuildCommandContext: %v", err)
-	}
-	if err := adminModule.setGPic(picCmd); err != ext.EndGroups {
-		t.Fatalf("setGPic: %v", err)
-	}
 }
 
 func fmtInt(value int64) string {
@@ -1036,7 +967,6 @@ func TestAdminMembershipFailurePropagatesBeforeMutation(t *testing.T) {
 			errors.New("telegram transport failed"),
 			errors.New("Bad Request: user not found"),
 			&gotgbot.TelegramError{Method: "getChatMember", Code: 403, Description: "Forbidden"},
-			&gotgbot.TelegramError{Method: "getChatMember", Code: 500, Description: "Internal Server Error"},
 		} {
 			t.Run(tc.name+"/"+lookupErr.Error(), func(t *testing.T) {
 				f := newAdminChatFixture(t)

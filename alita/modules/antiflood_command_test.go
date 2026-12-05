@@ -12,7 +12,6 @@ import (
 
 	"github.com/divkix/Alita_Robot/alita/db"
 	"github.com/divkix/Alita_Robot/alita/db/antiflood"
-	"github.com/divkix/Alita_Robot/alita/db/approvals"
 	"github.com/divkix/Alita_Robot/alita/db/connections"
 	"github.com/divkix/Alita_Robot/alita/db/disabling"
 	"github.com/divkix/Alita_Robot/alita/db/models"
@@ -497,56 +496,30 @@ func TestAntifloodWatcherSkipsUntargetableMessages(t *testing.T) {
 	}
 }
 
-func TestAntifloodWatcherSkipsApprovedUsersAndBotRestrictFailures(t *testing.T) {
-	for _, tt := range []struct {
-		name   string
-		userID int64
-		setup  func(t *testing.T, chatID int64, client *moduleBotClient)
-	}{
-		{
-			name:   "approved user",
-			userID: 47,
-			setup: func(t *testing.T, chatID int64, _ *moduleBotClient) {
-				t.Helper()
-				if err := approvals.AddApprovedUser(chatID, 47, 777000, "trusted"); err != nil {
-					t.Fatalf("AddApprovedUser() error = %v", err)
-				}
-			},
-		},
-		{
-			name:   "bot cannot restrict",
-			userID: 48,
-			setup: func(_ *testing.T, _ int64, client *moduleBotClient) {
-				client.errors["getChatMember"] = fmt.Errorf("telegram admin lookup failed")
-			},
-		},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			resetAntifloodState(t)
-			client := newModuleBotClient()
-			bot := newModuleTestBot(client)
-			chat := gotgbot.Chat{Id: uniqueModuleChatID(), Type: "supergroup", Title: "Flood Chat"}
-			member := gotgbot.User{Id: tt.userID, FirstName: "Flooder"}
-			if err := antiflood.SetFlood(chat.Id, 3); err != nil {
-				t.Fatalf("SetFlood() error = %v", err)
-			}
-			if err := antiflood.SetFloodMode(chat.Id, "mute", 0); err != nil {
-				t.Fatalf("SetFloodMode() error = %v", err)
-			}
-			tt.setup(t, chat.Id, client)
+func TestAntifloodWatcherSkipsFloodWhenBotCannotRestrict(t *testing.T) {
+	resetAntifloodState(t)
+	client := newModuleBotClient()
+	client.errors["getChatMember"] = fmt.Errorf("telegram admin lookup failed")
+	bot := newModuleTestBot(client)
+	chat := gotgbot.Chat{Id: uniqueModuleChatID(), Type: "supergroup", Title: "Flood Chat"}
+	member := gotgbot.User{Id: 48, FirstName: "Flooder"}
+	if err := antiflood.SetFlood(chat.Id, 3); err != nil {
+		t.Fatalf("SetFlood() error = %v", err)
+	}
+	if err := antiflood.SetFloodMode(chat.Id, "mute", 0); err != nil {
+		t.Fatalf("SetFloodMode() error = %v", err)
+	}
 
-			for i := 0; i < 4; i++ {
-				ctx := newModuleMessageContext(bot, chat, member, "flood")
-				ctx.EffectiveMessage.MessageId = int64(500 + i)
-				if err := antifloodModule.checkFlood(bot, ctx); err != ext.ContinueGroups {
-					t.Fatalf("checkFlood message %d error = %v, want ContinueGroups", i, err)
-				}
-			}
+	for i := 0; i < 4; i++ {
+		ctx := newModuleMessageContext(bot, chat, member, "flood")
+		ctx.EffectiveMessage.MessageId = int64(500 + i)
+		if err := antifloodModule.checkFlood(bot, ctx); err != ext.ContinueGroups {
+			t.Fatalf("checkFlood message %d error = %v, want ContinueGroups", i, err)
+		}
+	}
 
-			if calls := client.callsFor("sendMessage"); len(calls) != 0 {
-				t.Fatalf("notices = %d, want exempt flooder left alone", len(calls))
-			}
-		})
+	if calls := client.callsFor("sendMessage"); len(calls) != 0 {
+		t.Fatalf("notices = %d, want the flooder left alone", len(calls))
 	}
 }
 

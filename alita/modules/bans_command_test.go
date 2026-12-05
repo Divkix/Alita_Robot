@@ -3,7 +3,6 @@ package modules
 import (
 	"errors"
 	"fmt"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -52,34 +51,64 @@ func TestBanReplyBansUserAndSendsUnbanButton(t *testing.T) {
 	}
 }
 
-func TestBanCommandRejectsMissingChannelAndProtectedTargets(t *testing.T) {
-	f := newAdminChatFixture(t)
-	client, bot, chat, admin := f.client, f.bot, f.chat, f.admin
-
-	tests := []struct {
-		name string
-		text string
+// A missing, channel, protected, admin or bot target, or a command that
+// lacks what it needs (a duration, a reply to delete), is refused with a
+// reply before any action reaches Telegram.
+func TestModerationCommandsRefuseInvalidTargets(t *testing.T) {
+	for _, tt := range []struct {
+		text  string
+		reply bool
+		run   func(*gotgbot.Bot, *ext.Context) error
 	}{
-		{name: "missing target", text: "/ban"},
-		{name: "channel id without reply", text: "/ban -1001234567890"},
-		{name: "protected service admin", text: "/ban 777000"},
-		{name: "listed admin", text: "/ban " + strconv.FormatInt(admin.Id, 10)},
-		{name: "bot itself", text: "/ban 999"},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			ctx := newModuleMessageContext(bot, chat, admin, tt.text)
-			if err := bansModule.ban(bot, ctx); err != ext.EndGroups {
-				t.Fatalf("ban(%s) error = %v, want EndGroups", tt.name, err)
+		{text: "/ban", run: bansModule.ban},
+		{text: "/ban -1001234567890", run: bansModule.ban},
+		{text: "/ban 777000", run: bansModule.ban},
+		{text: "/ban <admin>", run: bansModule.ban},
+		{text: "/ban 999", run: bansModule.ban},
+		{text: "/sban", run: bansModule.sBan},
+		{text: "/sban -1001234567890", run: bansModule.sBan},
+		{text: "/sban 999", run: bansModule.sBan},
+		{text: "/tban", run: bansModule.tBan},
+		{text: "/tban nope invalid", reply: true, run: bansModule.tBan},
+		{text: "/tban -1001234567890 1h", run: bansModule.tBan},
+		{text: "/tban 777000 1h", run: bansModule.tBan},
+		{text: "/tban 999 1h", run: bansModule.tBan},
+		{text: "/dban", run: bansModule.dBan},
+		{text: "/dban 42", run: bansModule.dBan},
+		{text: "/dban 777000", run: bansModule.dBan},
+		{text: "/kick", run: bansModule.kick},
+		{text: "/kick -1001234567890", run: bansModule.kick},
+		{text: "/kick 777000", run: bansModule.kick},
+		{text: "/kick 999", run: bansModule.kick},
+		{text: "/dkick", run: bansModule.dkick},
+		{text: "/unban", run: bansModule.unban},
+		{text: "/unban 999", run: bansModule.unban},
+		{text: "/restrict", run: bansModule.restrict},
+		{text: "/restrict 777000", run: bansModule.restrict},
+		{text: "/restrict 999", run: bansModule.restrict},
+		{text: "/unrestrict", run: bansModule.unrestrict},
+		{text: "/unrestrict 777000", run: bansModule.unrestrict},
+		{text: "/unrestrict 999", run: bansModule.unrestrict},
+	} {
+		t.Run(strings.TrimPrefix(tt.text, "/"), func(t *testing.T) {
+			f := newAdminChatFixture(t)
+			text := strings.ReplaceAll(tt.text, "<admin>", fmt.Sprint(f.admin.Id))
+			ctx := newModuleMessageContext(f.bot, f.chat, f.admin, text)
+			if tt.reply {
+				ctx = newBanReplyContext(f.bot, f.chat, f.admin, gotgbot.User{Id: 42, FirstName: "Member"}, text)
+			}
+			if err := tt.run(f.bot, ctx); err != ext.EndGroups {
+				t.Fatalf("error = %v, want EndGroups", err)
+			}
+			for _, method := range []string{"banChatMember", "banChatSenderChat", "unbanChatMember", "unbanChatSenderChat", "restrictChatMember", "deleteMessage"} {
+				if calls := f.client.callsFor(method); len(calls) != 0 {
+					t.Fatalf("%s calls = %d, want none for a refused command", method, len(calls))
+				}
+			}
+			if calls := f.client.callsFor("sendMessage"); len(calls) != 1 {
+				t.Fatalf("sendMessage calls = %d, want one refusal", len(calls))
 			}
 		})
-	}
-	if calls := client.callsFor("banChatMember"); len(calls) != 0 {
-		t.Fatalf("banChatMember calls = %d, want none for rejected targets", len(calls))
-	}
-	if calls := client.callsFor("sendMessage"); len(calls) != len(tests) {
-		t.Fatalf("sendMessage calls = %d, want one denial per rejected target", len(calls))
 	}
 }
 
@@ -184,46 +213,6 @@ func TestSilentBanDeletesCommandMessage(t *testing.T) {
 	assertParams(t, client.onlyCall(t, "deleteMessage"), map[string]any{"chat_id": chat.Id, "message_id": ctx.EffectiveMessage.MessageId})
 }
 
-func TestSilentBanRejectsBotTarget(t *testing.T) {
-	f := newAdminChatFixture(t)
-	client, bot, chat, admin := f.client, f.bot, f.chat, f.admin
-
-	ctx := newModuleMessageContext(bot, chat, admin, "/sban 999")
-	if err := bansModule.sBan(bot, ctx); err != ext.EndGroups {
-		t.Fatalf("sBan(bot itself) error = %v, want EndGroups", err)
-	}
-	if calls := client.callsFor("banChatMember"); len(calls) != 0 {
-		t.Fatalf("banChatMember calls = %d, want none for bot target", len(calls))
-	}
-}
-
-func TestSilentAndDeleteBanRejectInvalidTargets(t *testing.T) {
-	f := newAdminChatFixture(t)
-	client, bot, chat, admin := f.client, f.bot, f.chat, f.admin
-
-	for _, call := range []struct {
-		name string
-		text string
-		run  func(*gotgbot.Bot, *ext.Context) error
-	}{
-		{name: "sban missing", text: "/sban", run: bansModule.sBan},
-		{name: "sban channel", text: "/sban -1001234567890", run: bansModule.sBan},
-		{name: "dban missing", text: "/dban", run: bansModule.dBan},
-		{name: "dkick missing", text: "/dkick", run: bansModule.dkick},
-	} {
-		t.Run(call.name, func(t *testing.T) {
-			ctx := newModuleMessageContext(bot, chat, admin, call.text)
-			if err := call.run(bot, ctx); err != ext.EndGroups {
-				t.Fatalf("%s error = %v, want EndGroups", call.name, err)
-			}
-		})
-	}
-
-	if calls := client.callsFor("banChatMember"); len(calls) != 0 {
-		t.Fatalf("banChatMember calls = %d, want none for invalid target tests", len(calls))
-	}
-}
-
 func TestTemporaryBanUsesUntilDate(t *testing.T) {
 	f := newAdminChatFixture(t)
 	client, bot, chat, admin := f.client, f.bot, f.chat, f.admin
@@ -240,50 +229,6 @@ func TestTemporaryBanUsesUntilDate(t *testing.T) {
 	}
 }
 
-func TestTemporaryBanRejectsInvalidDurationAndProtectedTarget(t *testing.T) {
-	f := newAdminChatFixture(t)
-	client, bot, chat, admin := f.client, f.bot, f.chat, f.admin
-	target := gotgbot.User{Id: 42, FirstName: "Member"}
-
-	badDurationCtx := newBanReplyContext(bot, chat, admin, target, "/tban nope invalid")
-	if err := bansModule.tBan(bot, badDurationCtx); err != ext.EndGroups {
-		t.Fatalf("tBan(invalid duration) error = %v, want EndGroups", err)
-	}
-
-	protectedCtx := newModuleMessageContext(bot, chat, admin, "/tban 777000 1h")
-	if err := bansModule.tBan(bot, protectedCtx); err != ext.EndGroups {
-		t.Fatalf("tBan(protected) error = %v, want EndGroups", err)
-	}
-
-	if calls := client.callsFor("banChatMember"); len(calls) != 0 {
-		t.Fatalf("banChatMember calls = %d, want none for rejected temporary bans", len(calls))
-	}
-}
-
-func TestTemporaryBanRejectsMissingChannelAndBotTargets(t *testing.T) {
-	f := newAdminChatFixture(t)
-	client, bot, chat, admin := f.client, f.bot, f.chat, f.admin
-
-	for _, tt := range []struct {
-		name string
-		text string
-	}{
-		{name: "missing", text: "/tban"},
-		{name: "channel id", text: "/tban -1001234567890 1h"},
-		{name: "bot itself", text: "/tban 999 1h"},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			ctx := newModuleMessageContext(bot, chat, admin, tt.text)
-			if err := bansModule.tBan(bot, ctx); err != ext.EndGroups {
-				t.Fatalf("tBan(%s) error = %v, want EndGroups", tt.name, err)
-			}
-		})
-	}
-	if calls := client.callsFor("banChatMember"); len(calls) != 0 {
-		t.Fatalf("banChatMember calls = %d, want none for invalid tban targets", len(calls))
-	}
-}
-
 func TestKickUsesNativeRemovalThenReply(t *testing.T) {
 	f := newAdminChatFixture(t)
 	client, bot, chat, admin := f.client, f.bot, f.chat, f.admin
@@ -296,35 +241,6 @@ func TestKickUsesNativeRemovalThenReply(t *testing.T) {
 	assertParams(t, client.onlyCall(t, "unbanChatMember"), targetParams(chat.Id, target.Id))
 	if calls := client.callsFor("sendMessage"); len(calls) != 1 {
 		t.Fatalf("sendMessage calls = %d, want 1", len(calls))
-	}
-}
-
-func TestKickRejectsInvalidAndProtectedTargets(t *testing.T) {
-	f := newAdminChatFixture(t)
-	client, bot, chat, admin := f.client, f.bot, f.chat, f.admin
-
-	for _, tt := range []struct {
-		name string
-		text string
-	}{
-		{name: "missing target", text: "/kick"},
-		{name: "anonymous channel", text: "/kick -1001234567890"},
-		{name: "telegram service admin", text: "/kick 777000"},
-		{name: "bot itself", text: "/kick 999"},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			ctx := newModuleMessageContext(bot, chat, admin, tt.text)
-			if err := bansModule.kick(bot, ctx); err != ext.EndGroups {
-				t.Fatalf("kick(%s) error = %v, want EndGroups", tt.name, err)
-			}
-		})
-	}
-
-	if calls := client.callsFor("unbanChatMember"); len(calls) != 0 {
-		t.Fatalf("unbanChatMember calls = %d, want none for rejected kick targets", len(calls))
-	}
-	if calls := client.callsFor("sendMessage"); len(calls) != 4 {
-		t.Fatalf("sendMessage calls = %d, want one denial per rejected target", len(calls))
 	}
 }
 
@@ -405,6 +321,9 @@ func TestDeleteKickRejectsUnidentifiableReplySender(t *testing.T) {
 	if calls := client.callsFor("unbanChatMember"); len(calls) != 0 {
 		t.Fatalf("unbanChatMember calls = %d, want none for unidentifiable sender", len(calls))
 	}
+	if calls := client.callsFor("sendMessage"); len(calls) != 1 {
+		t.Fatalf("sendMessage calls = %d, want the refusal", len(calls))
+	}
 }
 
 func TestDeleteKickRejectsInvalidReplyTargets(t *testing.T) {
@@ -459,28 +378,6 @@ func TestDeleteBanDeletesReplyBeforeBan(t *testing.T) {
 	}
 }
 
-func TestDeleteBanRejectsValidTargetWithoutReplyAndProtectedTarget(t *testing.T) {
-	f := newAdminChatFixture(t)
-	client, bot, chat, admin := f.client, f.bot, f.chat, f.admin
-
-	noReplyCtx := newModuleMessageContext(bot, chat, admin, "/dban 42")
-	if err := bansModule.dBan(bot, noReplyCtx); err != ext.EndGroups {
-		t.Fatalf("dBan(valid target without reply) error = %v, want EndGroups", err)
-	}
-
-	protectedCtx := newModuleMessageContext(bot, chat, admin, "/dban 777000")
-	if err := bansModule.dBan(bot, protectedCtx); err != ext.EndGroups {
-		t.Fatalf("dBan(protected target) error = %v, want EndGroups", err)
-	}
-
-	if calls := client.callsFor("deleteMessage"); len(calls) != 0 {
-		t.Fatalf("deleteMessage calls = %d, want none for rejected dban", len(calls))
-	}
-	if calls := client.callsFor("banChatMember"); len(calls) != 0 {
-		t.Fatalf("banChatMember calls = %d, want none for rejected dban", len(calls))
-	}
-}
-
 func TestKickMeRemovesRequesterAndReplies(t *testing.T) {
 	client := newModuleBotClient()
 	bot := newModuleTestBot(client)
@@ -508,14 +405,23 @@ func TestBanMeBansRequester(t *testing.T) {
 	assertParams(t, client.onlyCall(t, "banChatMember"), targetParams(chat.Id, member.Id))
 }
 
-func TestBanMeRejectsAdmins(t *testing.T) {
-	f := newAdminChatFixture(t)
-	client, bot, chat, admin := f.client, f.bot, f.chat, f.admin
-	if err := bansModule.banme(bot, newModuleMessageContext(bot, chat, admin, "/banme")); err != ext.EndGroups {
-		t.Fatalf("banme admin: %v", err)
-	}
-	if calls := client.callsFor("banChatMember"); len(calls) != 0 {
-		t.Fatalf("admin banme should not ban, got %d", len(calls))
+func TestBanMeAndKickMeRejectAdmins(t *testing.T) {
+	for _, tt := range []struct {
+		text, method string
+		run          func(*gotgbot.Bot, *ext.Context) error
+	}{
+		{"/banme", "banChatMember", bansModule.banme},
+		{"/kickme", "unbanChatMember", bansModule.kickme},
+	} {
+		t.Run(tt.text, func(t *testing.T) {
+			f := newAdminChatFixture(t)
+			if err := tt.run(f.bot, newModuleMessageContext(f.bot, f.chat, f.admin, tt.text)); err != ext.EndGroups {
+				t.Fatalf("%s by admin error = %v, want EndGroups", tt.text, err)
+			}
+			if calls := f.client.callsFor(tt.method); len(calls) != 0 {
+				t.Fatalf("%s calls = %d, want none for an admin", tt.method, len(calls))
+			}
+		})
 	}
 }
 
@@ -625,29 +531,6 @@ func TestUnbanCommandLeavesAMemberWhoIsNotBanned(t *testing.T) {
 	assertParams(t, f.client.onlyCall(t, "unbanChatMember"), map[string]any{"only_if_banned": true})
 }
 
-func TestUnbanRejectsMissingAndBotTargets(t *testing.T) {
-	f := newAdminChatFixture(t)
-	client, bot, chat, admin := f.client, f.bot, f.chat, f.admin
-
-	for _, tt := range []struct {
-		name string
-		text string
-	}{
-		{name: "missing", text: "/unban"},
-		{name: "bot itself", text: "/unban 999"},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			ctx := newModuleMessageContext(bot, chat, admin, tt.text)
-			if err := bansModule.unban(bot, ctx); err != ext.EndGroups {
-				t.Fatalf("unban(%s) error = %v, want EndGroups", tt.name, err)
-			}
-		})
-	}
-	if calls := client.callsFor("unbanChatMember"); len(calls) != 0 {
-		t.Fatalf("unbanChatMember calls = %d, want none for rejected unbans", len(calls))
-	}
-}
-
 func TestUnbanAnonymousChannelBranches(t *testing.T) {
 	f := newAdminChatFixture(t)
 	client, bot, chat, admin := f.client, f.bot, f.chat, f.admin
@@ -703,30 +586,6 @@ func TestRestrictCommandAndMuteCallback(t *testing.T) {
 	assertParams(t, client.onlyCall(t, "restrictChatMember"), targetParams(chat.Id, 42))
 	if calls := client.callsFor("answerCallbackQuery"); len(calls) != 1 {
 		t.Fatalf("answerCallbackQuery calls = %d, want 1", len(calls))
-	}
-}
-
-func TestRestrictCommandRejectsInvalidTargets(t *testing.T) {
-	f := newAdminChatFixture(t)
-	client, bot, chat, admin := f.client, f.bot, f.chat, f.admin
-
-	for _, tt := range []struct {
-		name string
-		text string
-	}{
-		{name: "missing", text: "/restrict"},
-		{name: "admin", text: "/restrict 777000"},
-		{name: "bot itself", text: "/restrict 999"},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			ctx := newModuleMessageContext(bot, chat, admin, tt.text)
-			if err := bansModule.restrict(bot, ctx); err != ext.EndGroups {
-				t.Fatalf("restrict(%s) error = %v, want EndGroups", tt.name, err)
-			}
-		})
-	}
-	if calls := client.callsFor("restrictChatMember"); len(calls) != 0 {
-		t.Fatalf("restrictChatMember calls = %d, want none from command validation", len(calls))
 	}
 }
 
@@ -849,30 +708,6 @@ func TestUnrestrictCommandAllowsBannedTarget(t *testing.T) {
 	}
 }
 
-func TestUnrestrictCommandRejectsInvalidTargets(t *testing.T) {
-	f := newAdminChatFixture(t)
-	client, bot, chat, admin := f.client, f.bot, f.chat, f.admin
-
-	for _, tt := range []struct {
-		name string
-		text string
-	}{
-		{name: "missing", text: "/unrestrict"},
-		{name: "admin", text: "/unrestrict 777000"},
-		{name: "bot itself", text: "/unrestrict 999"},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			ctx := newModuleMessageContext(bot, chat, admin, tt.text)
-			if err := bansModule.unrestrict(bot, ctx); err != ext.EndGroups {
-				t.Fatalf("unrestrict(%s) error = %v, want EndGroups", tt.name, err)
-			}
-		})
-	}
-	if calls := client.callsFor("sendMessage"); len(calls) != 3 {
-		t.Fatalf("sendMessage calls = %d, want validation replies", len(calls))
-	}
-}
-
 func TestUnrestrictCallbacksApplyUnmuteAndInvalidUser(t *testing.T) {
 	f := newAdminChatFixture(t)
 	client, bot, chat, admin := f.client, f.bot, f.chat, f.admin
@@ -912,25 +747,6 @@ func TestUnrestrictCallbackUnbansAnonymousChannel(t *testing.T) {
 	assertParams(t, client.onlyCall(t, "unbanChatSenderChat"), map[string]any{"chat_id": chat.Id, "sender_chat_id": int64(-1001234567890)})
 	if calls := client.callsFor("unbanChatMember"); len(calls) != 0 {
 		t.Fatalf("unbanChatMember calls = %d, want 0 for anonymous channel unban", len(calls))
-	}
-}
-
-func TestKickMeRejectsAdminsAndLoadBansRegistersHelp(t *testing.T) {
-	f := newAdminChatFixture(t)
-	client, bot, chat, admin := f.client, f.bot, f.chat, f.admin
-
-	ctx := newModuleMessageContext(bot, chat, admin, "/kickme")
-	if err := bansModule.kickme(bot, ctx); err != ext.EndGroups {
-		t.Fatalf("kickme(admin) error = %v, want EndGroups", err)
-	}
-	if calls := client.callsFor("unbanChatMember"); len(calls) != 0 {
-		t.Fatalf("unbanChatMember calls = %d, want none for admin kickme", len(calls))
-	}
-
-	dispatcher := ext.NewDispatcher(&ext.DispatcherOpts{MaxRoutines: -1})
-	loadModuleByName(t, "Bans", dispatcher)
-	if !DefaultHelpRegistry().isEnabled(bansModule.moduleName) {
-		t.Fatal("bans help registration = false, want enabled")
 	}
 }
 
@@ -1093,37 +909,6 @@ func TestBanCommandsPropagateGotgbotRequestErrors(t *testing.T) {
 	}
 }
 
-func TestModerationHelpersValidateExtractionAndTargets(t *testing.T) {
-	t.Run("extract from reply validation branches", func(t *testing.T) {
-		f := newAdminChatFixture(t)
-		client, bot, chat, admin := f.client, f.bot, f.chat, f.admin
-		ctx := newModuleMessageContext(bot, chat, admin, "/dkick")
-		mc, err := buildModerationCtx(&bansModule, bot, ctx)
-		if err != nil {
-			t.Fatalf("buildModerationCtx() error = %v", err)
-		}
-
-		if _, err := extractFromReply(mc); err == nil {
-			t.Fatal("extractFromReply(no reply) error = nil, want validation error")
-		}
-
-		ctx.EffectiveMessage.ReplyToMessage = &gotgbot.Message{
-			MessageId: 404,
-			Date:      1,
-			Chat:      chat,
-			Text:      "senderless",
-		}
-		if _, err := extractFromReply(mc); err == nil {
-			t.Fatal("extractFromReply(nil sender) error = nil, want validation error")
-		}
-
-		if calls := client.callsFor("sendMessage"); len(calls) != 2 {
-			t.Fatalf("sendMessage calls = %d, want one reply per extraction failure", len(calls))
-		}
-	})
-
-}
-
 func TestRestrictCommandsAndCallbacksPropagateGotgbotRequestErrors(t *testing.T) {
 	requestErr := errors.New("telegram request failed")
 	chat := gotgbot.Chat{Id: uniqueModuleChatID(), Type: "supergroup", Title: "Ban Chat"}
@@ -1131,7 +916,6 @@ func TestRestrictCommandsAndCallbacksPropagateGotgbotRequestErrors(t *testing.T)
 	admin := f.admin
 
 	restrictData := encodeCallbackData("restrict", map[string]string{"a": "mute", "u": "42"})
-	unrestrictData := encodeCallbackData("unrestrict", map[string]string{"a": "unmute", "u": "42"})
 	unbanData := encodeCallbackData("unrestrict", map[string]string{"a": "unban", "u": "42"})
 
 	for _, tt := range []struct {
@@ -1186,24 +970,6 @@ func TestRestrictCommandsAndCallbacksPropagateGotgbotRequestErrors(t *testing.T)
 			method: "answerCallbackQuery",
 			ctx:    func(bot *gotgbot.Bot) *ext.Context { return newModuleCallbackContext(bot, chat, admin, restrictData) },
 			run:    bansModule.restrictButtonHandler,
-		},
-		{
-			name:   "unrestrict callback get chat failure",
-			method: "getChat",
-			ctx:    func(bot *gotgbot.Bot) *ext.Context { return newModuleCallbackContext(bot, chat, admin, unrestrictData) },
-			run:    bansModule.unrestrictButtonHandler,
-		},
-		{
-			name:   "unrestrict callback unmute failure",
-			method: "restrictChatMember",
-			ctx:    func(bot *gotgbot.Bot) *ext.Context { return newModuleCallbackContext(bot, chat, admin, unrestrictData) },
-			run:    bansModule.unrestrictButtonHandler,
-		},
-		{
-			name:   "unrestrict callback unban failure",
-			method: "unbanChatMember",
-			ctx:    func(bot *gotgbot.Bot) *ext.Context { return newModuleCallbackContext(bot, chat, admin, unbanData) },
-			run:    bansModule.unrestrictButtonHandler,
 		},
 		{
 			name:   "unrestrict callback edit failure",

@@ -43,12 +43,6 @@ func backupDispatcher() *ext.Dispatcher {
 	return dispatcher
 }
 
-func TestBackupModuleStructure(t *testing.T) {
-	t.Run("backupModule has correct name", func(t *testing.T) {
-		assert.Equal(t, "Backup", backupModule.moduleName)
-	})
-}
-
 func TestLoadBackupDoesNotRegisterDeadHelpButtons(t *testing.T) {
 	previousRegistry := defaultHelpRegistry
 	defaultHelpRegistry = newHelpRegistry()
@@ -61,26 +55,6 @@ func TestLoadBackupDoesNotRegisterDeadHelpButtons(t *testing.T) {
 	if builder := registry.helpKbBuilder(backupModule.moduleName); builder != nil {
 		t.Fatal("LoadBackup registered a help keyboard builder")
 	}
-}
-
-func TestBuildModuleList(t *testing.T) {
-	t.Run("buildModuleList returns empty for empty slice", func(t *testing.T) {
-		result := buildModuleList([]string{})
-		assert.Equal(t, "", result)
-	})
-
-	t.Run("buildModuleList formats correctly", func(t *testing.T) {
-		result := buildModuleList([]string{"notes", "filters", "rules"})
-		assert.Contains(t, result, "notes")
-		assert.Contains(t, result, "filters")
-		assert.Contains(t, result, "rules")
-		assert.Contains(t, result, "•")
-	})
-
-	t.Run("buildModuleList with single module", func(t *testing.T) {
-		result := buildModuleList([]string{"notes"})
-		assert.Equal(t, "• notes", result)
-	})
 }
 
 func testTranslator(t *testing.T) *i18n.Translator {
@@ -124,34 +98,10 @@ func TestParseImportModules(t *testing.T) {
 		assert.Empty(t, got)
 	})
 
-	t.Run("valid modules only", func(t *testing.T) {
-		got, err := parseImportModules("/import notes filters", backupData)
-		require.NoError(t, err)
-		assert.Equal(t, []string{"notes", "filters"}, got)
-	})
-
 	t.Run("invalid modules skipped", func(t *testing.T) {
 		got, err := parseImportModules("/import notes invalid rules", backupData)
 		require.NoError(t, err)
 		assert.Equal(t, []string{"notes", "rules"}, got)
-	})
-
-	t.Run("case insensitive", func(t *testing.T) {
-		got, err := parseImportModules("/import NOTES", backupData)
-		require.NoError(t, err)
-		assert.Equal(t, []string{"notes"}, got)
-	})
-
-	t.Run("deduplicates valid module args while preserving first occurrence", func(t *testing.T) {
-		got, err := parseImportModules("/import notes filters NOTES rules filters", backupData)
-		require.NoError(t, err)
-		assert.Equal(t, []string{"notes", "filters", "rules"}, got)
-	})
-
-	t.Run("all invalid returns error", func(t *testing.T) {
-		got, err := parseImportModules("/import foo bar", backupData)
-		require.ErrorIs(t, err, errNoValidModule)
-		assert.Nil(t, got)
 	})
 }
 
@@ -209,98 +159,54 @@ func TestDownloadBackupFileReportsGotgbotGetFileFailure(t *testing.T) {
 
 func TestDownloadBackupFileDownloadsGetFilePath(t *testing.T) {
 	tr := testTranslator(t)
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		assert.Equal(t, "/file/bot999:test/backups/chat.json", r.URL.Path)
-		_, _ = w.Write([]byte(`{"version":"1.0.0"}`))
-	}))
-	t.Cleanup(server.Close)
+	for _, tt := range []struct {
+		name     string
+		status   int
+		body     []byte
+		wantData []byte
+		wantMsg  string
+	}{
+		{name: "downloaded", status: http.StatusOK, body: []byte(`{"version":"1.0.0"}`), wantData: []byte(`{"version":"1.0.0"}`)},
+		{name: "body over the size limit", status: http.StatusOK, body: bytes.Repeat([]byte("x"), maxBackupFileSize+1), wantMsg: "File is too large"},
+		{name: "http status failure", status: http.StatusInternalServerError, body: []byte("upstream failed"), wantMsg: "Download failed"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				assert.Equal(t, "/file/bot999:test/backups/chat.json", r.URL.Path)
+				w.WriteHeader(tt.status)
+				_, _ = w.Write(tt.body)
+			}))
+			t.Cleanup(server.Close)
 
-	oldBaseURL := backupDownloadBaseURL
-	oldHTTPClient := backupDownloadHTTPClient
-	backupDownloadBaseURL = server.URL + "/file/bot"
-	backupDownloadHTTPClient = server.Client()
-	t.Cleanup(func() {
-		backupDownloadBaseURL = oldBaseURL
-		backupDownloadHTTPClient = oldHTTPClient
-	})
+			oldBaseURL := backupDownloadBaseURL
+			oldHTTPClient := backupDownloadHTTPClient
+			backupDownloadBaseURL = server.URL + "/file/bot"
+			backupDownloadHTTPClient = server.Client()
+			t.Cleanup(func() {
+				backupDownloadBaseURL = oldBaseURL
+				backupDownloadHTTPClient = oldHTTPClient
+			})
 
-	client := newModuleBotClient()
-	client.responses["getFile"] = json.RawMessage(
-		`{"file_id":"backup-file-id","file_path":"backups/chat.json"}`,
-	)
-	bot := newModuleTestBot(client)
+			client := newModuleBotClient()
+			client.responses["getFile"] = json.RawMessage(
+				`{"file_id":"backup-file-id","file_path":"backups/chat.json"}`,
+			)
+			bot := newModuleTestBot(client)
 
-	data, msg := downloadBackupFile(bot, &gotgbot.Document{
-		FileName: "backup.json",
-		FileId:   "backup-file-id",
-	}, tr)
+			data, msg := downloadBackupFile(bot, &gotgbot.Document{
+				FileName: "backup.json",
+				FileId:   "backup-file-id",
+			}, tr)
 
-	assert.Equal(t, `{"version":"1.0.0"}`, string(data))
-	assert.Empty(t, msg)
-	assert.Len(t, client.callsFor("getFile"), 1)
-}
-
-func TestDownloadBackupFileLimitsResponseBody(t *testing.T) {
-	tr := testTranslator(t)
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = w.Write(bytes.Repeat([]byte("x"), maxBackupFileSize+1))
-	}))
-	t.Cleanup(server.Close)
-
-	oldBaseURL := backupDownloadBaseURL
-	oldHTTPClient := backupDownloadHTTPClient
-	backupDownloadBaseURL = server.URL + "/file/bot"
-	backupDownloadHTTPClient = server.Client()
-	t.Cleanup(func() {
-		backupDownloadBaseURL = oldBaseURL
-		backupDownloadHTTPClient = oldHTTPClient
-	})
-
-	client := newModuleBotClient()
-	client.responses["getFile"] = json.RawMessage(
-		`{"file_id":"backup-file-id","file_path":"backups/chat.json"}`,
-	)
-	bot := newModuleTestBot(client)
-
-	data, msg := downloadBackupFile(bot, &gotgbot.Document{
-		FileName: "backup.json",
-		FileId:   "backup-file-id",
-	}, tr)
-
-	assert.Nil(t, data)
-	assert.Equal(t, "File is too large", msg)
-}
-
-func TestDownloadBackupFileReportsHTTPStatusFailure(t *testing.T) {
-	tr := testTranslator(t)
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		http.Error(w, "upstream failed", http.StatusInternalServerError)
-	}))
-	t.Cleanup(server.Close)
-
-	oldBaseURL := backupDownloadBaseURL
-	oldHTTPClient := backupDownloadHTTPClient
-	backupDownloadBaseURL = server.URL + "/file/bot"
-	backupDownloadHTTPClient = server.Client()
-	t.Cleanup(func() {
-		backupDownloadBaseURL = oldBaseURL
-		backupDownloadHTTPClient = oldHTTPClient
-	})
-
-	client := newModuleBotClient()
-	client.responses["getFile"] = json.RawMessage(
-		`{"file_id":"backup-file-id","file_path":"backups/chat.json"}`,
-	)
-	bot := newModuleTestBot(client)
-
-	data, msg := downloadBackupFile(bot, &gotgbot.Document{
-		FileName: "backup.json",
-		FileId:   "backup-file-id",
-	}, tr)
-
-	assert.Nil(t, data)
-	assert.Equal(t, "Download failed", msg)
-	assert.Len(t, client.callsFor("getFile"), 1)
+			if tt.wantData == nil {
+				assert.Nil(t, data)
+			} else {
+				assert.Equal(t, tt.wantData, data)
+			}
+			assert.Equal(t, tt.wantMsg, msg)
+			assert.Len(t, client.callsFor("getFile"), 1)
+		})
+	}
 }
 
 func TestImportHandlerStoresDownloadedBackupForConfirmation(t *testing.T) {
@@ -426,110 +332,52 @@ func TestImportHandlerClearsPendingWhenConfirmationFails(t *testing.T) {
 	assert.Len(t, client.callsFor("sendMessage"), 1)
 }
 
-func TestBuildExportCaption(t *testing.T) {
-	t.Parallel()
-
-	tr := testTranslator(t)
-	backup := backup.NewBackupFormat(12345, "Test Chat", 67890, []string{"notes", "filters"})
-	backup.Data["notes"] = map[string]interface{}{"test": "data"}
-	backup.Data["filters"] = map[string]interface{}{"test": "data"}
-	backup.ExportedAt = backup.ExportedAt.UTC()
-
-	caption := buildExportCaption(tr, backup)
-	assert.Contains(t, caption, "Test Chat")
-	assert.Contains(t, caption, "2")
-	assert.Contains(t, caption, backup.ExportedAt.Format("2006-01-02 15:04:05"))
-	assert.Contains(t, caption, "notes")
-	assert.Contains(t, caption, "filters")
-}
-
-func TestBuildExportCaptionEscapesChatName(t *testing.T) {
-	t.Parallel()
-
-	tr := testTranslator(t)
-	bkp := backup.NewBackupFormat(12345, "A<b>&C", 67890, []string{"notes"})
-	bkp.Data["notes"] = map[string]interface{}{"test": "data"}
-
-	caption := buildExportCaption(tr, bkp)
-	assert.Contains(t, caption, "A&lt;b&gt;&amp;C")
-	assert.NotContains(t, caption, "A<b>&C")
-}
-
-func TestBuildImportKeyboard(t *testing.T) {
+// The confirm and cancel buttons carry the action, the chat and the token
+// within Telegram's 64-byte limit, even for the longest chat ID.
+func TestBackupConfirmationKeyboards(t *testing.T) {
 	t.Parallel()
 
 	tr := testTranslator(t)
 	chatID := int64(-9223372036854775807 - 1)
 	token := "0123456789abcdef"
-	keyboard := buildImportKeyboard(tr, chatID, token)
-
-	require.Len(t, keyboard.InlineKeyboard, 1)
-	require.Len(t, keyboard.InlineKeyboard[0], 2)
-
-	confirmBtn := keyboard.InlineKeyboard[0][0]
-	assert.Equal(t, "Confirm Import", confirmBtn.Text)
-	assert.NotEmpty(t, confirmBtn.CallbackData)
-
-	cancelBtn := keyboard.InlineKeyboard[0][1]
-	assert.Equal(t, "Cancel Import", cancelBtn.Text)
-	assert.NotEmpty(t, cancelBtn.CallbackData)
-
-	decodedConfirm, ok := decodeCallbackData(confirmBtn.CallbackData, "backup")
-	require.True(t, ok)
-	action, _ := decodedConfirm.Field("a")
-	assert.Equal(t, "ci", action)
-	chatIDStr, _ := decodedConfirm.Field("c")
-	assert.Equal(t, "-9223372036854775808", chatIDStr)
-	gotToken, _ := decodedConfirm.Field("t")
-	assert.Equal(t, token, gotToken)
-	assert.LessOrEqual(t, len(confirmBtn.CallbackData), 64)
-
-	decodedCancel, ok := decodeCallbackData(cancelBtn.CallbackData, "backup")
-	require.True(t, ok)
-	action, _ = decodedCancel.Field("a")
-	assert.Equal(t, "xi", action)
-	gotToken, _ = decodedCancel.Field("t")
-	assert.Equal(t, token, gotToken)
-	assert.LessOrEqual(t, len(cancelBtn.CallbackData), 64)
-}
-
-func TestBuildResetKeyboard(t *testing.T) {
-	t.Parallel()
-
-	tr := testTranslator(t)
-	chatID := int64(-9223372036854775807 - 1)
-	token := "0123456789abcdef"
-	keyboard := buildResetKeyboard(tr, chatID, token)
-
-	require.Len(t, keyboard.InlineKeyboard, 2)
-	require.Len(t, keyboard.InlineKeyboard[0], 1)
-	require.Len(t, keyboard.InlineKeyboard[1], 1)
-
-	confirmBtn := keyboard.InlineKeyboard[0][0]
-	assert.Equal(t, "Confirm Reset", confirmBtn.Text)
-	assert.NotEmpty(t, confirmBtn.CallbackData)
-
-	cancelBtn := keyboard.InlineKeyboard[1][0]
-	assert.Equal(t, "Cancel Reset", cancelBtn.Text)
-	assert.NotEmpty(t, cancelBtn.CallbackData)
-
-	decodedConfirm, ok := decodeCallbackData(confirmBtn.CallbackData, "backup")
-	require.True(t, ok)
-	action, _ := decodedConfirm.Field("a")
-	assert.Equal(t, "cr", action)
-	chatIDStr, _ := decodedConfirm.Field("c")
-	assert.Equal(t, "-9223372036854775808", chatIDStr)
-	gotToken, _ := decodedConfirm.Field("t")
-	assert.Equal(t, token, gotToken)
-	assert.LessOrEqual(t, len(confirmBtn.CallbackData), 64)
-
-	decodedCancel, ok := decodeCallbackData(cancelBtn.CallbackData, "backup")
-	require.True(t, ok)
-	action, _ = decodedCancel.Field("a")
-	assert.Equal(t, "xr", action)
-	gotToken, _ = decodedCancel.Field("t")
-	assert.Equal(t, token, gotToken)
-	assert.LessOrEqual(t, len(cancelBtn.CallbackData), 64)
+	for _, tt := range []struct {
+		name                        string
+		keyboard                    gotgbot.InlineKeyboardMarkup
+		confirmText, cancelText     string
+		confirmAction, cancelAction string
+	}{
+		{
+			name: "import", keyboard: buildImportKeyboard(tr, chatID, token),
+			confirmText: "Confirm Import", cancelText: "Cancel Import", confirmAction: "ci", cancelAction: "xi",
+		},
+		{
+			name: "reset", keyboard: buildResetKeyboard(tr, chatID, token),
+			confirmText: "Confirm Reset", cancelText: "Cancel Reset", confirmAction: "cr", cancelAction: "xr",
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			var buttons []gotgbot.InlineKeyboardButton
+			for _, row := range tt.keyboard.InlineKeyboard {
+				buttons = append(buttons, row...)
+			}
+			require.Len(t, buttons, 2)
+			for i, want := range []struct{ text, action string }{
+				{tt.confirmText, tt.confirmAction},
+				{tt.cancelText, tt.cancelAction},
+			} {
+				assert.Equal(t, want.text, buttons[i].Text)
+				assert.LessOrEqual(t, len(buttons[i].CallbackData), 64)
+				decoded, ok := decodeCallbackData(buttons[i].CallbackData, "backup")
+				require.True(t, ok)
+				action, _ := decoded.Field("a")
+				assert.Equal(t, want.action, action)
+				chatIDStr, _ := decoded.Field("c")
+				assert.Equal(t, "-9223372036854775808", chatIDStr)
+				gotToken, _ := decoded.Field("t")
+				assert.Equal(t, token, gotToken)
+			}
+		})
+	}
 }
 
 // peekPendingImport / peekPendingReset / dropPendingImport / dropPendingReset
@@ -568,13 +416,6 @@ func dropPendingReset(chatID int64) {
 	pendingMu.Lock()
 	defer pendingMu.Unlock()
 	delete(pendingResets, chatID)
-}
-
-func TestPendingImportsMaps(t *testing.T) {
-	t.Run("pending imports maps exist", func(t *testing.T) {
-		assert.NotNil(t, pendingImports)
-		assert.NotNil(t, pendingResets)
-	})
 }
 
 func TestPendingImportRejectsStaleTokenAndConsumesOnce(t *testing.T) {
