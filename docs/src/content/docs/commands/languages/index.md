@@ -20,21 +20,19 @@ You can help us bring bot to more languages by helping on [Crowdin](https://crow
 
 Language preferences are cached for performance and stored separately for users and groups.
 
+<!-- generated:commands Languages (make generate-docs writes this block) -->
 
-## Module Aliases
+## Commands
 
-> These are help-menu module names, not command aliases.
+| Command | What it does | Who can use it | Bot needs | Group in PM | Disableable |
+|---|---|---|---|---|---|
+| `/lang` | change the bot language for you or the group | Everyone | — | ❌ | ❌ |
 
-This module can be accessed using the following aliases:
+**Group in PM**: in a private chat with the bot, the command takes the group as its first argument. **Disableable**: admins can turn the command off for members with `/disable`.
 
-- `language`
-- `lang`
+`/help` also finds this module as: `language`, `lang`.
 
-## Available Commands
-
-| Command | Description | Disableable |
-|---------|-------------|-------------|
-| `/lang` | Change bot language for yourself or your group | No |
+<!-- /generated:commands -->
 
 ## Usage Examples
 

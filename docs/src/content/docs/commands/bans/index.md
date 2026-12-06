@@ -31,70 +31,46 @@ Ban/kick users from your chat, and unban them later on if they're behaving thems
 × /restrict: Shows an InlineKeyboard to choose options from kick, ban and mute
 × /unrestrict: Shows an InlineKeyboard to choose options from unmute and unban.
 
-## Module Aliases
+<!-- generated:commands Bans (make generate-docs writes this block) -->
 
-> These are help-menu module names, not command aliases.
+## Commands
 
-This module can be accessed using the following aliases:
+| Command | What it does | Who can use it | Bot needs | Group in PM | Disableable |
+|---|---|---|---|---|---|
+| `/ban` | ban a user | Admins with Ban Users | Ban Users | ✅ | ❌ |
+| `/sban` | ban silently and delete your command | Admins with Ban Users and Delete Messages | Ban Users, Delete Messages | ✅ | ❌ |
+| `/dban` | ban and delete the replied message | Admins with Ban Users and Delete Messages | Ban Users, Delete Messages | ❌ | ❌ |
+| `/tban` | ban for a time (m/h/d/w) | Admins with Ban Users | Ban Users | ✅ | ❌ |
+| `/unban` | unban a user | Admins with Ban Users | Ban Users | ✅ | ❌ |
+| `/kick` | kick a user | Admins with Ban Users | Ban Users | ✅ | ❌ |
+| `/skick` | kick silently and delete your command | Admins with Ban Users and Delete Messages | Ban Users, Delete Messages | ✅ | ❌ |
+| `/dkick` | kick and delete the replied message | Admins with Ban Users and Delete Messages | Ban Users, Delete Messages | ❌ | ❌ |
+| `/kickme` | kick yourself | Everyone | Ban Users | ❌ | ✅ |
+| `/banme` | ban yourself | Everyone | Ban Users | ❌ | ✅ |
+| `/restrict` | pick kick, ban or mute from buttons | Admins with Ban Users | Ban Users | ✅ | ❌ |
+| `/unrestrict` | pick unmute or unban from buttons | Admins with Ban Users | Ban Users | ✅ | ❌ |
+| `/unbanall` | unban all known users (owner only) | Group owner | Ban Users | ✅ | ❌ |
+| `/baninfo` | show a user's ban record | Admins with Ban Users | — | ✅ | ❌ |
+| `/banlist` | list the open bans | Admins with Ban Users | — | ✅ | ❌ |
 
-- `ban`
-- `kick`
-- `dkick`
-- `restrict`
-- `kickme`
-- `unrestrict`
-- `sban`
-- `dban`
-- `tban`
-- `unban`
-- `skick`
-- `banme`
-- `unbanall`
-- `baninfo`
-- `banlist`
+**Group in PM**: in a private chat with the bot, the command takes the group as its first argument. **Disableable**: admins can turn the command off for members with `/disable`.
 
-## Available Commands
+### Examples
 
-| Command | Description | Disableable |
-|---------|-------------|-------------|
-| `/ban` | Ban a user | ❌ |
-| `/baninfo` | Show the ban the bot recorded for a user | ❌ |
-| `/banlist` | List the open bans the bot recorded, 10 per page, with an optional search | ❌ |
-| `/banme` | Ban yourself from the group | ✅ |
-| `/dban` | Ban a user and delete the replied message | ❌ |
-| `/dkick` | Kick a user and delete the replied message | ❌ |
-| `/kick` | Kick a user from the group | ❌ |
-| `/kickme` | Kick yourself from the group | ✅ |
-| `/restrict` | Show restriction options menu | ❌ |
-| `/sban` | Ban a user silently and delete your command | ❌ |
-| `/skick` | Kick a user silently and delete your command | ❌ |
-| `/tban` | Temporarily ban a user for a specified duration | ❌ |
-| `/unban` | Unban a user | ❌ |
-| `/unbanall` | Unban every known user in the chat (owner only, asks for confirmation) | ❌ |
-| `/unrestrict` | Show unrestriction options menu | ❌ |
-
-## Usage Examples
-
-### Basic Usage
-
-```
-/ban
-/dban
-/dkick
+```text
+/ban @username spam
+/sban @username
+/tban @username 1d spam
+/unban @username
+/kick @username
+/skick @username
+/restrict @username
+/unrestrict @username
+/unbanall "My Group"
+/baninfo @username
+/banlist spam
 ```
 
-For detailed command usage, refer to the commands table above.
+`/help` also finds this module as: `ban`, `kick`, `dkick`, `restrict`, `kickme`, `unrestrict`, `sban`, `dban`, `tban`, `unban`, `skick`, `banme`, `unbanall`, `baninfo`, `banlist`.
 
-## Required Permissions
-
-Most commands in this module require **admin permissions** in the group.
-
-- `/unbanall` — Requires the **chat owner**.
-- `/baninfo`, `/banlist` — Require an admin who can ban users; the bot needs no right of its own.
-- `/kickme`, `/banme` — Available to everyone (disableable).
-
-**Bot Permissions Required:**
-
-- Delete messages
-- Ban users
-- Restrict users
+<!-- /generated:commands -->

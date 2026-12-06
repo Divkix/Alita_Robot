@@ -47,50 +47,32 @@ This works without `/connect` and, when you are connected, shows the named group
 - `/rules`: Available to all users (disableable), but **bot must be admin** in the chat; in PM it needs the group as its first argument or a group connected with `/connect`. A disabled target group's rules stay silent for members in PM too; admins can still read them.
 - All other commands (`/setrules`, `/resetrules`, `/privaterules`, `/rulesbtn`, `/resetrulesbtn`, etc.): Require both you and the bot to be admins in the target group, with the bot's admin status checked first. In PM, name the group as the first argument or use the connected group.
 
+<!-- generated:commands Rules (make generate-docs writes this block) -->
 
-## Module Aliases
+## Commands
 
-> These are help-menu module names, not command aliases.
+| Command | What it does | Who can use it | Bot needs | Group in PM | Disableable |
+|---|---|---|---|---|---|
+| `/rules` | show the rules | Everyone | Admin | ✅ | ✅ |
+| `/setrules` | set the rules | Admins | Admin | ✅ | ❌ |
+| `/resetrules`, `/clearrules` | reset the rules | Admins | Admin | ✅ | ❌ |
+| `/privaterules` | send the rules in PM | Admins | Admin | ✅ | ❌ |
+| `/rulesbtn`, `/rulesbutton` | set the rules button text | Admins | Admin | ✅ | ❌ |
+| `/resetrulesbutton`, `/clearrulesbutton`, `/clearrulesbtn`, `/resetrulesbtn` | reset the rules button text | Admins | Admin | ✅ | ❌ |
 
-This module can be accessed using the following aliases:
+**Group in PM**: in a private chat with the bot, the command takes the group as its first argument. **Disableable**: admins can turn the command off for members with `/disable`.
 
-- `rule`
+### Examples
 
-## Available Commands
-
-| Command | Description | Disableable |
-|---------|-------------|-------------|
-| `/resetrules` | Clear all group rules (sets empty string) | ❌ |
-| `/clearrules` | Alias of `/resetrules` — clears all group rules | ❌ |
-| `/clearrulesbtn` | Alias of `/resetrulesbtn` — reset button text to default | ❌ |
-| `/clearrulesbutton` | Alias of `/resetrulesbtn` — reset button text to default | ❌ |
-| `/privaterules` | Toggle sending rules in private messages (admin required) | ❌ |
-| `/resetrulesbtn` | Reset rules button text to default | ❌ |
-| `/resetrulesbutton` | Alias of `/resetrulesbtn` — reset button text to default | ❌ |
-| `/rules` | Show group rules | ✅ |
-| `/rulesbtn` | Set custom button text for private rules link | ❌ |
-| `/rulesbutton` | Alias of `/rulesbtn` — set custom button text for private rules link | ❌ |
-| `/setrules` | Set group rules | ❌ |
-
-## Usage Examples
-
-### Basic Usage
-
-```
-/clearrules
-/clearrulesbtn
-/clearrulesbutton
+```text
+/rules "My Group"
+/setrules @mygroup Be kind to each other.
+/resetrules "My Group"
+/privaterules @mygroup on
+/rulesbtn @mygroup Read the rules
+/resetrulesbutton "My Group"
 ```
 
-For detailed command usage, refer to the commands table above.
+`/help` also finds this module as: `rule`.
 
-## Required Permissions
-
-| Command | Permissions |
-|---------|-------------|
-| `/rules` | Any user (disableable) — **bot must be admin**; in PM needs the group as the first argument (`/rules @group` or `/rules -100…`) or a `/connect`ed group |
-| `/setrules` | Both you and the bot must be admins in the target group |
-| `/resetrules`, `/clearrules` | Both you and the bot must be admins in the target group |
-| `/privaterules` | Both you and the bot must be admins in the target group |
-| `/rulesbtn`, `/rulesbutton` | Both you and the bot must be admins in the target group |
-| `/resetrulesbtn`, `/resetrulesbutton`, `/clearrulesbtn`, `/clearrulesbutton` | Both you and the bot must be admins in the target group |
+<!-- /generated:commands -->

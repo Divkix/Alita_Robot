@@ -42,80 +42,48 @@ Federations share a ban list across groups you own.
 - `/chatfed`: Show this group's federation (groups only).
 - `/myfeds`: List the federations you own or admin.
 
+<!-- generated:commands Federations (make generate-docs writes this block) -->
 
-## Module Aliases
+## Commands
 
-This module can be accessed using the following aliases:
+| Command | What it does | Who can use it | Bot needs | Group in PM | Disableable |
+|---|---|---|---|---|---|
+| `/newfed` | create a federation | Everyone | — | ❌ | ❌ |
+| `/renamefed` | rename your federation | Everyone | — | ❌ | ❌ |
+| `/delfed` | delete your federation | Federation owner | — | ❌ | ❌ |
+| `/fedinfo` | show federation info | Everyone | — | ❌ | ✅ |
+| `/fedadmins` | list federation admins | Everyone | — | ❌ | ✅ |
+| `/fedpromote` | make a user a federation admin | Federation owner | — | ❌ | ❌ |
+| `/feddemote` | remove a federation admin | Federation owner | — | ❌ | ❌ |
+| `/feddemoteme` | step down as federation admin | Everyone | — | ❌ | ❌ |
+| `/joinfed` | join this chat to a federation | Group owner | — | ❌ | ❌ |
+| `/leavefed` | leave the federation | Group owner | — | ❌ | ❌ |
+| `/chatfed` | show this chat's federation | Everyone | — | ❌ | ✅ |
+| `/myfeds` | list your federations | Everyone | — | ❌ | ❌ |
+| `/fban` | ban a user across the federation | Federation owner and admins | — | ❌ | ❌ |
+| `/unfban`, `/funban` | lift a federation ban | Federation owner and admins | — | ❌ | ❌ |
+| `/fedstat`, `/fbanstat` | check a user's federation bans | Everyone | — | ❌ | ✅ |
+| `/fedreason` | require a reason for fbans | Federation owner | — | ❌ | ❌ |
+| `/fednotif` | notify the owner of fbans in PM | Federation owner | — | ❌ | ❌ |
+| `/quietfed` | hide passive fban notices in this chat | Admins | — | ❌ | ❌ |
+| `/subfed` | subscribe to another federation's bans | Federation owner | — | ❌ | ❌ |
+| `/unsubfed` | unsubscribe from a federation | Federation owner | — | ❌ | ❌ |
+| `/fedsubs` | list subscribed federations | Federation owner | — | ❌ | ✅ |
+| `/fbanlist` | export the fban list | Federation owner | — | ❌ | ❌ |
+| `/importfbans` | import fbans from a replied file | Federation owner | — | ❌ | ❌ |
+| `/setfedlog` | set the federation log chat | Federation owner | — | ❌ | ❌ |
+| `/unsetfedlog` | remove the federation log chat | Federation owner | — | ❌ | ❌ |
 
-- `fed`
-- `feds`
-- `fban`
-- `unfban`
-- `newfed`
-- `joinfed`
+**Group in PM**: in a private chat with the bot, the command takes the group as its first argument. **Disableable**: admins can turn the command off for members with `/disable`.
 
-## Available Commands
+`/help` also finds this module as: `fed`, `feds`, `fban`, `unfban`, `newfed`, `joinfed`.
 
-| Command | Description | Disableable |
-|---------|-------------|-------------|
-| `/chatfed` | Show this group's federation (groups only). | ✅ |
-| `/delfed` | Delete your federation (confirm). | ❌ |
-| `/fban` | Ban a user across the federation (in a fed group; the owner can also use it in PM). | ❌ |
-| `/fbanlist` | Export fbans. | ❌ |
-| `/fbanstat` | Check a user's fbans (yours by default); with a fed_id, show that ban's reason. (Aliases: `fedstat, fbanstat`) | ✅ |
-| `/fedadmins` | List a federation's admins. | ✅ |
-| `/feddemote` | Promote or demote a federation admin (reply, ID or @username). | ❌ |
-| `/feddemoteme` | Step down as a federation admin. | ❌ |
-| `/fedinfo` | Show federation info. | ✅ |
-| `/fednotif` | PM the owner on fbans. | ❌ |
-| `/fedpromote` | Promote or demote a federation admin (reply, ID or @username). | ❌ |
-| `/fedreason` | Require a reason for fbans. | ❌ |
-| `/fedstat` | Check a user's fbans (yours by default); with a fed_id, show that ban's reason. (Aliases: `fedstat, fbanstat`) | ✅ |
-| `/fedsubs` | List the federations yours subscribes to. | ✅ |
-| `/funban` | Lift a federation ban. (Aliases: `unfban, funban`) | ❌ |
-| `/importfbans` | Import from a replied CSV/JSON file. | ❌ |
-| `/joinfed` | Join this chat to a federation. | ❌ |
-| `/leavefed` | Leave the federation. | ❌ |
-| `/myfeds` | List the federations you own or admin. | ❌ |
-| `/newfed` | Create a federation (one per user). | ❌ |
-| `/quietfed` | Suppress passive fban notices. | ❌ |
-| `/renamefed` | Rename your federation. | ❌ |
-| `/setfedlog` | Make this group your federation's log chat. | ❌ |
-| `/subfed` | Subscribe to or unsubscribe from another federation's bans (max 5). | ❌ |
-| `/unfban` | Lift a federation ban. (Aliases: `unfban, funban`) | ❌ |
-| `/unsetfedlog` | Clear the federation log chat. | ❌ |
-| `/unsubfed` | Subscribe to or unsubscribe from another federation's bans (max 5). | ❌ |
-
-## Usage Examples
-
-### Basic Usage
-
-```text
-/chatfed
-/delfed
-/fban
-```
-
-For detailed command usage, refer to the commands table above.
+<!-- /generated:commands -->
 
 ## Required Permissions
 
-**Fed owner:**
-- `/delfed` (in PM), `/renamefed`, `/fedpromote`, `/feddemote`, `/fedreason`, `/fednotif`, `/subfed`, `/unsubfed`, `/fedsubs`, `/setfedlog`, `/unsetfedlog`, `/fbanlist`, `/importfbans`
-
-**Fed admins:**
-- `/fban`, `/unfban`, `/funban` in a member group (in PM they act on the fed you own), `/feddemoteme`
-
-**Group creator:**
-- `/joinfed`, `/leavefed`
-
-**Group admins:**
-- `/quietfed`
-
-**Anyone:**
-- `/newfed` (in PM, one federation per user), `/fedstat`, `/fbanstat`, `/fedinfo`, `/fedadmins`, `/chatfed`, `/myfeds`
+- `/newfed` works in PM, one federation per user; `/renamefed` renames the federation you own.
+- `/fban`, `/unfban` and `/funban` in a member group act on its federation; in PM they act on the federation you own.
 
 **Bot Requirements:**
 - Ban users in every member chat, to enforce fbans
-
-

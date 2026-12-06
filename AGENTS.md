@@ -27,7 +27,7 @@ make test                 # the only valid full run: tags, race, skip gate
 make lint                 # golangci-lint v2 over the whole tree (.golangci.yml); CI also gates new code on dupl/gocyclo
 make nilaway              # nil-panic analysis; no suppression comments exist, so make the nil flow explicit
 make check-translations   # missing locale keys and values copied from en.yml
-make generate-docs        # after changing en.yml help/*_docs, config.yml alt_names, or command/lock tables
+make generate-docs        # after changing a command descriptor, en.yml *_extend_msg, config.yml examples/alt_names, or lock types
 make check-formal         # TLC on formal/ (Docker)
 make bump-version TAG=vX.Y.Z   # the only way to change version strings
 go test -tags testtools -race -count=1 -run '^TestName$' ./alita/db/warns   # one test

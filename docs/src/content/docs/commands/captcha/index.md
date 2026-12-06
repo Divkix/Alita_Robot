@@ -75,20 +75,37 @@ request is processed, and only if another admin has not already contacted them.
 The bot needs the **Invite users** permission to receive, approve and decline
 requests. Join-request verification does not require restricting members.
 
+<!-- generated:commands Captcha (make generate-docs writes this block) -->
 
+## Commands
 
-## Available Commands
+| Command | What it does | Who can use it | Bot needs | Group in PM | Disableable |
+|---|---|---|---|---|---|
+| `/captcha` | turn captcha for new members on or off | Admins | Admin | ✅ | ❌ |
+| `/captchajoin` | turn private captcha for join requests on or off | Admins | — | ✅ | ❌ |
+| `/captchamode` | captcha type: math or text | Admins | — | ✅ | ❌ |
+| `/captchatime` | minutes to solve the captcha | Admins | — | ✅ | ❌ |
+| `/captchaaction` | action on failure: kick, ban or mute | Admins | — | ✅ | ❌ |
+| `/captchamaxattempts` | attempts allowed per captcha | Admins | Admin | ✅ | ❌ |
+| `/captchapending` | show a pending user's stored messages | Admins | — | ✅ | ❌ |
+| `/captchaclear` | clear a pending user's stored messages | Admins | — | ✅ | ❌ |
 
-| Command | Description | Disableable |
-|---------|-------------|-------------|
-| `/captcha` | Toggle captcha verification for new members | ❌ |
-| `/captchaaction` | Set action for failed captcha attempts | ❌ |
-| `/captchaclear` | Clear pending captcha messages | ❌ |
-| `/captchajoin` | Toggle private captcha for join requests; no argument shows its state | ❌ |
-| `/captchamaxattempts` | Set maximum captcha verification attempts (1-3, default 2) | ❌ |
-| `/captchamode` | Set captcha verification mode | ❌ |
-| `/captchapending` | View a pending user's stored messages | ❌ |
-| `/captchatime` | Set time limit for captcha verification | ❌ |
+**Group in PM**: in a private chat with the bot, the command takes the group as its first argument. **Disableable**: admins can turn the command off for members with `/disable`.
+
+### Examples
+
+```text
+/captcha @mygroup on
+/captchajoin @mygroup on
+/captchamode @mygroup text
+/captchatime @mygroup 5
+/captchaaction @mygroup mute
+/captchamaxattempts @mygroup 3
+/captchapending -1001234567890 @username
+/captchaclear -1001234567890 @username
+```
+
+<!-- /generated:commands -->
 
 ## Usage Examples
 
@@ -102,14 +119,6 @@ requests. Join-request verification does not require restricting members.
 ```
 
 For detailed command usage, refer to the commands table above.
-
-## Module Aliases
-
-> These are help-menu module names, not command aliases.
-
-This module can be accessed using the following aliases:
-
-- `captcha`
 
 ## Required Permissions
 

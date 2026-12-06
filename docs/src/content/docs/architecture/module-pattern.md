@@ -300,7 +300,7 @@ Priority determines load order (lower numbers load first). Place your module at 
 
 ### Step 6: Regenerate Docs and Validate
 
-Run `make generate-docs` (the command pages are generated from `locales/en.yml`), then `make check-translations`, `make check-docs`, `make test` and `make lint`.
+Run `make generate-docs` (it rewrites the command tables of the module pages from your `CommandDescriptor`s and `locales/en.yml`), then `make check-translations`, `make check-docs`, `make test` and `make lint`.
 
 ## Permission Check Functions
 

@@ -38,46 +38,36 @@ The following commands work when connected to a chat via `/connect`:
 - `/antichannelpin`
 - `/cleanlinked`
 
+<!-- generated:commands Pins (make generate-docs writes this block) -->
 
-## Module Aliases
+## Commands
 
-> These are help-menu module names, not command aliases.
+| Command | What it does | Who can use it | Bot needs | Group in PM | Disableable |
+|---|---|---|---|---|---|
+| `/pin` | pin the replied message | Admins with Pin Messages | Pin Messages | ❌ | ❌ |
+| `/unpin` | unpin a message | Admins with Pin Messages | Pin Messages | ❌ | ❌ |
+| `/unpinall` | unpin all messages | Admins with Pin Messages | Pin Messages | ❌ | ❌ |
+| `/pinned` | show the pinned message | Everyone | Admin | ❌ | ❌ |
+| `/permapin` | pin a custom message from the bot | Admins with Pin Messages | Pin Messages | ❌ | ❌ |
+| `/antichannelpin` | stop auto-pins from the linked channel | Admins | Admin | ✅ | ❌ |
+| `/cleanlinked` | delete linked channel posts | Admins | Admin | ✅ | ❌ |
 
-This module can be accessed using the following aliases:
+**Group in PM**: in a private chat with the bot, the command takes the group as its first argument. **Disableable**: admins can turn the command off for members with `/disable`.
 
-- `antichannelpin`
-- `cleanlinked`
-- `pins`
+### Examples
 
-## Available Commands
-
-| Command | Description | Disableable |
-|---------|-------------|-------------|
-| `/antichannelpin` | Toggle automatic unpinning of channel posts | ❌ |
-| `/cleanlinked` | Toggle deletion of linked channel messages | ❌ |
-| `/permapin` | Send a custom message (or a copy of the replied message) from the bot and pin it | ❌ |
-| `/pin` | Pin the replied message | ❌ |
-| `/pinned` | Get the current pinned message | ❌ |
-| `/unpin` | Unpin the current pinned message | ❌ |
-| `/unpinall` | Unpin all pinned messages | ❌ |
-
-## Usage Examples
-
-### Basic Usage
-
-```
-/antichannelpin
-/cleanlinked
-/permapin
+```text
+/antichannelpin @mygroup on
+/cleanlinked @mygroup on
 ```
 
-For detailed command usage, refer to the commands table above.
+`/help` also finds this module as: `antichannelpin`, `cleanlinked`, `pins`.
+
+<!-- /generated:commands -->
 
 ## Required Permissions
 
-- `/pin`, `/permapin`, `/unpin`, `/unpinall` — Require admin with **Pin Messages** permission
-- `/antichannelpin`, `/cleanlinked` — Require both you and the bot to be group admins, with the bot's admin status checked first. This also applies from PM for a named or connected group. Neither needs **Pin Messages** permission to change the setting; `/cleanlinked` needs the bot's **Delete Messages** permission to delete linked-channel posts, otherwise those posts are left in place.
-- `/pinned` — Any user can use, but **bot must be admin** to fetch pinned message
+`/antichannelpin` and `/cleanlinked` check the bot's admin status before yours, also from PM. Neither needs **Pin Messages** to change the setting; `/cleanlinked` needs the bot's **Delete Messages** permission to delete linked-channel posts, otherwise those posts are left in place.
 
 ## Technical Notes
 

@@ -15,7 +15,25 @@ chooses.
 It is off in every chat until an admin turns it on, and Shared bans is off
 until the chat opts in with `/spamdb db shared on`.
 
+<!-- generated:commands SpamDB (make generate-docs writes this block) -->
+
 ## Commands
+
+| Command | What it does | Who can use it | Bot needs | Group in PM | Disableable |
+|---|---|---|---|---|---|
+| `/spamdb` | show or toggle the spam database join check, choose its databases, or set its action | Admins | — | ✅ | ✅ |
+
+**Group in PM**: in a private chat with the bot, the command takes the group as its first argument. **Disableable**: admins can turn the command off for members with `/disable`.
+
+### Examples
+
+```text
+/spamdb @mygroup action mute
+```
+
+<!-- /generated:commands -->
+
+## Options
 
 | Command | Description | Disableable |
 |---------|-------------|-------------|
@@ -118,10 +136,6 @@ with the start of the body so an API change shows up in the logs. A failing
 shared lookup is treated the same way: logged and not listed.
 
 ## Required Permissions
-
-| Command | Permissions |
-|---------|-------------|
-| `/spamdb` and all its options | Admin only — requires `IsUserAdmin` |
 
 Enabling is refused, with a message explaining why, when the bot operator has
 switched the check off. Switching Shared bans on is refused the same way while

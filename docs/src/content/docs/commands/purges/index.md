@@ -32,24 +32,22 @@ This is useful when you can't easily scroll to the starting point or need to ver
 - **Message age limit:** Messages older than 48 hours may not be deletable (Telegram API restriction)
 - **Permissions required:** Both the user and the bot must have "Delete Messages" permission
 
+<!-- generated:commands Purges (make generate-docs writes this block) -->
 
-## Module Aliases
+## Commands
 
-> These are help-menu module names, not command aliases.
+| Command | What it does | Who can use it | Bot needs | Group in PM | Disableable |
+|---|---|---|---|---|---|
+| `/del` | delete the replied message | Admins with Delete Messages | Delete Messages | ❌ | ❌ |
+| `/purge` | delete everything from the replied message on | Admins with Delete Messages | Delete Messages | ❌ | ❌ |
+| `/purgefrom` | mark where a range delete starts | Admins with Delete Messages | Delete Messages | ❌ | ❌ |
+| `/purgeto` | delete up to the replied message | Admins with Delete Messages | Delete Messages | ❌ | ❌ |
 
-This module can be accessed using the following aliases:
+**Group in PM**: in a private chat with the bot, the command takes the group as its first argument. **Disableable**: admins can turn the command off for members with `/disable`.
 
-- `purge`
-- `del`
+`/help` also finds this module as: `purge`, `del`.
 
-## Available Commands
-
-| Command | Description | Disableable |
-|---------|-------------|-------------|
-| `/del` | Delete the replied message | ❌ |
-| `/purge` | Purge messages from replied message to current, with an optional reason | ❌ |
-| `/purgefrom` | Mark start point for a purge range | ❌ |
-| `/purgeto` | Purge messages from marked start to this message, with an optional reason | ❌ |
+<!-- /generated:commands -->
 
 ## Usage Examples
 
@@ -63,14 +61,6 @@ This module can be accessed using the following aliases:
 ```
 
 For detailed command usage, refer to the commands table above.
-
-## Required Permissions
-
-All commands in this module require **admin permissions** with **Delete Messages** in the group, for both the user and the bot (the group creator always passes the user check).
-
-**Bot Permissions Required:**
-
-- Admin with Delete messages
 
 ## Technical Notes
 

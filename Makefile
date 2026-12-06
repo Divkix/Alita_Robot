@@ -1,4 +1,4 @@
-.PHONY: run tidy vendor build bump-version lint nilaway test test-postgres-integrity check-translations check-formal check-duplicates psql-migrate psql-status psql-reset generate-docs check-docs inventory docs-dev validate-db backup-db
+.PHONY: run tidy vendor build bump-version lint nilaway test test-postgres-integrity check-translations check-formal check-duplicates psql-migrate psql-status psql-reset generate-docs check-docs docs-dev validate-db backup-db
 
 GO_CMD = go
 GORELEASER_CMD = goreleaser
@@ -113,51 +113,16 @@ psql-reset:
 	@echo "✅ Database reset complete"
 
 # Documentation Targets
+# The generator loads every module, so it runs without the bot's settings:
+# DATABASE_URL would make alita/db connect, BOT_TOKEN would load the bot's
+# config and start telemetry.
+DOCS_GEN = cd scripts/generate_docs && DATABASE_URL= BOT_TOKEN= $(GO_CMD) run .
+
 generate-docs:
-	@echo "📚 Generating documentation..."
-	@cd scripts/generate_docs && $(GO_CMD) run .
-	@echo "✅ Documentation generated in docs/src/content/docs/"
+	@$(DOCS_GEN)
 
 check-docs:
-	@echo "🔍 Checking docs generation for drift..."
-	@set -e; \
-	TMP=$$(mktemp -d "$${TMPDIR:-/tmp}/alita-docs-check.XXXXXX"); \
-	trap 'rm -rf "$$TMP"' EXIT; \
-	ROOT=$$(pwd); \
-	echo "  Generating docs into a fresh tree and checking hand-written coverage..."; \
-	cd scripts/generate_docs && $(GO_CMD) run . -output "$$TMP" -check-command-coverage >/dev/null; \
-	cd "$$ROOT"; \
-	echo "  Comparing every generated file against docs/src/content/docs..."; \
-	files=$$(cd "$$TMP" && find . -type f | sort); \
-	if [ -z "$$files" ]; then \
-		echo "❌ Generator wrote no files."; \
-		exit 1; \
-	fi; \
-	count=$$(printf '%s\n' "$$files" | wc -l | tr -d ' '); \
-	drift=0; \
-	for f in $$files; do \
-		rel=$${f#./}; \
-		target="docs/src/content/docs/$$rel"; \
-		if [ ! -f "$$target" ]; then \
-			echo "  ❌ generated but missing in docs: $$target"; \
-			drift=1; \
-		elif ! cmp -s "$$TMP/$$rel" "$$target"; then \
-			echo "  ❌ differs: $$target"; \
-			drift=1; \
-		fi; \
-	done; \
-	if [ "$$drift" -ne 0 ]; then \
-		echo ""; \
-		echo "❌ Docs drift detected across $$count generated file(s)."; \
-		echo "   Run 'make generate-docs' to refresh non-allowlisted pages, then rerun make check-docs."; \
-		exit 1; \
-	fi; \
-	echo "✅ No drift detected — $$count generated file(s) match docs."
-
-inventory:
-	@echo "Generating canonical command inventory..."
-	@cd scripts/generate_docs && $(GO_CMD) run . -inventory
-	@echo "Inventory written to .planning/INVENTORY.json and .planning/INVENTORY.md"
+	@$(DOCS_GEN) -check
 
 docs-dev:
 	@echo "🚀 Starting Blume dev server..."

@@ -36,55 +36,49 @@ When the group requires admin approval to join and `/autoapprove` is off, the bo
 
 After an admin acts, the message is edited to show the result (or that the request was already handled or withdrawn). With Redis available, a repeat request from the same user within 5 minutes is not posted again. When `/autoapprove` is on, requests are approved immediately and no message is posted.
 
+<!-- generated:commands Greetings (make generate-docs writes this block) -->
 
-## Module Aliases
+## Commands
 
-> These are help-menu module names, not command aliases.
+| Command | What it does | Who can use it | Bot needs | Group in PM | Disableable |
+|---|---|---|---|---|---|
+| `/welcome` | show the welcome message or turn it on or off | Admins | — | ✅ | ❌ |
+| `/setwelcome` | set the welcome message | Admins with Change Group Info | — | ✅ | ❌ |
+| `/resetwelcome` | reset the welcome message | Admins with Change Group Info | — | ✅ | ❌ |
+| `/goodbye` | show the goodbye message or turn it on or off | Admins | — | ✅ | ❌ |
+| `/setgoodbye` | set the goodbye message | Admins with Change Group Info | — | ✅ | ❌ |
+| `/resetgoodbye` | reset the goodbye message | Admins with Change Group Info | — | ✅ | ❌ |
+| `/cleanwelcome` | delete the previous welcome message | Admins with Change Group Info | — | ✅ | ❌ |
+| `/cleangoodbye` | delete the previous goodbye message | Admins with Change Group Info | — | ✅ | ❌ |
+| `/cleanservice` | delete join and leave service messages | Admins with Change Group Info | Admin | ✅ | ❌ |
+| `/autoapprove` | auto-approve join requests | Admins with Change Group Info | Admin | ✅ | ❌ |
 
-This module can be accessed using the following aliases:
+**Group in PM**: in a private chat with the bot, the command takes the group as its first argument. **Disableable**: admins can turn the command off for members with `/disable`.
 
-- `welcome`
-- `goodbye`
-- `greeting`
+### Examples
 
-## Available Commands
-
-| Command | Description | Disableable |
-|---------|-------------|-------------|
-| `/autoapprove` | Toggle auto-approve for join requests | ❌ |
-| `/cleangoodbye` | Toggle deletion of previous goodbye messages | ❌ |
-| `/cleanservice` | Toggle deletion of service messages | ❌ |
-| `/cleanwelcome` | Toggle deletion of previous welcome messages | ❌ |
-| `/goodbye` | Show current goodbye message settings | ❌ |
-| `/resetgoodbye` | Reset goodbye message to default | ❌ |
-| `/resetwelcome` | Reset welcome message to default | ❌ |
-| `/setgoodbye` | Set a custom goodbye message | ❌ |
-| `/setwelcome` | Set a custom welcome message | ❌ |
-| `/welcome` | Show current welcome message settings | ❌ |
-
-## Usage Examples
-
-### Basic Usage
-
-```
-/autoapprove
-/cleangoodbye
-/cleanservice
+```text
+/welcome @mygroup on
+/setwelcome @mygroup Hello {first}!
+/resetwelcome "My Group"
+/goodbye @mygroup on
+/setgoodbye @mygroup Bye {first}!
+/resetgoodbye "My Group"
+/cleanwelcome @mygroup on
+/cleangoodbye @mygroup on
+/cleanservice @mygroup on
+/autoapprove @mygroup on
 ```
 
-For detailed command usage, refer to the commands table above.
+`/help` also finds this module as: `welcome`, `goodbye`, `greeting`.
+
+<!-- /generated:commands -->
 
 ## Required Permissions
 
-- `/setwelcome`, `/setgoodbye` — Requires **Change Group Info** admin permission (`CanUserChangeInfo`)
-- `/resetwelcome`, `/resetgoodbye` — Requires **Change Group Info** admin permission (`CanUserChangeInfo`)
-- `/welcome on/off`, `/goodbye on/off` — Requires **admin** permission
-- `/welcome`, `/goodbye` (no args, view settings) — Available to any admin
-- `/cleanwelcome`, `/cleangoodbye` — Requires **Change Group Info** admin permission
-- `/cleanservice`, `/autoapprove` — Requires **Change Group Info** admin permission, and the bot must be an admin in the group
-- Join-request buttons — Approve/Decline need **Invite Users** (admin and bot); Ban also needs **Ban Users** (admin and bot)
+Join-request buttons: Approve/Decline need **Invite Users** (admin and bot); Ban also needs **Ban Users** (admin and bot).
 
-The panel uses these same setting rights, with its additional caller-and-bot-admin
+The panel uses the same setting rights as the commands, with its additional caller-and-bot-admin
 access gate. In particular, switching welcome or goodbye does not need
 `can_change_info`; the three clean switches still need it.
 

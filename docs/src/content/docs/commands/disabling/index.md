@@ -35,43 +35,32 @@ Disables `/adminlist`, `/rules`, and `/info` commands at once.
 `/disabledel off` - Disabled messages will no longer be deleted.
 `/disabledel` - Check the current deletion setting.
 
+<!-- generated:commands Disabling (make generate-docs writes this block) -->
 
-## Module Aliases
+## Commands
 
-> These are help-menu module names, not command aliases.
+| Command | What it does | Who can use it | Bot needs | Group in PM | Disableable |
+|---|---|---|---|---|---|
+| `/disable` | disable a command for members | Admins | Admin | ✅ | ❌ |
+| `/enable` | re-enable a command | Admins | Admin | ✅ | ❌ |
+| `/disableable` | list commands that can be disabled | Everyone | — | ❌ | ❌ |
+| `/disabled` | list disabled commands | Everyone | Admin | ✅ | ✅ |
+| `/disabledel` | delete disabled commands sent by members | Admins | Admin | ✅ | ❌ |
 
-This module can be accessed using the following aliases:
+**Group in PM**: in a private chat with the bot, the command takes the group as its first argument. **Disableable**: admins can turn the command off for members with `/disable`.
 
-- `disable`
-- `enable`
+### Examples
 
-## Available Commands
-
-| Command | Description | Disableable |
-|---------|-------------|-------------|
-| `/disable` | Disable a command in this chat | ❌ |
-| `/disableable` | List all commands that can be disabled | ❌ |
-| `/disabled` | List all currently disabled commands | ✅ |
-| `/disabledel` | Toggle deletion of disabled command messages | ❌ |
-| `/enable` | Re-enable a disabled command | ❌ |
-
-## Usage Examples
-
-### Basic Usage
-
-```
-/disable
-/disableable
-/disabled
+```text
+/disable @mygroup rules
+/enable @mygroup rules
+/disabled "My Group"
+/disabledel @mygroup on
 ```
 
-For detailed command usage, refer to the commands table above.
+`/help` also finds this module as: `disable`, `enable`.
 
-## Required Permissions
-
-- `/disable`, `/enable`, `/disabledel` — **Group admins only**, and the bot must be an admin in the group. In PM they act on the group you connected with `/connect`.
-- `/disabled` — Available to all users, but the bot must be an admin in the group. In PM it needs an active `/connect`. `/disabled` can itself be disabled.
-- `/disableable` — Available to all users, in any chat, including PM.
+<!-- /generated:commands -->
 
 ## Technical Notes
 

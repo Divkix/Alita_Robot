@@ -36,44 +36,29 @@ A unit suffix is required. Valid examples: `30m`, `1h`, `7d`, `2w`.
 
 The bot must also have admin privileges with permission to restrict members, plus permission to delete messages for /smute and /dmute.
 
+<!-- generated:commands Mutes (make generate-docs writes this block) -->
 
-## Module Aliases
+## Commands
 
-> These are help-menu module names, not command aliases.
+| Command | What it does | Who can use it | Bot needs | Group in PM | Disableable |
+|---|---|---|---|---|---|
+| `/mute` | mute a user | Admins with Ban Users | Ban Users | ✅ | ❌ |
+| `/smute` | mute silently and delete your command | Admins with Ban Users and Delete Messages | Ban Users, Delete Messages | ✅ | ❌ |
+| `/dmute` | mute and delete the replied message | Admins with Ban Users and Delete Messages | Ban Users, Delete Messages | ❌ | ❌ |
+| `/tmute` | mute for a time (m/h/d/w) | Admins with Ban Users | Ban Users | ✅ | ❌ |
+| `/unmute` | unmute a user | Admins with Ban Users | Ban Users | ✅ | ❌ |
 
-This module can be accessed using the following aliases:
+**Group in PM**: in a private chat with the bot, the command takes the group as its first argument. **Disableable**: admins can turn the command off for members with `/disable`.
 
-- `mute`
-- `unmute`
-- `tmute`
-- `smute`
-- `dmute`
+### Examples
 
-## Available Commands
-
-| Command | Description | Disableable |
-|---------|-------------|-------------|
-| `/dmute` | Mute a user and delete the replied message | ❌ |
-| `/mute` | Mute a user | ❌ |
-| `/smute` | Mute a user silently and delete your command | ❌ |
-| `/tmute` | Temporarily mute a user for a specified duration | ❌ |
-| `/unmute` | Unmute a user | ❌ |
-
-## Usage Examples
-
-### Basic Usage
-
-```
-/dmute
-/mute
-/smute
+```text
+/mute @username
+/smute @username
+/tmute @username 30m
+/unmute @username
 ```
 
-For detailed command usage, refer to the commands table above.
+`/help` also finds this module as: `mute`, `unmute`, `tmute`, `smute`, `dmute`.
 
-## Required Permissions
-
-**Admin only commands.** All commands in this module require:
-
-- **User Permissions:** Admin status in the chat with permission to restrict members, plus delete messages for `/smute` and `/dmute`
-- **Bot Permissions:** Admin privileges with permission to restrict members, plus delete messages for `/smute` and `/dmute`
+<!-- /generated:commands -->

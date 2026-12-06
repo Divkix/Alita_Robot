@@ -38,37 +38,33 @@ Temporary durations range from **1 minute to 366 days**, using `m`, `h`, `d`, or
 - `/blaction &lt;mute/kick/ban/warn/none/tban/tmute&gt; [duration]` - Sets the action to be performed by bot when a blacklist word is detected
 - `/remallbl` / `/rmallbl` / `/rmblocklistall` / `/rmallblocklist` - Removes all the blacklisted words from chat (Owner Only)
 
+<!-- generated:commands Blacklists (make generate-docs writes this block) -->
 
-## Module Aliases
+## Commands
 
-> These are help-menu module names, not command aliases.
+| Command | What it does | Who can use it | Bot needs | Group in PM | Disableable |
+|---|---|---|---|---|---|
+| `/blacklists`, `/blocklists` | list blacklisted words | Everyone | Admin | ✅ | ✅ |
+| `/addblacklist`, `/blacklist`, `/addblocklist`, `/blocklist` | blacklist a word | Admins with Ban Users | Ban Users | ✅ | ❌ |
+| `/rmblacklist`, `/rmblocklist`, `/unblacklist` | remove a word from the blacklist | Admins with Ban Users | Ban Users | ✅ | ❌ |
+| `/blaction`, `/blacklistaction` | action on a blacklisted word: mute, kick, ban, warn, none, or tban/tmute with a required duration (e.g. tban 1d) | Admins with Ban Users | Ban Users | ✅ | ❌ |
+| `/remallbl`, `/rmallbl`, `/rmblocklistall`, `/rmallblocklist` | remove all blacklisted words | Group owner | — | ✅ | ❌ |
 
-This module can be accessed using the following aliases:
+**Group in PM**: in a private chat with the bot, the command takes the group as its first argument. **Disableable**: admins can turn the command off for members with `/disable`.
 
-- `blacklist`
-- `unblacklist`
-- `blocklist`
-- `addblocklist`
+### Examples
 
-## Available Commands
+```text
+/blacklists "My Group"
+/addblacklist @mygroup spamword
+/rmblacklist @mygroup spamword
+/blaction @mygroup tban 1d
+/remallbl @mygroup
+```
 
-| Command | Description | Disableable |
-|---------|-------------|-------------|
-| `/addblacklist` | Add a trigger to the blacklist | ❌ |
-| `/addblocklist` | Alias of `/addblacklist` | ❌ |
-| `/blacklist` | Add a trigger to the blacklist | ❌ |
-| `/blacklistaction` | Set action for blacklist triggers | ❌ |
-| `/blacklists` | List all blacklisted triggers | ✅ |
-| `/blaction` | Set action for blacklist triggers | ❌ |
-| `/blocklist` | Alias of `/addblacklist` | ❌ |
-| `/blocklists` | Alias of `/blacklists` | ✅ |
-| `/remallbl` | Remove all blacklist triggers | ❌ |
-| `/rmallbl` | Alias of `/remallbl` | ❌ |
-| `/rmallblocklist` | Alias of `/remallbl` | ❌ |
-| `/rmblacklist` | Remove a trigger from the blacklist | ❌ |
-| `/rmblocklist` | Alias of `/rmblacklist` | ❌ |
-| `/rmblocklistall` | Alias of `/remallbl` | ❌ |
-| `/unblacklist` | Alias of `/rmblacklist` | ❌ |
+`/help` also finds this module as: `blacklist`, `unblacklist`, `blocklist`, `addblocklist`.
+
+<!-- /generated:commands -->
 
 ## Usage Examples
 
@@ -82,13 +78,3 @@ This module can be accessed using the following aliases:
 ```
 
 For detailed command usage, refer to the commands table above.
-
-## Required Permissions
-
-- `/addblacklist`, `/blacklist`, `/addblocklist`, `/blocklist` — Requires admin + **Restrict Members** permission (`CanUserRestrict`)
-- `/rmblacklist`, `/rmblocklist`, `/unblacklist` — Requires admin + **Restrict Members** permission (`CanUserRestrict`)
-- `/blaction`, `/blacklistaction` — Requires admin + **Restrict Members** permission (`CanUserRestrict`)
-- `/remallbl`, `/rmallbl`, `/rmblocklistall`, `/rmallblocklist` — Requires **chat owner** (creator)
-- `/blacklists`, `/blocklists` — Available to all users (disableable)
-
-**Bot must also be admin** with Restrict Members permission for add/remove/action commands.

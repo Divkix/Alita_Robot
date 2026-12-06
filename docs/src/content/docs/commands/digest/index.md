@@ -20,28 +20,26 @@ The bot counts messages, joins and leaves in this chat every day, in UTC, and ke
 
 The counts are kept per chat and never include message text.
 
+<!-- generated:commands Digest (make generate-docs writes this block) -->
 
-## Available Commands
+## Commands
 
-| Command | Description | Disableable |
-|---------|-------------|-------------|
-| `/digest` | Show whether the digest is on and where it goes. | ❌ |
+| Command | What it does | Who can use it | Bot needs | Group in PM | Disableable |
+|---|---|---|---|---|---|
+| `/digest` | show the weekly digest state, turn it on or off, choose its destination, or preview it | Admins | Admin | ❌ | ❌ |
 
-## Usage Examples
+**Group in PM**: in a private chat with the bot, the command takes the group as its first argument. **Disableable**: admins can turn the command off for members with `/disable`.
 
-### Basic Usage
+### Examples
 
 ```text
-/digest
+/digest now
 ```
 
-For detailed command usage, refer to the commands table above.
+<!-- /generated:commands -->
 
 ## Required Permissions
 
-Every `/digest` form requires **admin permissions** in the group. The digest itself is sent by the bot.
-
-**Bot Permissions Required:**
+The digest itself is sent by the bot, which needs:
 
 - Send messages (in the group, or in the log channel when the digest goes there)
-

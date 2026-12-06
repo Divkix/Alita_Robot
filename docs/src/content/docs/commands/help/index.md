@@ -25,35 +25,22 @@ The `/help` command shows a module list. Clicking a module button displays that 
 
 `/commands` shows a menu in PM: one line and button per section (help module), then the section's commands with one button each, then a command's own help entry, its example with a **Copy example** button, and Back. A member sees only the commands a member can use, and only sections that have one; an admin sees them all. You count as an admin when you administer the group the button came from, else your connected group, else any group in the `/settings` group list. Examples name the group the button came from, else your connected group. In a group, `/commands` replies with a button that opens the menu in PM for that group.
 
+<!-- generated:commands Help (make generate-docs writes this block) -->
 
-## Available Commands
+## Commands
 
-| Command | Description | Disableable |
-|---------|-------------|-------------|
-| `/about` | Show bot information, version, and useful links. | ❌ |
-| `/commands` | Show the commands by section, only those you can use; in groups, sends a button to open it in PM. | ❌ |
-| `/donate` | Show donation information for supporting the project. | ❌ |
-| `/extend` | Send every command of every module in one list; in groups, sends a button to get it in PM. | ❌ |
-| `/help` | Show help menu with module list; use /help <module> for details. | ❌ |
-| `/start` | Show the welcome message with navigation menu. | ❌ |
+| Command | What it does | Who can use it | Bot needs | Group in PM | Disableable |
+|---|---|---|---|---|---|
+| `/about` | Show bot information, version, and useful links. | Everyone | — | ❌ | ❌ |
+| `/commands` | Show the commands by section, only those you can use; in groups, sends a button to open the menu in PM. | Everyone | — | ❌ | ❌ |
+| `/donate` | Show donation information for supporting the project. | Everyone | — | ❌ | ❌ |
+| `/extend` | Send every command of every module in one list; in groups, sends a button to get it in PM. | Everyone | — | ❌ | ❌ |
+| `/help` | Show help menu with module list; use /help &lt;module&gt; for details. | Everyone | — | ❌ | ❌ |
+| `/start` | Show the welcome message with navigation menu. | Everyone | — | ❌ | ❌ |
 
-## Usage Examples
+**Group in PM**: in a private chat with the bot, the command takes the group as its first argument. **Disableable**: admins can turn the command off for members with `/disable`.
 
-### Basic Usage
-
-```
-/about
-/commands
-/donate
-/extend
-/help
-```
-
-For detailed command usage, refer to the commands table above.
-
-## Required Permissions
-
-Commands in this module are available to all users.
+<!-- /generated:commands -->
 
 ## Configuration Wizard
 

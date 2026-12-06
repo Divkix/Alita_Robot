@@ -18,29 +18,27 @@ Options go between the interval and the text: `start=HH:MM` posts first at this 
 
 A message the bot can no longer post (it was removed or the topic is gone) is stopped and stays in the list until it is removed. If the bot may not write in the chat, it skips the posts until it may again.
 
+<!-- generated:commands Recurring (make generate-docs writes this block) -->
 
-## Available Commands
+## Commands
 
-| Command | Description | Disableable |
-|---------|-------------|-------------|
-| `/recurring` | Post the text, or the replied message, every interval (for example 6h, 1d or 1w) in the topic the command is sent in. | ❌ |
+| Command | What it does | Who can use it | Bot needs | Group in PM | Disableable |
+|---|---|---|---|---|---|
+| `/recurring` | add, list or remove messages the bot posts on a schedule | Admins with Change Group Info | — | ❌ | ❌ |
 
-## Usage Examples
+**Group in PM**: in a private chat with the bot, the command takes the group as its first argument. **Disableable**: admins can turn the command off for members with `/disable`.
 
-### Basic Usage
+### Examples
 
 ```text
-/recurring
+/recurring add 6h Read the rules before posting!
 ```
 
-For detailed command usage, refer to the commands table above.
+<!-- /generated:commands -->
 
 ## Required Permissions
 
-Every `/recurring` form requires **admin permissions** with the right to change group info, the same right `/save` and `/setwelcome` need.
-
-**Bot Permissions Required:**
+The bot needs:
 
 - Send messages (and send media, for media content)
 - Delete messages (only for `delete=on` when the previous post is older than 48 hours)
-

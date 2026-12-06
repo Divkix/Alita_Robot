@@ -21,25 +21,33 @@ Locking bots will stop users who are neither admins nor approved from adding bot
 **Example:**
 `/lock media`: this locks all the media messages in the chat.
 
-## Module Aliases
+<!-- generated:commands Locks (make generate-docs writes this block) -->
 
-> These are help-menu module names, not command aliases.
+## Commands
 
-This module can be accessed using the following aliases:
+| Command | What it does | Who can use it | Bot needs | Group in PM | Disableable |
+|---|---|---|---|---|---|
+| `/lock` | lock a message type | Admins | Admin | ✅ | ❌ |
+| `/unlock` | unlock a message type | Admins | Admin | ✅ | ❌ |
+| `/locks` | show current locks | Admins | Admin | ✅ | ✅ |
+| `/locktypes` | list lockable types | Everyone | Admin | ✅ | ✅ |
+| `/nightmode` | extra locks on a daily schedule | Admins | Admin | ✅ | ❌ |
 
-- `lock`
-- `unlock`
-- `nightmode`
+**Group in PM**: in a private chat with the bot, the command takes the group as its first argument. **Disableable**: admins can turn the command off for members with `/disable`.
 
-## Available Commands
+### Examples
 
-| Command | Description | Disableable |
-|---------|-------------|-------------|
-| `/lock` | Lock one or more lock types in the group | ❌ |
-| `/locks` | Show current lock settings | ✅ |
-| `/locktypes` | List all available lock types | ✅ |
-| `/nightmode` | Apply extra lock types every day between two times in the chat's timezone | ❌ |
-| `/unlock` | Unlock one or more lock types in the group | ❌ |
+```text
+/lock @mygroup sticker
+/unlock @mygroup sticker
+/locks "My Group"
+/locktypes "My Group"
+/nightmode 23:00 07:00 media,url
+```
+
+`/help` also finds this module as: `lock`, `unlock`, `nightmode`.
+
+<!-- /generated:commands -->
 
 ## Usage Examples
 
@@ -57,11 +65,9 @@ For detailed command usage, refer to the commands table above.
 
 ## Required Permissions
 
-Most commands in this module require **admin permissions** in the group.
+Disabling `/locktypes` also silences members querying that group from PM, without deleting their PM messages; admins remain exempt.
 
-`/locktypes` is member-readable; `/locks`, `/lock` and `/unlock` require a group admin. Disabling `/locktypes` also silences members querying that group from PM, without deleting their PM messages; admins remain exempt.
-
-**Bot Permissions Required:**
+To enforce locks the bot needs:
 
 - Delete messages
 - Ban users
