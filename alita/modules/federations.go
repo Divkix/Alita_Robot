@@ -1376,7 +1376,7 @@ var federationGroupCheck = helpers.NewCheck(helpers.CheckKindMember, func(c *hel
 	return false
 })
 
-var federationChatOwnerCheck = helpers.NewCheck(helpers.CheckKindAdmin, func(c *helpers.CommandContext) bool {
+var federationChatOwnerCheck = helpers.NewDocumentedCheck(helpers.CheckDoc{Kind: helpers.CheckKindAdmin, Who: "Group owner"}, func(c *helpers.CommandContext) bool {
 	if chat_status.RequireUserOwner(c.Bot, c.Ctx, c.Chat, c.User.Id) {
 		return true
 	}
@@ -1384,7 +1384,7 @@ var federationChatOwnerCheck = helpers.NewCheck(helpers.CheckKindAdmin, func(c *
 	return false
 })
 
-var federationOwnerCheck = helpers.NewCheck(helpers.CheckKindMember, func(c *helpers.CommandContext) bool {
+var federationOwnerCheck = helpers.NewDocumentedCheck(helpers.CheckDoc{Kind: helpers.CheckKindMember, Who: "Federation owner"}, func(c *helpers.CommandContext) bool {
 	fed := federations.GetFedByOwner(c.User.Id)
 	if fed == nil {
 		replyHTML(c.Bot, c.Msg, trS(c.Tr, "feds_no_fed"))
@@ -1404,7 +1404,7 @@ var federationChatCheck = helpers.NewCheck(helpers.CheckKindAny, func(c *helpers
 	return true
 })
 
-var federationBanCheck = helpers.NewCheck(helpers.CheckKindMember, func(c *helpers.CommandContext) bool {
+var federationBanCheck = helpers.NewDocumentedCheck(helpers.CheckDoc{Kind: helpers.CheckKindMember, Who: "Federation owner and admins"}, func(c *helpers.CommandContext) bool {
 	if chat_status.RequirePrivate(c.Bot, c.Ctx, c.Chat) {
 		return federationOwnerCheck.Run(c)
 	}

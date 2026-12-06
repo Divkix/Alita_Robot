@@ -789,7 +789,7 @@ func (moduleStruct) sendNoFormatNote(c *helpers.CommandContext, replyMsgId int64
 
 // notesClearAllOwnerCheck preserves the empty-list response, live creator
 // lookup, custom refusal and silent rejection of system accounts.
-var notesClearAllOwnerCheck = helpers.NewCheck(helpers.CheckKindAdmin, func(c *helpers.CommandContext) bool {
+var notesClearAllOwnerCheck = helpers.NewDocumentedCheck(helpers.CheckDoc{Kind: helpers.CheckKindAdmin, Who: "Group owner"}, func(c *helpers.CommandContext) bool {
 	if len(notes.GetNotesListContext(tracing.UpdateContext(c.Ctx), c.Chat.Id, true)) == 0 {
 		return true
 	}
@@ -828,7 +828,7 @@ func LoadNotes(dispatcher *ext.Dispatcher) {
 		Aliases: []string{"rmnote"},
 		RequiredChecks: []helpers.Check{
 			helpers.RequireConnectedAdmin(helpers.BotAdminRequired),
-			helpers.NewCheck(helpers.CheckKindAdmin, func(c *helpers.CommandContext) bool {
+			helpers.NewDocumentedCheck(helpers.CheckDoc{Kind: helpers.CheckKindAdmin, UserRight: "Change Group Info"}, func(c *helpers.CommandContext) bool {
 				// A missing keyword returns before this right.
 				return len(c.Ctx.Args()) == 1 || helpers.CanUserChangeInfo().Run(c)
 			}),
