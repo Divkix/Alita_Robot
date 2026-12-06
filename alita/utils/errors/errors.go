@@ -22,12 +22,24 @@ func (e *WrappedError) Unwrap() error {
 	return e.Err
 }
 
+// Wrap annotates err with message and the location of Wrap's caller.
 func Wrap(err error, message string) error {
+	return wrap(err, message)
+}
+
+// Wrapf is Wrap with a formatted message; it records its own caller too.
+func Wrapf(err error, format string, args ...any) error {
+	return wrap(err, fmt.Sprintf(format, args...))
+}
+
+// wrap must be called directly from Wrap or Wrapf: it records the location
+// two frames up, the caller of that exported function.
+func wrap(err error, message string) error {
 	if err == nil {
 		return nil
 	}
 
-	pc, file, line, ok := runtime.Caller(1)
+	pc, file, line, ok := runtime.Caller(2)
 	if !ok {
 		return fmt.Errorf("%s: %w", message, err)
 	}
@@ -54,8 +66,4 @@ func Wrap(err error, message string) error {
 		Line:     line,
 		Function: funcName,
 	}
-}
-
-func Wrapf(err error, format string, args ...any) error {
-	return Wrap(err, fmt.Sprintf(format, args...))
 }
