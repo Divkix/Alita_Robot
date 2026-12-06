@@ -94,19 +94,41 @@ func checkKindAdminOnly(kind CheckKind) bool {
 	}
 }
 
-// Check is one RequiredChecks entry: the runnable check plus the CheckKind
-// the command manifest derives admin-only visibility from. Declare checks
-// through the helpers.Check* constructors or helpers.NewCheck; a bare
+// Check is one RequiredChecks entry: the runnable check plus its CheckDoc,
+// whose Kind the command manifest derives admin-only visibility from. Declare
+// checks through the helpers.Check* constructors or helpers.NewCheck; a bare
 // CheckFunc literal has no kind and must not appear in RequiredChecks.
 type Check struct {
-	Kind CheckKind
-	Run  CheckFunc
+	CheckDoc
+	Run CheckFunc
 }
+
+// CheckDoc is what a check demands, as the command manifest records it for the
+// generated command docs. Who names the audience when the Kind does not
+// ("Group owner", "Bot owner"); UserRight and BotRight name the admin right the
+// caller and the bot need, as Telegram's admin settings spell it ("Ban Users").
+// BotRight is BotAdminRight when the bot only needs to be an admin.
+type CheckDoc struct {
+	Kind      CheckKind
+	Who       string
+	UserRight string
+	BotRight  string
+}
+
+// BotAdminRight is the BotRight of a check that needs the bot to be an admin
+// without naming a right.
+const BotAdminRight = "Admin"
 
 // NewCheck pairs run with kind. Use the CheckKind constants; CheckKindUnknown
 // keeps the command out of the member menu.
 func NewCheck(kind CheckKind, run CheckFunc) Check {
-	return Check{Kind: kind, Run: run}
+	return NewDocumentedCheck(CheckDoc{Kind: kind}, run)
+}
+
+// NewDocumentedCheck is NewCheck for a check whose audience or right the
+// Kind does not say, such as a group-owner or federation-role gate.
+func NewDocumentedCheck(doc CheckDoc, run CheckFunc) Check {
+	return Check{CheckDoc: doc, Run: run}
 }
 
 // adminOnly reports whether a plain member can never run the command: one
@@ -122,8 +144,9 @@ func adminOnly(checks []Check) bool {
 }
 
 // CommandEntry is the manifest record WrapCommand writes once per command
-// name (aliases included): the module that registered it and whether the
-// /commands menu shows it to members only.
+// name (aliases included): the module that registered it, whether the
+// /commands menu shows it to members only, and the rest of its descriptor
+// for the generated command docs.
 type CommandEntry struct {
 	// Module is the registered module name ("Bans", "AntiRaid"), not the
 	// lowercase locale key; callers lowercase it.
@@ -131,6 +154,13 @@ type CommandEntry struct {
 	// AdminOnly is the menu's member-visibility flag: derived from
 	// RequiredChecks unless the descriptor set AdminOnlySet.
 	AdminOnly bool
+	// Name is the descriptor's name, which an alias's entry shares.
+	Name        string
+	Aliases     []string
+	Disableable bool
+	PMGroupArg  PMGroupArg
+	// Checks describes the descriptor's RequiredChecks, in order.
+	Checks []CheckDoc
 }
 
 var (
@@ -244,7 +274,15 @@ func WrapCommand(
 	if !desc.AdminOnlySet {
 		entryAdminOnly = adminOnly(desc.RequiredChecks)
 	}
-	entry := CommandEntry{Module: currentCommandModule, AdminOnly: entryAdminOnly}
+	checks := make([]CheckDoc, len(desc.RequiredChecks))
+	for i, check := range desc.RequiredChecks {
+		checks[i] = check.CheckDoc
+	}
+	entry := CommandEntry{
+		Module: currentCommandModule, AdminOnly: entryAdminOnly,
+		Name: desc.Name, Aliases: slices.Clone(desc.Aliases), Disableable: desc.Disableable,
+		PMGroupArg: desc.PMGroupArg, Checks: checks,
+	}
 	h := func(b *gotgbot.Bot, ctx *ext.Context) (result error) {
 		defer error_handling.RecoverFromUpdatePanic(ctx, "command_pipeline", "WrapCommand")
 		// Runs before the recover above, so a panic after a swap ends groups too.
@@ -368,7 +406,11 @@ func requireConnectedChat(requireUserAdmin, requireBotAdmin bool) Check {
 	if requireUserAdmin {
 		kind = CheckKindAdmin
 	}
-	return NewCheck(kind, func(c *CommandContext) bool {
+	doc := CheckDoc{Kind: kind}
+	if requireBotAdmin {
+		doc.BotRight = BotAdminRight
+	}
+	return NewDocumentedCheck(doc, func(c *CommandContext) bool {
 		chat := chat_status.IsUserConnected(c.Bot, c.Ctx, requireUserAdmin, requireBotAdmin)
 		if chat == nil {
 			return false
@@ -381,7 +423,7 @@ func requireConnectedChat(requireUserAdmin, requireBotAdmin bool) Check {
 
 // RequireBotOwner silently refuses everyone except the configured bot owner.
 func RequireBotOwner() Check {
-	return NewCheck(CheckKindBotTeam, func(c *CommandContext) bool {
+	return NewDocumentedCheck(CheckDoc{Kind: CheckKindBotTeam, Who: "Bot owner"}, func(c *CommandContext) bool {
 		return c.User != nil && c.User.Id == config.AppConfig.OwnerId
 	})
 }
@@ -389,14 +431,14 @@ func RequireBotOwner() Check {
 // RequireBotDeveloper accepts the bot owner and developers, but not sudo users.
 // Bot-team checks deliberately send no permission refusal.
 func RequireBotDeveloper() Check {
-	return NewCheck(CheckKindBotTeam, func(c *CommandContext) bool {
+	return NewDocumentedCheck(CheckDoc{Kind: CheckKindBotTeam, Who: "Bot owner and developers"}, func(c *CommandContext) bool {
 		return c.User != nil && (c.User.Id == config.AppConfig.OwnerId || devs.GetTeamMemInfo(c.User.Id).IsDev)
 	})
 }
 
 // RequireBotTeamMember silently accepts the bot owner, developers and sudo users.
 func RequireBotTeamMember() Check {
-	return NewCheck(CheckKindBotTeam, func(c *CommandContext) bool {
+	return NewDocumentedCheck(CheckDoc{Kind: CheckKindBotTeam, Who: "Bot owner, developers and sudo users"}, func(c *CommandContext) bool {
 		if c.User == nil {
 			return false
 		}
@@ -431,7 +473,7 @@ func RequireGroup() Check {
 // RequireBotAdmin gates on the bot's own admin status, not the caller's role:
 // a member can run a command whose only checks are this and member-safe ones.
 func RequireBotAdmin() Check {
-	return NewCheck(CheckKindAny, func(c *CommandContext) bool {
+	return NewDocumentedCheck(CheckDoc{Kind: CheckKindAny, BotRight: BotAdminRight}, func(c *CommandContext) bool {
 		result := chat_status.IsBotAdminForUpdate(c.Bot, c.Ctx, nil)
 		if !result {
 			chat_status.NewPermissionResponder(c.Bot).Respond(c.Ctx, "chat_status_bot_not_admin", "", chat_status.WithReply())
@@ -469,7 +511,7 @@ func anonProofSent(c *CommandContext) bool {
 }
 
 func CanUserPromote() Check {
-	return NewCheck(CheckKindAdmin, func(c *CommandContext) bool {
+	return NewDocumentedCheck(CheckDoc{Kind: CheckKindAdmin, UserRight: "Add New Admins"}, func(c *CommandContext) bool {
 		if c.User == nil {
 			return false
 		}
@@ -484,7 +526,7 @@ func CanUserPromote() Check {
 }
 
 func CanBotPromote() Check {
-	return NewCheck(CheckKindAny, func(c *CommandContext) bool {
+	return NewDocumentedCheck(CheckDoc{Kind: CheckKindAny, BotRight: "Add New Admins"}, func(c *CommandContext) bool {
 		result := chat_status.BotHasPermissionForUpdate(c.Bot, c.Ctx, nil, func(m *gotgbot.MergedChatMember) bool {
 			return m.CanPromoteMembers
 		})
@@ -496,7 +538,7 @@ func CanBotPromote() Check {
 }
 
 func CanUserPin() Check {
-	return NewCheck(CheckKindAdmin, func(c *CommandContext) bool {
+	return NewDocumentedCheck(CheckDoc{Kind: CheckKindAdmin, UserRight: "Pin Messages"}, func(c *CommandContext) bool {
 		if c.User == nil {
 			return false
 		}
@@ -511,7 +553,7 @@ func CanUserPin() Check {
 }
 
 func CanBotPin() Check {
-	return NewCheck(CheckKindAny, func(c *CommandContext) bool {
+	return NewDocumentedCheck(CheckDoc{Kind: CheckKindAny, BotRight: "Pin Messages"}, func(c *CommandContext) bool {
 		result := chat_status.BotHasPermissionForUpdate(c.Bot, c.Ctx, nil, func(m *gotgbot.MergedChatMember) bool {
 			return m.CanPinMessages
 		})
@@ -523,7 +565,7 @@ func CanBotPin() Check {
 }
 
 func CanInvite() Check {
-	return NewCheck(CheckKindAny, func(c *CommandContext) bool {
+	return NewDocumentedCheck(CheckDoc{Kind: CheckKindAny, Who: "Everyone in public groups; elsewhere admins with Invite Users via Link", BotRight: "Invite Users via Link (private groups)"}, func(c *CommandContext) bool {
 		if c.Msg == nil {
 			return false
 		}
@@ -541,7 +583,7 @@ func CanInvite() Check {
 }
 
 func CanUserChangeInfo() Check {
-	return NewCheck(CheckKindAdmin, func(c *CommandContext) bool {
+	return NewDocumentedCheck(CheckDoc{Kind: CheckKindAdmin, UserRight: "Change Group Info"}, func(c *CommandContext) bool {
 		if c.User == nil {
 			return false
 		}
@@ -560,7 +602,7 @@ func CanUserChangeInfo() Check {
 }
 
 func CanBotChangeInfo() Check {
-	return NewCheck(CheckKindAny, func(c *CommandContext) bool {
+	return NewDocumentedCheck(CheckDoc{Kind: CheckKindAny, BotRight: "Change Group Info"}, func(c *CommandContext) bool {
 		result := chat_status.BotHasPermissionForUpdate(c.Bot, c.Ctx, nil, func(m *gotgbot.MergedChatMember) bool {
 			return m.CanChangeInfo
 		})
@@ -572,7 +614,7 @@ func CanBotChangeInfo() Check {
 }
 
 func CanUserRestrict() Check {
-	return NewCheck(CheckKindAdmin, func(c *CommandContext) bool {
+	return NewDocumentedCheck(CheckDoc{Kind: CheckKindAdmin, UserRight: "Ban Users"}, func(c *CommandContext) bool {
 		if c.User == nil {
 			return false
 		}
@@ -587,7 +629,7 @@ func CanUserRestrict() Check {
 }
 
 func CanBotRestrict() Check {
-	return NewCheck(CheckKindAny, func(c *CommandContext) bool {
+	return NewDocumentedCheck(CheckDoc{Kind: CheckKindAny, BotRight: "Ban Users"}, func(c *CommandContext) bool {
 		result := chat_status.BotHasPermissionForUpdate(c.Bot, c.Ctx, nil, func(m *gotgbot.MergedChatMember) bool {
 			return m.CanRestrictMembers
 		})
@@ -599,7 +641,7 @@ func CanBotRestrict() Check {
 }
 
 func RequireUserOwner() Check {
-	return NewCheck(CheckKindAdmin, func(c *CommandContext) bool {
+	return NewDocumentedCheck(CheckDoc{Kind: CheckKindAdmin, Who: "Group owner"}, func(c *CommandContext) bool {
 		if c.User == nil {
 			return false
 		}
@@ -612,7 +654,7 @@ func RequireUserOwner() Check {
 }
 
 func CanUserDelete() Check {
-	return NewCheck(CheckKindAdmin, func(c *CommandContext) bool {
+	return NewDocumentedCheck(CheckDoc{Kind: CheckKindAdmin, UserRight: "Delete Messages"}, func(c *CommandContext) bool {
 		if c.User == nil {
 			return false
 		}
@@ -627,7 +669,7 @@ func CanUserDelete() Check {
 }
 
 func CanBotDelete() Check {
-	return NewCheck(CheckKindAny, func(c *CommandContext) bool {
+	return NewDocumentedCheck(CheckDoc{Kind: CheckKindAny, BotRight: "Delete Messages"}, func(c *CommandContext) bool {
 		result := chat_status.BotHasPermissionForUpdate(c.Bot, c.Ctx, nil, func(m *gotgbot.MergedChatMember) bool {
 			return m.CanDeleteMessages
 		})

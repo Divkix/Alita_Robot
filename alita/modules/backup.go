@@ -680,7 +680,7 @@ func buildResetKeyboard(tr *i18n.Translator, chatID int64, token string) gotgbot
 }
 
 // backupImportOwnerCheck preserves import's custom HTML creator-only refusal.
-var backupImportOwnerCheck = helpers.NewCheck(helpers.CheckKindAdmin, func(c *helpers.CommandContext) bool {
+var backupImportOwnerCheck = helpers.NewDocumentedCheck(helpers.CheckDoc{Kind: helpers.CheckKindAdmin, Who: "Group owner"}, func(c *helpers.CommandContext) bool {
 	if chat_status.RequireUserOwner(c.Bot, c.Ctx, nil, c.User.Id) {
 		return true
 	}

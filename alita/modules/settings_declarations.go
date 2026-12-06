@@ -58,7 +58,7 @@ func declaredGroupSettingChecks(declaration *chatsettings.Declaration) []helpers
 
 // settingOwnerWriteCheck keeps view access for members; only the owner may
 // change the value (a lone argument is the view form).
-var settingOwnerWriteCheck = helpers.NewCheck(helpers.CheckKindMember, func(c *helpers.CommandContext) bool {
+var settingOwnerWriteCheck = helpers.NewDocumentedCheck(helpers.CheckDoc{Kind: helpers.CheckKindMember, Who: "Everyone can view; the group owner changes it"}, func(c *helpers.CommandContext) bool {
 	// Members may view the mode; only the owner may change it.
 	return len(c.Ctx.Args()) == 1 || helpers.RequireUserOwner().Run(c)
 })

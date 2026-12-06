@@ -531,7 +531,7 @@ func LoadFilters(dispatcher *ext.Dispatcher) {
 		PMGroupArg: helpers.PMGroupArgNone,
 		RequiredChecks: []helpers.Check{
 			groupOnlyChatCheck,
-			helpers.NewCheck(helpers.CheckKindAdmin, func(c *helpers.CommandContext) bool {
+			helpers.NewDocumentedCheck(helpers.CheckDoc{Kind: helpers.CheckKindAdmin, Who: "Group owner"}, func(c *helpers.CommandContext) bool {
 				// An empty list answers before ownership is checked.
 				return len(db_filters.GetFiltersList(c.Chat.Id)) == 0 || helpers.RequireUserOwner().Run(c)
 			}),

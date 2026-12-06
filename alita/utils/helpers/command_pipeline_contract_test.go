@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"slices"
 	"testing"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
@@ -186,5 +187,29 @@ func TestPipelineSenderlessPublicAndCheckedCommands(t *testing.T) {
 				t.Fatalf("deleted = %d, want %d", client.deleted, tc.wantDeleted)
 			}
 		})
+	}
+}
+
+// The generated command docs read each command back from the manifest: every
+// spelling points at the descriptor's name and carries its checks, in order,
+// with the rights they need of the caller and of the bot.
+func TestWrapCommandRecordsTheDescriptorForEverySpelling(t *testing.T) {
+	d := ext.NewDispatcher(&ext.DispatcherOpts{MaxRoutines: -1})
+	WrapCommand(d, CommandDescriptor{
+		Name: "docsprimary", Aliases: []string{"docsalias"}, Disableable: true, PMGroupArg: PMGroupArgOwn,
+		RequiredChecks: []Check{CanUserRestrict(), CanBotDelete()},
+	}, func(*CommandContext) error { return nil })
+
+	manifest := CommandManifest()
+	for _, name := range []string{"docsprimary", "docsalias"} {
+		got := manifest[name]
+		if got.Name != "docsprimary" || !slices.Equal(got.Aliases, []string{"docsalias"}) ||
+			!got.Disableable || got.PMGroupArg != PMGroupArgOwn || !got.AdminOnly {
+			t.Errorf("/%s recorded %+v", name, got)
+		}
+		want := []CheckDoc{{Kind: CheckKindAdmin, UserRight: "Ban Users"}, {Kind: CheckKindAny, BotRight: "Delete Messages"}}
+		if !slices.Equal(got.Checks, want) {
+			t.Errorf("/%s checks = %+v, want %+v", name, got.Checks, want)
+		}
 	}
 }
