@@ -41,6 +41,27 @@ func TestWrapNonNilError(t *testing.T) {
 	}
 }
 
+// Handler error logs report where an error was wrapped, so both entry points
+// must record their caller, not themselves.
+func TestWrapAndWrapfRecordTheirCaller(t *testing.T) {
+	t.Parallel()
+
+	base := fmt.Errorf("base error")
+	for name, err := range map[string]error{
+		"Wrap":  Wrap(base, "operation failed"),
+		"Wrapf": Wrapf(base, "operation %s", "failed"),
+	} {
+		we, ok := err.(*WrappedError)
+		if !ok {
+			t.Fatalf("%s: expected *WrappedError, got %T", name, err)
+		}
+		if we.File != "errors/errors_test.go" || we.Function != "errors.TestWrapAndWrapfRecordTheirCaller" {
+			t.Errorf("%s recorded %s in %s, want errors/errors_test.go in errors.TestWrapAndWrapfRecordTheirCaller",
+				name, we.File, we.Function)
+		}
+	}
+}
+
 func TestWrapfNilError(t *testing.T) {
 	t.Parallel()
 
