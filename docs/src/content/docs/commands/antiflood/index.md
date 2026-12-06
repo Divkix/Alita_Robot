@@ -17,24 +17,31 @@ Antiflood allows you to take action on users that send more than x messages with
 × /setfloodmode `<action type> [duration]`: Choose which action to take on a user who has been flooding. Options: ban/kick/mute/tban/tmute. Temporary actions require a duration, such as `/setfloodmode tmute 10m` or `/setfloodmode tban 1d`.
 × /delflood `<yes/no/on/off>`: If you want bot to delete messages flooded by user.
 
-## Module Aliases
+<!-- generated:commands Antiflood (make generate-docs writes this block) -->
 
-> These are help-menu module names, not command aliases.
+## Commands
 
-This module can be accessed using the following aliases:
+| Command | What it does | Who can use it | Bot needs | Group in PM | Disableable |
+|---|---|---|---|---|---|
+| `/flood` | show the antiflood settings | Everyone | Admin | ✅ | ✅ |
+| `/setflood` | messages allowed (no gap over 60 s) before action (off to disable) | Admins | Admin | ✅ | ❌ |
+| `/setfloodmode` | action on flooders: ban, kick, mute, or tban/tmute with a required duration (e.g. tmute 10m) | Admins | Admin | ✅ | ❌ |
+| `/delflood`, `/clearflood` | delete flooded messages too | Admins | Admin | ✅ | ❌ |
 
-- `flood`
-- `clearflood`
+**Group in PM**: in a private chat with the bot, the command takes the group as its first argument. **Disableable**: admins can turn the command off for members with `/disable`.
 
-## Available Commands
+### Examples
 
-| Command | Description | Disableable |
-|---------|-------------|-------------|
-| `/clearflood` | Alias of `/delflood` — toggle deletion of flood messages | ❌ |
-| `/delflood` | Toggle deletion of flood messages | ❌ |
-| `/flood` | Show current flood settings | ✅ |
-| `/setflood` | Set flood message count threshold | ❌ |
-| `/setfloodmode` | Set action taken on flood detection | ❌ |
+```text
+/flood "My Group"
+/setflood @mygroup 10
+/setfloodmode @mygroup tmute 10m
+/delflood @mygroup on
+```
+
+`/help` also finds this module as: `flood`, `clearflood`.
+
+<!-- /generated:commands -->
 
 ## Usage Examples
 
@@ -53,17 +60,13 @@ For detailed command usage, refer to the commands table above.
 
 ## Required Permissions
 
-Most commands in this module require **admin permissions** in the group.
-
-**Bot Permissions Required:**
+To act on flooders the bot needs:
 
 - Delete messages
 - Ban users (for kick/ban/tban actions)
 - Restrict users (for mute/tmute actions)
 
-**Command Permissions:**
-- `/setflood`, `/setfloodmode`, `/delflood` (`/clearflood`) — Require admin permission
-- `/flood` — Available to all users (disableable). A group's disabled setting also applies when members query it from PM; admins remain exempt and PM messages are never deleted.
+A group's disabled `/flood` also applies when members query it from PM; admins remain exempt and PM messages are never deleted.
 
 **Defaults:**
 - Flood action defaults to **mute** if not explicitly set

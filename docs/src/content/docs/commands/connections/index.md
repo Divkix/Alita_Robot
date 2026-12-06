@@ -30,37 +30,31 @@ From PM, a group's members can also see a user's warns there with /warns if the 
 
 You can retrieve the chat id by using the /id command in your chat. Don't be surprised if the id is negative; all super groups have negative ids.
 
-## Module Aliases
+<!-- generated:commands Connections (make generate-docs writes this block) -->
 
-> These are help-menu module names, not command aliases.
+## Commands
 
-This module can be accessed using the following aliases:
+| Command | What it does | Who can use it | Bot needs | Group in PM | Disableable |
+|---|---|---|---|---|---|
+| `/connect` | manage a group from PM | Everyone | — | ❌ | ❌ |
+| `/disconnect` | disconnect from the group | Everyone | — | ❌ | ❌ |
+| `/reconnect` | reconnect to the last group | Everyone | — | ❌ | ❌ |
+| `/connection` | show the connected group | Everyone | — | ❌ | ❌ |
+| `/settings` | see a group's settings from PM | Admins | — | ❌ | ❌ |
+| `/allowconnect` | allow members to connect to this group | Admins | — | ✅ | ❌ |
 
-- `connection`
-- `connect`
+**Group in PM**: in a private chat with the bot, the command takes the group as its first argument. **Disableable**: admins can turn the command off for members with `/disable`.
 
-## Available Commands
+### Examples
 
-| Command | Description | Disableable |
-|---------|-------------|-------------|
-| `/allowconnect` | Toggle whether users can connect to this chat | ❌ |
-| `/connect` | Connect to a group chat from private messages | ❌ |
-| `/connection` | Show current connection status | ❌ |
-| `/disconnect` | Disconnect from the connected group chat | ❌ |
-| `/reconnect` | Reconnect to the last connected group chat | ❌ |
-| `/settings` | Pick a group in PM and show all of its settings | ❌ |
-
-## Usage Examples
-
-### Basic Usage
-
-```
-/allowconnect
-/connect
-/connection
+```text
+/connect -1001234567890
+/allowconnect @mygroup on
 ```
 
-For detailed command usage, refer to the commands table above.
+`/help` also finds this module as: `connection`, `connect`.
+
+<!-- /generated:commands -->
 
 ## Required Permissions
 

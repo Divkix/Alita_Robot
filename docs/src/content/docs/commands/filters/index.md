@@ -49,45 +49,31 @@ In PM, `/filters` takes the group as the first argument: its ID, its @username, 
 
 This works without `/connect` and, when you are connected, lists the named group's filters instead of the connected one's; the connection stays as it is. The group passes the same checks as `/connect`. A title is looked up only among the connected group and the 50 most recently active groups where you have written; name any other group by its @username or ID. When two of your groups share a title, the bot lists both with their IDs and asks for the @username or ID. Without an argument and without a connection, the bot answers with the command's help, an example and the groups where you are an admin. In a group the argument is ignored.
 
+<!-- generated:commands Filters (make generate-docs writes this block) -->
 
-## Module Aliases
+## Commands
 
-> These are help-menu module names, not command aliases.
+| Command | What it does | Who can use it | Bot needs | Group in PM | Disableable |
+|---|---|---|---|---|---|
+| `/filter`, `/addfilter` | auto-reply to a trigger word | Admins with Change Group Info | — | ❌ | ❌ |
+| `/filters` | list filters | Everyone | Admin | ✅ | ✅ |
+| `/stop`, `/rmfilter`, `/removefilter` | remove a filter | Admins with Change Group Info | — | ❌ | ❌ |
+| `/stopall` | remove all filters | Group owner | — | ✅ | ❌ |
 
-This module can be accessed using the following aliases:
+**Group in PM**: in a private chat with the bot, the command takes the group as its first argument. **Disableable**: admins can turn the command off for members with `/disable`.
 
-- `filter`
+### Examples
 
-## Available Commands
-
-| Command | Description | Disableable |
-|---------|-------------|-------------|
-| `/addfilter` | Add a message filter trigger | ❌ |
-| `/filter` | Add a message filter trigger | ❌ |
-| `/filters` | List all active filters | ✅ |
-| `/removefilter` | Remove a filter trigger | ❌ |
-| `/rmfilter` | Remove a filter trigger | ❌ |
-| `/stop` | Remove a filter trigger | ❌ |
-| `/stopall` | Remove all filters from the chat | ❌ |
-
-## Usage Examples
-
-### Basic Usage
-
-```
-/addfilter
-/filter
-/filters
+```text
+/filters "My Group"
+/stopall @mygroup
 ```
 
-For detailed command usage, refer to the commands table above.
+`/help` also finds this module as: `filter`.
+
+<!-- /generated:commands -->
 
 ## Required Permissions
-
-- `/filter`, `/addfilter` — Requires **Change Group Info** admin permission (`CanUserChangeInfo`)
-- `/stop`, `/rmfilter`, `/removefilter` — Requires **Change Group Info** admin permission (`CanUserChangeInfo`)
-- `/stopall` — Requires **chat owner** (creator)
-- `/filters` — Available to all users (disableable)
 
 Anonymous admins receive only a confirmation button for `/filter` and `/stop`,
 including their aliases. After an admin confirms, the command uses that admin's

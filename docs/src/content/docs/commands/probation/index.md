@@ -11,7 +11,6 @@ An opt-in probation for new members: someone who joins after an admin turns it o
 
 Members who were in the group before probation was turned on are never on probation. Admins, approved users and bots are skipped.
 
-
 ### Admin commands:
 
 - `/probation`: Show the probation settings.
@@ -28,27 +27,22 @@ Members who were in the group before probation was turned on are never on probat
 
 - `/probation notice <on/off>`: Tell the member once, in the group, why a message was removed. Off by default.
 
-
 Probation is off in every chat until an admin turns it on. Messages are counted only when the bot has Redis; without it, probation ends when its time is up. The bot needs the right to delete messages.
 
+<!-- generated:commands Probation (make generate-docs writes this block) -->
 
-## Available Commands
+## Commands
 
-| Command | Description | Disableable |
-|---------|-------------|-------------|
-| `/probation` | Show the probation settings. | ❌ |
+| Command | What it does | Who can use it | Bot needs | Group in PM | Disableable |
+|---|---|---|---|---|---|
+| `/probation` | show or toggle new-member probation, or set its time, messages, length, blocked content and notice | Admins with Ban Users | Admin | ✅ | ❌ |
 
-## Usage Examples
+**Group in PM**: in a private chat with the bot, the command takes the group as its first argument. **Disableable**: admins can turn the command off for members with `/disable`.
 
-### Basic Usage
+### Examples
 
 ```text
-/probation
+/probation @mygroup on
 ```
 
-For detailed command usage, refer to the commands table above.
-
-## Required Permissions
-
-Commands in this module are available to all users unless otherwise specified.
-
+<!-- /generated:commands -->

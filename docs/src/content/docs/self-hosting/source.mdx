@@ -142,9 +142,8 @@ GOOS=windows GOARCH=amd64 go build -o alita_robot_windows_amd64.exe .
 | `backup-db` | `make backup-db` | Backup database before migrations |
 | `check-translations` | `make check-translations` | Detect missing translation keys and values left in English |
 | `check-duplicates` | `make check-duplicates` | Check for duplicate code |
-| `check-docs` | `make check-docs` | Check documentation integrity |
-| `inventory` | `make inventory` | Generate the canonical command inventory (`.planning/INVENTORY.json` and `.planning/INVENTORY.md`) |
-| `generate-docs` | `make generate-docs` | Generate documentation site content |
+| `check-docs` | `make check-docs` | Fail when a generated command table is out of date |
+| `generate-docs` | `make generate-docs` | Rewrite the command tables and lock types from the code |
 | `docs-dev` | `make docs-dev` | Start the docs dev server |
 
 ## Code Quality

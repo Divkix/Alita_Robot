@@ -13,7 +13,25 @@ are spam are deleted.
 It is the only module that deletes on a judgement rather than a rule, and it is
 off in every chat until an admin turns it on.
 
+<!-- generated:commands AISpam (make generate-docs writes this block) -->
+
 ## Commands
+
+| Command | What it does | Who can use it | Bot needs | Group in PM | Disableable |
+|---|---|---|---|---|---|
+| `/aispam` | show or toggle the AI spam filter | Admins | — | ✅ | ✅ |
+
+**Group in PM**: in a private chat with the bot, the command takes the group as its first argument. **Disableable**: admins can turn the command off for members with `/disable`.
+
+### Examples
+
+```text
+/aispam @mygroup on
+```
+
+<!-- /generated:commands -->
+
+## Options
 
 | Command | Description | Disableable |
 |---------|-------------|-------------|
@@ -99,10 +117,6 @@ day are skipped the same way until the next UTC day. A skipped check is not a
 failure: it does not pause the chat.
 
 ## Required Permissions
-
-| Command | Permissions |
-|---------|-------------|
-| `/aispam`, `/aispam on`, `/aispam off` | Admin only — requires `IsUserAdmin` |
 
 **Bot Permissions Required:** the bot must be an admin with the Delete Messages permission. Enabling does not check this. Without it, messages are still sent to the model (and still use the operator's API quota) and deletions are still mirrored to `MESSAGE_DUMP`, but nothing is removed from the chat.
 

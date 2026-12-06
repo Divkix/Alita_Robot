@@ -23,41 +23,31 @@ Setup automated emoji reactions that trigger when users send specific words.
 - /addreaction hello 👍 - Bot reacts with 👍 when someone says "hello"
 - Only Telegram's standard reaction emoji (for example 👍 ❤ 🔥 🎉) can be used.
 
+<!-- generated:commands Reactions (make generate-docs writes this block) -->
 
-## Module Aliases
+## Commands
 
-This module can be accessed using the following aliases:
+| Command | What it does | Who can use it | Bot needs | Group in PM | Disableable |
+|---|---|---|---|---|---|
+| `/addreaction` | react to a keyword with an emoji | Admins with Change Group Info | — | ✅ | ❌ |
+| `/removereaction` | remove a keyword reaction | Admins with Change Group Info | — | ✅ | ❌ |
+| `/reactions` | list reactions | Everyone | — | ✅ | ❌ |
+| `/resetreactions` | remove all reactions | Admins with Change Group Info | — | ✅ | ❌ |
 
-- `reaction`
-- `addreaction`
-- `removereaction`
+**Group in PM**: in a private chat with the bot, the command takes the group as its first argument. **Disableable**: admins can turn the command off for members with `/disable`.
 
-## Available Commands
+### Examples
 
-| Command | Description | Disableable |
-|---------|-------------|-------------|
-| `/addreaction` | Add an auto-reaction | ❌ |
-| `/reactions` | List configured reactions | ❌ |
-| `/removereaction` | Remove a reaction | ❌ |
-| `/resetreactions` | Clear all reactions | ❌ |
-
-## Usage Examples
-
-### Basic Usage
-
-```
-/addreaction
-/reactions
-/removereaction
+```text
+/addreaction @mygroup hello 👍
+/removereaction @mygroup hello
+/reactions "My Group"
+/resetreactions "My Group"
 ```
 
-For detailed command usage, refer to the commands table above.
+`/help` also finds this module as: `reaction`, `addreaction`, `removereaction`.
 
-## Required Permissions
-
-- `/addreaction`, `/removereaction`, `/resetreactions` — Require `CanUserChangeInfo`
-  admin right (admins and group owner only).
-- `/reactions` — Available to all users.
+<!-- /generated:commands -->
 
 ## Automatic Message Watcher
 

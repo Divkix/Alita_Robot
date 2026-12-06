@@ -65,33 +65,20 @@ Every report is also saved in the database with its reporter, target, message ID
 - **In PM:** `/reports on/off` toggles whether YOU receive report notifications (needs an active /connect to a group where both you and the bot are admins)
 - **In Group:** `/reports on/off` toggles whether reporting is enabled for that group
 
+<!-- generated:commands Reports (make generate-docs writes this block) -->
 
-## Module Aliases
+## Commands
 
-> These are help-menu module names, not command aliases.
+| Command | What it does | Who can use it | Bot needs | Group in PM | Disableable |
+|---|---|---|---|---|---|
+| `/report` | report the replied message to admins (or @admin) | Everyone | — | ❌ | ✅ |
+| `/reports` | reports on or off, block or unblock reporters, auto-mute | Admins | Admin | ❌ | ❌ |
 
-This module can be accessed using the following aliases:
+**Group in PM**: in a private chat with the bot, the command takes the group as its first argument. **Disableable**: admins can turn the command off for members with `/disable`.
 
-- `report`
-- `reporting`
+`/help` also finds this module as: `report`, `reporting`.
 
-## Available Commands
-
-| Command | Description | Disableable |
-|---------|-------------|-------------|
-| `/report` | Report a user to chat admins | ✅ |
-| `/reports` | Toggle reporting in the group | ❌ |
-
-## Usage Examples
-
-### Basic Usage
-
-```
-/report
-/reports
-```
-
-For detailed command usage, refer to the commands table above.
+<!-- /generated:commands -->
 
 ## Required Permissions
 

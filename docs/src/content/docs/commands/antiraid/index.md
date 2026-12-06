@@ -16,38 +16,32 @@ Protect your group from spam-join attacks with AntiRaid.
 /autoantiraid <N>: Auto-enable if N+ joins/min.
 /autoantiraid off: Disable auto-trigger.
 
+<!-- generated:commands AntiRaid (make generate-docs writes this block) -->
 
-## Module Aliases
+## Commands
 
-> These are help-menu module names, not command aliases.
+| Command | What it does | Who can use it | Bot needs | Group in PM | Disableable |
+|---|---|---|---|---|---|
+| `/antiraid` | show, enable or disable raid mode | Admins | Admin | ✅ | ✅ |
+| `/raidtime` | set how long raid mode lasts | Admins | Admin | ✅ | ❌ |
+| `/raidactiontime` | set the temp-ban length during a raid | Admins | Admin | ✅ | ❌ |
+| `/autoantiraid` | auto-enable raid mode after N joins per minute | Admins | Admin | ✅ | ❌ |
 
-This module can be accessed using the following aliases:
+**Group in PM**: in a private chat with the bot, the command takes the group as its first argument. **Disableable**: admins can turn the command off for members with `/disable`.
 
-- `antiraid`
-- `raid`
-
-## Available Commands
-
-| Command | Description | Disableable |
-|---------|-------------|-------------|
-| `/antiraid` | Show current state + enable/disable buttons. | ✅ |
-| `/autoantiraid` | Auto-enable if N+ joins/min. | ❌ |
-| `/raidactiontime` | Set temp-ban duration (default: 1h). | ❌ |
-| `/raidtime` | Set raid duration (default: 6h). | ❌ |
-
-## Usage Examples
-
-### Basic Usage
+### Examples
 
 ```text
-/antiraid
-/autoantiraid
-/raidactiontime
+/antiraid @mygroup on
+/raidtime @mygroup 6h
+/raidactiontime @mygroup 1h
+/autoantiraid @mygroup 10
 ```
 
-For detailed command usage, refer to the commands table above.
+`/help` also finds this module as: `antiraid`, `raid`.
 
-## Required Permissions
+<!-- /generated:commands -->
 
-Commands in this module require **admin permissions**, with the **bot an admin** in the group. The panel uses the same raid bounds.
+## Settings Panel
 
+The settings panel accepts the same bounds as `/raidtime` and `/raidactiontime`.

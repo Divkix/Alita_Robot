@@ -55,51 +55,38 @@ In PM, `/notes` and `/saved` take the group as the first argument: its ID, its @
 
 This works without `/connect` and, when you are connected, lists the named group's notes instead of the connected one's; the connection stays as it is. The group passes the same checks as `/connect`. A title is looked up only among the connected group and the 50 most recently active groups where you have written; name any other group by its @username or ID. When two of your groups share a title, the bot lists both with their IDs and asks for the @username or ID. Without an argument and without a connection, the bot answers with the command's help, an example and the groups where you are an admin. In a group the argument is ignored.
 
+<!-- generated:commands Notes (make generate-docs writes this block) -->
 
-## Module Aliases
+## Commands
 
-> These are help-menu module names, not command aliases.
+| Command | What it does | Who can use it | Bot needs | Group in PM | Disableable |
+|---|---|---|---|---|---|
+| `/save`, `/addnote` | save a note | Admins with Change Group Info | Admin | ❌ | ❌ |
+| `/get` | get a note (or #name) | Everyone | — | ❌ | ✅ |
+| `/notes`, `/saved` | list notes | Everyone | Admin | ✅ | ✅ |
+| `/clear`, `/rmnote` | delete a note | Admins with Change Group Info | Admin | ❌ | ❌ |
+| `/clearall` | delete all notes (owner only) | Group owner | — | ✅ | ❌ |
+| `/privnote`, `/privatenotes` | send notes in PM | Admins | — | ✅ | ❌ |
 
-This module can be accessed using the following aliases:
+**Group in PM**: in a private chat with the bot, the command takes the group as its first argument. **Disableable**: admins can turn the command off for members with `/disable`.
 
-- `note`
-- `notes`
+### Examples
 
-## Available Commands
-
-| Command | Description | Disableable |
-|---------|-------------|-------------|
-| `/addnote` | Alias of `/save` | ❌ |
-| `/clear` | Remove a saved note | ❌ |
-| `/clearall` | Remove all notes from the chat | ❌ |
-| `/get` | Retrieve a saved note by keyword | ✅ |
-| `/notes` | List all saved notes | ✅ |
-| `/privnote` | Toggle sending notes in private messages | ❌ |
-| `/privatenotes` | Alias of `/privnote` | ❌ |
-| `/rmnote` | Alias of `/clear` | ❌ |
-| `/save` | Save a note with a keyword | ❌ |
-| `/saved` | Alias of `/notes` | ✅ |
-
-## Usage Examples
-
-### Basic Usage
-
-```
-/addnote
-/clear
-/clearall
+```text
+/notes "My Group"
+/saved "My Group"
+/clearall "My Group"
+/privnote @mygroup on
 ```
 
-For detailed command usage, refer to the commands table above.
+`/help` also finds this module as: `note`, `notes`.
+
+<!-- /generated:commands -->
 
 ## Required Permissions
 
-**Required Permissions:**
-- Save/Clear notes: Change Group Info
-- View admin notes: Admin status
-- Clear all notes: Chat Owner
-- Get regular notes: Any user
-- Bot: must be an admin for /save, /addnote, /clear, /rmnote, /notes and /saved (/get and #notename work without it)
+- Notes marked admin-only are shown only to admins.
+- `#notename` works like `/get`, without the bot being an admin.
 
 Anonymous admins receive only a confirmation button for `/save` and `/clear`,
 including their aliases. Confirmation uses the tapping admin's rights and

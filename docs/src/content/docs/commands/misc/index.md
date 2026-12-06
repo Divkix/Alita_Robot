@@ -19,62 +19,38 @@ description: Complete guide to Misc module commands and features
 × /ud <term>: Look up Urban Dictionary.
 × /runs: A random quip.
 
-## Module Aliases
+<!-- generated:commands Misc (make generate-docs writes this block) -->
 
-> These are help-menu module names, not command aliases.
+## Commands
 
-This module can be accessed using the following aliases:
+| Command | What it does | Who can use it | Bot needs | Group in PM | Disableable |
+|---|---|---|---|---|---|
+| `/info` | show user info | Everyone | — | ❌ | ✅ |
+| `/id` | show chat or user ID | Everyone | — | ❌ | ✅ |
+| `/ping` | check the bot's response time | Everyone | — | ❌ | ✅ |
+| `/stat` | count messages in the chat | Everyone | — | ❌ | ✅ |
+| `/tell` | make the bot reply to a message with your text | Admins | — | ❌ | ❌ |
+| `/tr` | translate a message | Everyone | — | ❌ | ✅ |
+| `/removebotkeyboard` | remove a stuck bot keyboard | Everyone | — | ❌ | ❌ |
+| `/stickerid` | get a sticker's file ID | Everyone | — | ❌ | ✅ |
+| `/zombies` | kick deleted accounts | Admins | Ban Users | ❌ | ❌ |
+| `/github` | look up a GitHub user or repo | Everyone | — | ❌ | ✅ |
+| `/wiki` | search Wikipedia | Everyone | — | ❌ | ✅ |
+| `/ud` | look up Urban Dictionary | Everyone | — | ❌ | ✅ |
+| `/runs` | a random quip | Everyone | — | ❌ | ✅ |
 
-- `extra`
-- `extras`
-- `stickerid`
-- `github`
-- `wiki`
-- `ud`
-- `runs`
-- `zombies`
+**Group in PM**: in a private chat with the bot, the command takes the group as its first argument. **Disableable**: admins can turn the command off for members with `/disable`.
 
-## Available Commands
+`/help` also finds this module as: `extra`, `extras`, `stickerid`, `github`, `wiki`, `ud`, `runs`, `zombies`.
 
-| Command | Description | Disableable |
-|---------|-------------|-------------|
-| `/github` | Look up a GitHub user or repository | ✅ |
-| `/id` | Get chat or user ID | ✅ |
-| `/info` | Get user info | ✅ |
-| `/ping` | Ping the Telegram server | ✅ |
-| `/removebotkeyboard` | Remove stuck bot keyboard | ❌ |
-| `/runs` | Reply with a random quip | ✅ |
-| `/stat` | Show message count for the chat | ✅ |
-| `/stickerid` | Get a replied sticker's file ID | ✅ |
-| `/tell` | Echo a message through the bot | ❌ |
-| `/tr` | Translate a message | ✅ |
-| `/ud` | Look up a term on Urban Dictionary | ✅ |
-| `/wiki` | Search English Wikipedia | ✅ |
-| `/zombies` | Kick deleted accounts from the group | ❌ |
-
-## Usage Examples
-
-### Basic Usage
-
-```
-/id
-/info
-/ping
-```
-
-For detailed command usage, refer to the commands table above.
+<!-- /generated:commands -->
 
 ## Required Permissions
 
-- `/tell` — Requires **Admin** (`RequireGroup` + `IsUserAdmin`). Must be used
-  as a reply to another message. The bot deletes the original command message
+- `/tell` must reply to another message. The bot deletes the command message
   and echoes the command arguments as a reply to the target message.
-- `/zombies` — Requires **Admin**, works in groups only (`RequireGroup` +
-  `RequireUserAdmin`), and the bot needs the right to restrict members
-  (`CanBotRestrict`). Kicks tracked members whose first name is empty or
-  'Deleted Account'.
-- All other commands (`/github`, `/id`, `/info`, `/ping`, `/removebotkeyboard`,
-  `/runs`, `/stat`, `/stickerid`, `/tr`, `/ud`, `/wiki`) — Available to all users.
+- `/zombies` works in groups only and kicks tracked members whose first name is
+  empty or 'Deleted Account'.
 
 ## `/ping` Metrics
 

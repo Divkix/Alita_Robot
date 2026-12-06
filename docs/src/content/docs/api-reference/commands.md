@@ -5,645 +5,387 @@ description: Complete reference of all Alita Robot commands
 
 # Command Reference
 
-This page provides a complete reference of all commands available in Alita Robot.
-
-## Overview
-
-- **Total Modules**: 32 (30 user-facing + 2 internal)
-- **Total Commands**: 222
-
-## Commands by Module
-
-### Administration
-
-#### 👑 Admin
-
-| Command | Description | Permission | Disableable | Aliases |
-|---------|-------------|------------|-------------|---------|
-| `/admincache` | Refresh the admin cache | Admin | ❌ | — |
-| `/adminlist` | List chat admins | Everyone | ✅ | — |
-| `/anonadmin` | Toggle anonymous admin mode (anyone can view the current mode) | Owner | ❌ | — |
-| `/clearadmincache` | Clear the admin cache | Admin | ❌ | — |
-| `/demote` | Demote an admin | Admin | ❌ | — |
-| `/ephemeral` | Show answers that would open in PM only to the asker, in the group (off by default) | Admin (bot admin) | ❌ | — |
-| `/invitelink` | Get the chat invite link | Everyone (public groups) / users with invite rights (private groups) | ❌ | — |
-| `/promote` | Promote a user to admin | Admin | ❌ | — |
-| `/setdescription` | Alias of `/setgdesc` | Admin | ❌ | `/setgdesc` |
-| `/setgdesc` | Change or clear the group description | Admin | ❌ | `/setgroupdesc`, `/setdescription` |
-| `/setgpic` | Set the group photo (reply to a photo) | Admin | ❌ | `/setgrouppic` |
-| `/setgroupdesc` | Alias of `/setgdesc` | Admin | ❌ | `/setgdesc` |
-| `/setgrouppic` | Alias of `/setgpic` | Admin | ❌ | `/setgpic` |
-| `/setgrouptitle` | Alias of `/setgtitle` | Admin | ❌ | `/setgtitle` |
-| `/setgtitle` | Change the group title | Admin | ❌ | `/setgrouptitle` |
-| `/timezone` | Show or set the chat's timezone (IANA name, default UTC) | Admin (change info) | ❌ | — |
-| `/title` | Set a custom admin title | Admin | ❌ | — |
-
-### Moderation
-
-#### 🌊 Antiflood
-
-| Command | Description | Permission | Disableable | Aliases |
-|---------|-------------|------------|-------------|---------|
-| `/delflood` | Toggle flood message deletion | Admin | ❌ | `/clearflood` |
-| `/clearflood` | Alias of `/delflood` | Admin | ❌ | `/delflood` |
-| `/flood` | Show current flood settings | Everyone | ✅ | — |
-| `/setflood` | Set the flood trigger limit | Admin | ❌ | — |
-| `/setfloodmode` | Set the flood action mode | Admin | ❌ | — |
-
-#### 🚨 AntiRaid
-
-| Command | Description | Permission | Disableable | Aliases |
-|---------|-------------|------------|-------------|---------|
-| `/antiraid` | Toggle or configure anti-raid mode | Admin | ✅ | — |
-| `/raidtime` | Set the raid duration | Admin | ❌ | — |
-| `/raidactiontime` | Set the ban duration for raiders | Admin | ❌ | — |
-| `/autoantiraid` | Set auto-raid trigger threshold | Admin | ❌ | — |
-
-#### 🤖 Aispam
-
-| Command | Description | Permission | Disableable | Aliases |
-|---------|-------------|------------|-------------|---------|
-| `/aispam` | Show filter status, or turn it on/off (`on`/`off`) | Admin | ✅ | — |
-
-#### 🛡 Spamdb
-
-| Command | Description | Permission | Disableable | Aliases |
-|---------|-------------|------------|-------------|---------|
-| `/spamdb` | Show the spam database join check, turn it on/off, choose its databases (`db cas\|lols\|shared on\|off`), or set its action (`action ban\|mute\|log`) | Admin | ✅ | — |
-
-#### 🕑 Probation
-
-| Command | Description | Permission | Disableable | Aliases |
-|---------|-------------|------------|-------------|---------|
-| `/probation` | Show new-member probation, turn it on/off, or set `time`, `messages`, `minlen`, `block links,forwards,media` and `notice on\|off` | Admin (restrict) | ❌ | — |
-
-#### 👤 Approvals
-
-| Command | Description | Permission | Disableable | Aliases |
-|---------|-------------|------------|-------------|---------|
-| `/approve` | Approve a user in the group | Admin | ❌ | — |
-| `/unapprove` | Remove a user from approved list | Admin | ❌ | — |
-| `/approval` | Check a user's approval status | Admin | ❌ | — |
-| `/approved` | List all approved users | Admin | ❌ | — |
-| `/unapproveall` | Remove all approved users | Owner | ❌ | — |
-
-#### 🔨 Bans
-
-| Command | Description | Permission | Disableable | Aliases |
-|---------|-------------|------------|-------------|---------|
-| `/ban` | Ban a user | Admin | ❌ | — |
-| `/baninfo` | Show the ban the bot recorded for a user | Admin | ❌ | — |
-| `/banlist` | List the open bans the bot recorded | Admin | ❌ | — |
-| `/banme` | Ban yourself from the group | Everyone | ✅ | — |
-| `/dban` | Ban a user and delete their message | Admin | ❌ | — |
-| `/dkick` | Kick a user and delete their message | Admin | ❌ | — |
-| `/kick` | Kick a user from the group | Admin | ❌ | — |
-| `/kickme` | Kick yourself from the group | Everyone | ✅ | — |
-| `/restrict` | Restrict a user's permissions | Admin | ❌ | — |
-| `/sban` | Silently ban a user | Admin | ❌ | — |
-| `/skick` | Silently kick a user and delete the command | Admin | ❌ | — |
-| `/tban` | Temporarily ban a user | Admin | ❌ | — |
-| `/unban` | Unban a user | Admin | ❌ | — |
-| `/unbanall` | Unban all known users in the chat | Owner | ❌ | — |
-| `/unrestrict` | Remove restrictions from a user | Admin | ❌ | — |
-
-#### 📦 Blacklists
-
-| Command | Description | Permission | Disableable | Aliases |
-|---------|-------------|------------|-------------|---------|
-| `/addblacklist` | Add a word to the blacklist | Admin | ❌ | `/blacklist`, `/addblocklist`, `/blocklist` |
-| `/addblocklist` | Alias of `/addblacklist` | Admin | ❌ | `/addblacklist` |
-| `/blacklist` | Add a word to the blacklist | Admin | ❌ | `/addblacklist`, `/addblocklist`, `/blocklist` |
-| `/blacklistaction` | Set the blacklist trigger action | Admin | ❌ | — |
-| `/blacklists` | List all blacklisted words | Everyone | ✅ | `/blocklists` |
-| `/blaction` | Set the blacklist trigger action | Admin | ❌ | — |
-| `/blocklist` | Alias of `/addblacklist` | Admin | ❌ | `/addblacklist` |
-| `/blocklists` | Alias of `/blacklists` | Everyone | ✅ | `/blacklists` |
-| `/remallbl` | Remove all blacklisted words | Owner | ❌ | `/rmallbl`, `/rmblocklistall`, `/rmallblocklist` |
-| `/rmallbl` | Alias of `/remallbl` | Owner | ❌ | `/remallbl` |
-| `/rmallblocklist` | Alias of `/remallbl` | Owner | ❌ | `/remallbl` |
-| `/rmblacklist` | Remove a word from the blacklist | Admin | ❌ | `/rmblocklist`, `/unblacklist` |
-| `/rmblocklist` | Alias of `/rmblacklist` | Admin | ❌ | `/rmblacklist` |
-| `/rmblocklistall` | Alias of `/remallbl` | Owner | ❌ | `/remallbl` |
-| `/unblacklist` | Alias of `/rmblacklist` | Admin | ❌ | `/rmblacklist` |
-
-#### 🔐 Captcha
-
-| Command | Description | Permission | Disableable | Aliases |
-|---------|-------------|------------|-------------|---------|
-| `/captcha` | Toggle captcha verification | Admin | ❌ | — |
-| `/captchaaction` | Set the captcha failure action | Admin | ❌ | — |
-| `/captchaclear` | Clear pending captcha messages | Admin | ❌ | — |
-| `/captchamaxattempts` | Set max captcha attempts | Admin | ❌ | — |
-| `/captchamode` | Set captcha challenge mode | Admin | ❌ | — |
-| `/captchapending` | View a pending user's stored messages | Admin | ❌ | — |
-| `/captchatime` | Set captcha timeout duration | Admin | ❌ | — |
-
-#### 🛡️ Federations
-
-| Command | Description | Permission | Disableable | Aliases |
-|---------|-------------|------------|-------------|---------|
-| `/newfed` | Create a federation (one per user; PM only) | Everyone | ❌ | — |
-| `/renamefed` | Rename your federation | Fed owner | ❌ | — |
-| `/delfed` | Delete your federation (PM only; asks to confirm) | Fed owner | ❌ | — |
-| `/fedpromote` | Promote a user to federation admin | Fed owner | ❌ | — |
-| `/feddemote` | Demote a federation admin | Fed owner | ❌ | — |
-| `/fedreason` | Require a reason for fbans (on/off) | Fed owner | ❌ | — |
-| `/fednotif` | PM the owner on fbans (on/off) | Fed owner | ❌ | — |
-| `/subfed` | Subscribe to another federation's bans (max 5) | Fed owner | ❌ | — |
-| `/unsubfed` | Unsubscribe from another federation | Fed owner | ❌ | — |
-| `/fedsubs` | List the federations yours subscribes to | Fed owner | ✅ | — |
-| `/fbanlist` | Export fbans as CSV or JSON (once every 30 minutes) | Fed owner | ❌ | — |
-| `/importfbans` | Import fbans from a replied CSV/JSON file | Fed owner | ❌ | — |
-| `/setfedlog` | Make this group the federation log chat (groups only) | Fed owner | ❌ | — |
-| `/unsetfedlog` | Clear the federation log chat | Fed owner | ❌ | — |
-| `/joinfed` | Join this group to a federation | Group creator | ❌ | — |
-| `/leavefed` | Leave the federation | Group creator | ❌ | — |
-| `/quietfed` | Suppress passive fban notices in this group (on/off) | Admin | ❌ | — |
-| `/fban` | Ban a user across the federation | Fed admin | ❌ | — |
-| `/unfban` | Lift a federation ban | Fed admin | ❌ | `/funban` |
-| `/funban` | Alias of `/unfban` | Fed admin | ❌ | `/unfban` |
-| `/feddemoteme` | Step down as a federation admin | Fed admin | ❌ | — |
-| `/fedstat` | Check a user's federation bans | Everyone | ✅ | `/fbanstat` |
-| `/fbanstat` | Alias of `/fedstat` | Everyone | ❌ | `/fedstat` |
-| `/fedinfo` | Show federation info | Everyone | ✅ | — |
-| `/fedadmins` | List a federation's admins | Everyone | ✅ | — |
-| `/chatfed` | Show this group's federation | Everyone | ✅ | — |
-| `/myfeds` | List the federations you own or admin | Everyone | ❌ | — |
-
-#### 🔒 Locks
-
-| Command | Description | Permission | Disableable | Aliases |
-|---------|-------------|------------|-------------|---------|
-| `/lock` | Lock a permission type | Admin | ❌ | — |
-| `/locks` | Show current lock settings | Admin | ✅ | — |
-| `/locktypes` | List available lock types | Everyone | ✅ | — |
-| `/nightmode` | Apply extra lock types every day between two times | Admin | ❌ | — |
-| `/unlock` | Unlock a permission type | Admin | ❌ | — |
-
-#### 🔇 Mutes
-
-| Command | Description | Permission | Disableable | Aliases |
-|---------|-------------|------------|-------------|---------|
-| `/dmute` | Mute a user and delete their message | Admin | ❌ | — |
-| `/mute` | Mute a user | Admin | ❌ | — |
-| `/smute` | Silently mute a user | Admin | ❌ | — |
-| `/tmute` | Temporarily mute a user | Admin | ❌ | — |
-| `/unmute` | Unmute a user | Admin | ❌ | — |
-
-#### 🧹 Purges
-
-| Command | Description | Permission | Disableable | Aliases |
-|---------|-------------|------------|-------------|---------|
-| `/del` | Delete a replied-to message | Admin | ❌ | — |
-| `/purge` | Purge messages from replied-to onwards (optional reason) | Admin | ❌ | — |
-| `/purgefrom` | Set purge start point | Admin | ❌ | — |
-| `/purgeto` | Purge to a specific message (optional reason) | Admin | ❌ | — |
-
-#### ⚠️ Warns
-
-| Command | Description | Permission | Disableable | Aliases |
-|---------|-------------|------------|-------------|---------|
-| `/dwarn` | Warn a user and delete their message | Admin | ❌ | — |
-| `/resetallwarns` | Reset all warnings for all users | Owner | ❌ | — |
-| `/resetwarn` | Alias of `/resetwarns` | Admin | ❌ | `/resetwarns` |
-| `/resetwarns` | Reset warnings for a user | Admin | ❌ | `/resetwarn` |
-| `/rmwarn` | Remove a warning from a user | Admin | ❌ | `/unwarn` |
-| `/setwarnlimit` | Set the warn limit before action | Admin | ❌ | — |
-| `/setwarnmode` | Set the warn action mode | Admin | ❌ | — |
-| `/setwarntime` | Set how long a warn counts | Admin | ❌ | — |
-| `/swarn` | Warn a user and delete your command | Admin | ❌ | — |
-| `/unwarn` | Alias of `/rmwarn` | Admin | ❌ | `/rmwarn` |
-| `/warn` | Warn a user | Admin | ❌ | — |
-| `/warnings` | Get the chat's warning settings | Admin | ❌ | — |
-| `/warns` | Show warning count for a user | Everyone | ✅ | — |
-
-### Content Management
-
-#### 🔍 Filters
-
-| Command | Description | Permission | Disableable | Aliases |
-|---------|-------------|------------|-------------|---------|
-| `/addfilter` | Add a keyword filter | Admin | ❌ | — |
-| `/filter` | Add a keyword filter | Admin | ❌ | — |
-| `/filters` | List all active filters | Everyone | ✅ | — |
-| `/removefilter` | Remove a keyword filter | Admin | ❌ | — |
-| `/rmfilter` | Remove a keyword filter | Admin | ❌ | — |
-| `/stop` | Remove a keyword filter | Admin | ❌ | — |
-| `/stopall` | Remove all filters | Owner | ❌ | — |
-
-#### 📄 Formatting
-
-| Command | Description | Permission | Disableable | Aliases |
-|---------|-------------|------------|-------------|---------|
-| `/markdownhelp` | Show markdown formatting guide | Everyone | ❌ | `/formatting` |
-| `/formatting` | Alias of `/markdownhelp` | Everyone | ❌ | `/markdownhelp` |
-
-#### 🎭 Reactions
-
-| Command | Description | Permission | Disableable | Aliases |
-|---------|-------------|------------|-------------|---------|
-| `/addreaction` | Add an auto-reaction for a keyword | Admin | ❌ | — |
-| `/removereaction` | Remove a reaction for a keyword | Admin | ❌ | — |
-| `/reactions` | List configured reactions | Everyone | ❌ | — |
-| `/resetreactions` | Clear all reactions | Admin | ❌ | — |
-
-#### 👋 Greetings
-
-| Command | Description | Permission | Disableable | Aliases |
-|---------|-------------|------------|-------------|---------|
-| `/autoapprove` | Toggle auto-approve join requests | Admin | ❌ | — |
-| `/cleangoodbye` | Toggle goodbye message cleanup | Admin | ❌ | — |
-| `/cleanservice` | Toggle service message deletion | Admin | ❌ | — |
-| `/cleanwelcome` | Toggle welcome message cleanup | Admin | ❌ | — |
-| `/goodbye` | Show current goodbye settings | Admin | ❌ | — |
-| `/resetgoodbye` | Reset goodbye to default | Admin | ❌ | — |
-| `/resetwelcome` | Reset welcome to default | Admin | ❌ | — |
-| `/setgoodbye` | Set the goodbye message | Admin | ❌ | — |
-| `/setwelcome` | Set the welcome message | Admin | ❌ | — |
-| `/welcome` | Show current welcome settings | Admin | ❌ | — |
-
-#### 📝 Notes
-
-| Command | Description | Permission | Disableable | Aliases |
-|---------|-------------|------------|-------------|---------|
-| `/addnote` | Save a note | Admin | ❌ | `/save` |
-| `/clear` | Remove a note | Admin | ❌ | `/rmnote` |
-| `/clearall` | Remove all notes | Owner | ❌ | — |
-| `/get` | Retrieve a saved note | Everyone | ✅ | — |
-| `/notes` | List all saved notes | Everyone | ✅ | `/saved` |
-| `/privnote` | Toggle private note delivery | Admin | ❌ | `/privatenotes` |
-| `/privatenotes` | Alias of `/privnote` | Admin | ❌ | `/privnote` |
-| `/rmnote` | Remove a note | Admin | ❌ | `/clear` |
-| `/save` | Save a note | Admin | ❌ | `/addnote` |
-| `/saved` | List all saved notes | Everyone | ❌ | `/notes` |
-
-#### 📋 Rules
-
-| Command | Description | Permission | Disableable | Aliases |
-|---------|-------------|------------|-------------|---------|
-| `/clearrulesbtn` | Reset the rules button text | Admin | ❌ | — |
-| `/clearrulesbutton` | Reset the rules button text | Admin | ❌ | — |
-| `/privaterules` | Toggle private rules delivery | Admin | ❌ | — |
-| `/resetrules` | Reset all group rules | Admin | ❌ | `/clearrules` |
-| `/clearrules` | Alias of `/resetrules` | Admin | ❌ | `/resetrules` |
-| `/resetrulesbtn` | Reset the rules button text | Admin | ❌ | — |
-| `/resetrulesbutton` | Reset the rules button text | Admin | ❌ | — |
-| `/rules` | Show the group rules | Everyone | ✅ | — |
-| `/rulesbtn` | Set the rules button text | Admin | ❌ | — |
-| `/rulesbutton` | Set the rules button text | Admin | ❌ | — |
-| `/setrules` | Set the group rules | Admin | ❌ | — |
-
-### User Tools
-
-#### 🔧 Misc
-
-| Command | Description | Permission | Disableable | Aliases |
-|---------|-------------|------------|-------------|---------|
-| `/github` | Look up a GitHub user or repository | Everyone | ✅ | — |
-| `/id` | Get user or chat ID | Everyone | ✅ | — |
-| `/info` | Get user information | Everyone | ✅ | — |
-| `/ping` | Check bot response latency | Everyone | ✅ | — |
-| `/removebotkeyboard` | Remove a stuck bot keyboard | Everyone | ❌ | — |
-| `/runs` | Reply with a random quip | Everyone | ✅ | — |
-| `/stat` | Show message count for the chat | Everyone | ✅ | — |
-| `/stickerid` | Get a replied sticker's file ID | Everyone | ✅ | — |
-| `/tell` | Echo a message via the bot | Admin | ❌ | — |
-| `/tr` | Translate text to another language | Everyone | ✅ | — |
-| `/ud` | Look up a term on Urban Dictionary | Everyone | ✅ | — |
-| `/wiki` | Search English Wikipedia | Everyone | ✅ | — |
-| `/zombies` | Kick deleted accounts from the group | Admin | ❌ | — |
-
-#### 📢 Reports
-
-| Command | Description | Permission | Disableable | Aliases |
-|---------|-------------|------------|-------------|---------|
-| `/report` | Report a user to admins | Everyone | ✅ | — |
-| `/reports` | Toggle reporting for the group | Admin | ❌ | — |
-
-### Bot Management
-
-#### 🔗 Connections
-
-| Command | Description | Permission | Disableable | Aliases |
-|---------|-------------|------------|-------------|---------|
-| `/allowconnect` | Toggle connection permissions | Admin | ❌ | — |
-| `/connect` | Connect to a group from PM | Everyone | ❌ | — |
-| `/connection` | Show current connection status | Everyone | ❌ | — |
-| `/disconnect` | Disconnect from current group | Everyone | ❌ | — |
-| `/reconnect` | Reconnect to last connected group | Everyone | ❌ | — |
-| `/settings` | Pick a group in PM and show all its settings | Admin | ❌ | — |
-
-#### ❌ Disabling
-
-| Command | Description | Permission | Disableable | Aliases |
-|---------|-------------|------------|-------------|---------|
-| `/disable` | Disable a command in this chat | Admin | ❌ | — |
-| `/disableable` | List commands that can be disabled | Everyone | ❌ | — |
-| `/disabled` | List currently disabled commands | Everyone | ✅ | — |
-| `/disabledel` | Toggle deletion of disabled commands | Admin | ❌ | — |
-| `/enable` | Re-enable a disabled command | Admin | ❌ | — |
-
-#### ❓ Help
-
-| Command | Description | Permission | Disableable | Aliases |
-|---------|-------------|------------|-------------|---------|
-| `/about` | Show bot information and links | Everyone | ❌ | — |
-| `/commands` | Show the commands you can use by section (groups get a PM button) | Everyone | ❌ | — |
-| `/donate` | Show donation information | Everyone | ❌ | — |
-| `/extend` | Show every command in one list (groups get a PM button) | Everyone | ❌ | — |
-| `/help` | Show help menu with module list | Everyone | ❌ | — |
-| `/start` | Show welcome message with navigation menu | Everyone | ❌ | — |
-
-#### 🌐 Languages
-
-| Command | Description | Permission | Disableable | Aliases |
-|---------|-------------|------------|-------------|---------|
-| `/lang` | Change the bot language | User/Admin | ❌ | — |
-
-#### 📦 Backup & Restore
-
-| Command | Description | Permission | Disableable | Aliases |
-|---------|-------------|------------|-------------|---------|
-| `/export` | Export all group settings to a JSON file | Admin | ❌ | — |
-| `/import` | Restore settings from a backup file | Owner | ❌ | — |
-| `/reset` | Reset all settings to default | Owner | ❌ | — |
-
-#### 📌 Pins
-
-| Command | Description | Permission | Disableable | Aliases |
-|---------|-------------|------------|-------------|---------|
-| `/antichannelpin` | Toggle anti-channel pin mode | Admin | ❌ | — |
-| `/cleanlinked` | Toggle linked channel message cleanup | Admin | ❌ | — |
-| `/permapin` | Pin a custom message sent by the bot | Admin | ❌ | — |
-| `/pin` | Pin a replied-to message | Admin | ❌ | — |
-| `/pinned` | Get the current pinned message | Everyone | ❌ | — |
-| `/unpin` | Unpin the current pinned message | Admin | ❌ | — |
-| `/unpinall` | Unpin all pinned messages | Admin | ❌ | — |
-
-#### 📜 LogChannels
-
-| Command | Description | Permission | Disableable | Aliases |
-|---------|-------------|------------|-------------|---------|
-| `/setlog` | Set the log channel (send it in the channel, then forward that message to the group; or in PM, name the group and then the channel) | Channel admin + Admin | ❌ | — |
-| `/unsetlog` | Remove the log channel | Admin | ❌ | — |
-| `/logchannel` | Show the current log channel (in PM, name the group first) | Everyone | ❌ | — |
-| `/logcategories` | List log categories | Everyone | ❌ | — |
-| `/log` | Enable one or more log categories | Admin | ❌ | — |
-| `/nolog` | Disable one or more log categories | Admin | ❌ | — |
-
-### Developer
-
-#### 🔧 Devs
-
-| Command | Description | Permission | Disableable | Aliases |
-|---------|-------------|------------|-------------|---------|
-| `/addsudo` | Grant sudo permissions to a user | Owner | ❌ | — |
-| `/adddev` | Grant developer permissions to a user | Owner | ❌ | — |
-| `/chatinfo` | Display detailed information about a chat | Dev/Owner | ❌ | — |
-| `/chatlist` | Generate and send a list of all active chats | Dev/Owner | ❌ | — |
-| `/leavechat` | Force the bot to leave a specified chat | Dev/Owner | ❌ | — |
-| `/remdev` | Revoke developer permissions from a user | Owner | ❌ | — |
-| `/remsudo` | Revoke sudo permissions from a user | Owner | ❌ | — |
-| `/stats` | Display bot statistics and system info | Dev/Owner | ❌ | — |
-| `/teamusers` | List all team members | Team | ❌ | — |
-
-### Internal
-
-#### 👤 Users
-
-No commands — passive background tracker. See [module page](/commands/users/) for details.
-
-## Alphabetical Index
-
-| Command | Module | Description | Permission |
-|---------|--------|-------------|------------|
-| `/about` | Help | Show bot information and links | Everyone |
-| `/addblacklist` | Blacklists | Add a word to the blacklist | Admin |
-| `/addblocklist` | Blacklists | Alias of `/addblacklist` | Admin |
-| `/addreaction` | Reactions | Add an auto-reaction for a keyword | Admin |
-| `/adddev` | Devs | Grant developer permissions to a user | Owner |
-| `/addfilter` | Filters | Add a keyword filter | Admin |
-| `/addnote` | Notes | Save a note | Admin |
-| `/admincache` | Admin | Refresh the admin cache | Admin |
-| `/adminlist` | Admin | List chat admins | Everyone |
-| `/addsudo` | Devs | Grant sudo permissions to a user | Owner |
-| `/aispam` | Aispam | Show filter status, or turn it on/off | Admin |
-| `/allowconnect` | Connections | Toggle connection permissions | Admin |
-| `/anonadmin` | Admin | Toggle anonymous admin mode (anyone can view the current mode) | Owner |
-| `/antiraid` | AntiRaid | Toggle or configure anti-raid mode | Admin |
-| `/antichannelpin` | Pins | Toggle anti-channel pin mode | Admin |
-| `/approval` | Approvals | Check a user's approval status | Admin |
-| `/approve` | Approvals | Approve a user in the group | Admin |
-| `/approved` | Approvals | List all approved users | Admin |
-| `/autoantiraid` | AntiRaid | Set auto-raid trigger threshold | Admin |
-| `/autoapprove` | Greetings | Toggle auto-approve join requests | Admin |
-| `/ban` | Bans | Ban a user | Admin |
-| `/baninfo` | Bans | Show the ban the bot recorded for a user | Admin |
-| `/banlist` | Bans | List the open bans the bot recorded | Admin |
-| `/banme` | Bans | Ban yourself from the group | Everyone |
-| `/blacklist` | Blacklists | Add a word to the blacklist | Admin |
-| `/blacklistaction` | Blacklists | Set the blacklist trigger action | Admin |
-| `/blacklists` | Blacklists | List all blacklisted words | Everyone |
-| `/blaction` | Blacklists | Set the blacklist trigger action | Admin |
-| `/blocklist` | Blacklists | Alias of `/addblacklist` | Admin |
-| `/blocklists` | Blacklists | Alias of `/blacklists` | Everyone |
-| `/captcha` | Captcha | Toggle captcha verification | Admin |
-| `/captchaaction` | Captcha | Set the captcha failure action | Admin |
-| `/captchaclear` | Captcha | Clear pending captcha messages | Admin |
-| `/captchamaxattempts` | Captcha | Set max captcha attempts | Admin |
-| `/captchamode` | Captcha | Set captcha challenge mode | Admin |
-| `/captchapending` | Captcha | View a pending user's stored messages | Admin |
-| `/captchatime` | Captcha | Set captcha timeout duration | Admin |
-| `/chatfed` | Federations | Show this group's federation | Everyone |
-| `/chatinfo` | Devs | Display detailed information about a chat | Dev/Owner |
-| `/chatlist` | Devs | Generate and send a list of all active chats | Dev/Owner |
-| `/cleangoodbye` | Greetings | Toggle goodbye message cleanup | Admin |
-| `/cleanlinked` | Pins | Toggle linked channel message cleanup | Admin |
-| `/cleanservice` | Greetings | Toggle service message deletion | Admin |
-| `/cleanwelcome` | Greetings | Toggle welcome message cleanup | Admin |
-| `/clear` | Notes | Remove a note | Admin |
-| `/clearadmincache` | Admin | Clear the admin cache | Admin |
-| `/clearall` | Notes | Remove all notes | Owner |
-| `/clearflood` | Antiflood | Alias of `/delflood` | Admin |
-| `/clearrules` | Rules | Alias of `/resetrules` | Admin |
-| `/clearrulesbtn` | Rules | Reset the rules button text | Admin |
-| `/clearrulesbutton` | Rules | Reset the rules button text | Admin |
-| `/commands` | Help | Show the commands you can use by section | Everyone |
-| `/connect` | Connections | Connect to a group from PM | Everyone |
-| `/connection` | Connections | Show current connection status | Everyone |
-| `/dban` | Bans | Ban a user and delete their message | Admin |
-| `/del` | Purges | Delete a replied-to message | Admin |
-| `/delfed` | Federations | Delete your federation (PM only; asks to confirm) | Fed owner |
-| `/delflood` | Antiflood | Toggle flood message deletion | Admin |
-| `/demote` | Admin | Demote an admin | Admin |
-| `/disable` | Disabling | Disable a command in this chat | Admin |
-| `/disableable` | Disabling | List commands that can be disabled | Everyone |
-| `/disabled` | Disabling | List currently disabled commands | Everyone |
-| `/disabledel` | Disabling | Toggle deletion of disabled commands | Admin |
-| `/disconnect` | Connections | Disconnect from current group | Everyone |
-| `/dkick` | Bans | Kick a user and delete their message | Admin |
-| `/dmute` | Mutes | Mute a user and delete their message | Admin |
-| `/donate` | Help | Show donation information | Everyone |
-| `/dwarn` | Warns | Warn a user and delete their message | Admin |
-| `/enable` | Disabling | Re-enable a disabled command | Admin |
-| `/ephemeral` | Admin | Show answers that would open in PM only to the asker | Admin |
-| `/export` | Backup | Export all group settings to a JSON file | Admin |
-| `/extend` | Help | Show every command in one list | Everyone |
-| `/fban` | Federations | Ban a user across the federation | Fed admin |
-| `/fbanlist` | Federations | Export fbans as CSV or JSON (once every 30 minutes) | Fed owner |
-| `/fbanstat` | Federations | Alias of `/fedstat` | Everyone |
-| `/fedadmins` | Federations | List a federation's admins | Everyone |
-| `/feddemote` | Federations | Demote a federation admin | Fed owner |
-| `/feddemoteme` | Federations | Step down as a federation admin | Fed admin |
-| `/fedinfo` | Federations | Show federation info | Everyone |
-| `/fednotif` | Federations | PM the owner on fbans (on/off) | Fed owner |
-| `/fedpromote` | Federations | Promote a user to federation admin | Fed owner |
-| `/fedreason` | Federations | Require a reason for fbans (on/off) | Fed owner |
-| `/fedstat` | Federations | Check a user's federation bans | Everyone |
-| `/fedsubs` | Federations | List the federations yours subscribes to | Fed owner |
-| `/filter` | Filters | Add a keyword filter | Admin |
-| `/filters` | Filters | List all active filters | Everyone |
-| `/flood` | Antiflood | Show current flood settings | Everyone |
-| `/formatting` | Formatting | Alias of `/markdownhelp` | Everyone |
-| `/funban` | Federations | Alias of `/unfban` | Fed admin |
-| `/get` | Notes | Retrieve a saved note | Everyone |
-| `/github` | Misc | Look up a GitHub user or repository | Everyone |
-| `/goodbye` | Greetings | Show current goodbye settings | Admin |
-| `/help` | Help | Show help menu with module list | Everyone |
-| `/id` | Misc | Get user or chat ID | Everyone |
-| `/import` | Backup | Restore settings from a backup file | Owner |
-| `/importfbans` | Federations | Import fbans from a replied CSV/JSON file | Fed owner |
-| `/info` | Misc | Get user information | Everyone |
-| `/invitelink` | Admin | Get the chat invite link | Everyone (public groups) / users with invite rights (private groups) |
-| `/joinfed` | Federations | Join this group to a federation | Group creator |
-| `/kick` | Bans | Kick a user from the group | Admin |
-| `/kickme` | Bans | Kick yourself from the group | Everyone |
-| `/lang` | Languages | Change the bot language | User/Admin |
-| `/leavechat` | Devs | Force the bot to leave a specified chat | Dev/Owner |
-| `/leavefed` | Federations | Leave the federation | Group creator |
-| `/lock` | Locks | Lock a permission type | Admin |
-| `/locks` | Locks | Show current lock settings | Admin |
-| `/locktypes` | Locks | List available lock types | Everyone |
-| `/log` | LogChannels | Enable one or more log categories | Admin |
-| `/logcategories` | LogChannels | List log categories | Everyone |
-| `/logchannel` | LogChannels | Show the current log channel | Everyone |
-| `/markdownhelp` | Formatting | Show markdown formatting guide | Everyone |
-| `/mute` | Mutes | Mute a user | Admin |
-| `/myfeds` | Federations | List the federations you own or admin | Everyone |
-| `/newfed` | Federations | Create a federation (one per user; PM only) | Everyone |
-| `/nightmode` | Locks | Apply extra lock types every day between two times | Admin |
-| `/nolog` | LogChannels | Disable one or more log categories | Admin |
-| `/notes` | Notes | List all saved notes | Everyone |
-| `/permapin` | Pins | Pin a custom message sent by the bot | Admin |
-| `/pin` | Pins | Pin a replied-to message | Admin |
-| `/ping` | Misc | Check bot response latency | Everyone |
-| `/pinned` | Pins | Get the current pinned message | Everyone |
-| `/privatenotes` | Notes | Alias of `/privnote` | Admin |
-| `/privaterules` | Rules | Toggle private rules delivery | Admin |
-| `/privnote` | Notes | Toggle private note delivery | Admin |
-| `/probation` | Probation | Show or configure new-member probation | Admin |
-| `/promote` | Admin | Promote a user to admin | Admin |
-| `/purge` | Purges | Purge messages from replied-to onwards (optional reason) | Admin |
-| `/purgefrom` | Purges | Set purge start point | Admin |
-| `/purgeto` | Purges | Purge to a specific message (optional reason) | Admin |
-| `/quietfed` | Federations | Suppress passive fban notices in this group (on/off) | Admin |
-| `/raidactiontime` | AntiRaid | Set the ban duration for raiders | Admin |
-| `/raidtime` | AntiRaid | Set the raid duration | Admin |
-| `/reactions` | Reactions | List configured reactions | Everyone |
-| `/reconnect` | Connections | Reconnect to last connected group | Everyone |
-| `/remallbl` | Blacklists | Remove all blacklisted words | Owner |
-| `/removereaction` | Reactions | Remove a reaction for a keyword | Admin |
-| `/remdev` | Devs | Revoke developer permissions from a user | Owner |
-| `/removebotkeyboard` | Misc | Remove a stuck bot keyboard | Everyone |
-| `/removefilter` | Filters | Remove a keyword filter | Admin |
-| `/remsudo` | Devs | Revoke sudo permissions from a user | Owner |
-| `/renamefed` | Federations | Rename your federation | Fed owner |
-| `/report` | Reports | Report a user to admins | Everyone |
-| `/reports` | Reports | Toggle reporting for the group | Admin |
-| `/resetallwarns` | Warns | Reset all warnings for all users | Owner |
-| `/reset` | Backup | Reset all settings to default | Owner |
-| `/resetgoodbye` | Greetings | Reset goodbye to default | Admin |
-| `/resetreactions` | Reactions | Clear all reactions | Admin |
-| `/resetrules` | Rules | Reset all group rules | Admin |
-| `/resetrulesbtn` | Rules | Reset the rules button text | Admin |
-| `/resetrulesbutton` | Rules | Reset the rules button text | Admin |
-| `/resetwarn` | Warns | Reset warnings for a user | Admin |
-| `/resetwarns` | Warns | Reset warnings for a user | Admin |
-| `/resetwelcome` | Greetings | Reset welcome to default | Admin |
-| `/restrict` | Bans | Restrict a user's permissions | Admin |
-| `/rmallbl` | Blacklists | Alias of `/remallbl` | Owner |
-| `/rmallblocklist` | Blacklists | Alias of `/remallbl` | Owner |
-| `/rmblacklist` | Blacklists | Remove a word from the blacklist | Admin |
-| `/rmblocklist` | Blacklists | Alias of `/rmblacklist` | Admin |
-| `/rmblocklistall` | Blacklists | Alias of `/remallbl` | Owner |
-| `/rmfilter` | Filters | Remove a keyword filter | Admin |
-| `/rmnote` | Notes | Remove a note | Admin |
-| `/rmwarn` | Warns | Remove a warning from a user | Admin |
-| `/rules` | Rules | Show the group rules | Everyone |
-| `/rulesbtn` | Rules | Set the rules button text | Admin |
-| `/rulesbutton` | Rules | Set the rules button text | Admin |
-| `/runs` | Misc | Reply with a random quip | Everyone |
-| `/save` | Notes | Save a note | Admin |
-| `/saved` | Notes | List all saved notes | Everyone |
-| `/sban` | Bans | Silently ban a user | Admin |
-| `/setdescription` | Admin | Alias of `/setgdesc` | Admin |
-| `/setfedlog` | Federations | Make this group the federation log chat (groups only) | Fed owner |
-| `/setflood` | Antiflood | Set the flood trigger limit | Admin |
-| `/setfloodmode` | Antiflood | Set the flood action mode | Admin |
-| `/setgdesc` | Admin | Change or clear the group description | Admin |
-| `/setgoodbye` | Greetings | Set the goodbye message | Admin |
-| `/setgpic` | Admin | Set the group photo (reply to a photo) | Admin |
-| `/setgroupdesc` | Admin | Alias of `/setgdesc` | Admin |
-| `/setgrouppic` | Admin | Alias of `/setgpic` | Admin |
-| `/setgrouptitle` | Admin | Alias of `/setgtitle` | Admin |
-| `/setgtitle` | Admin | Change the group title | Admin |
-| `/setlog` | LogChannels | Set the log channel | Channel admin + Admin |
-| `/setrules` | Rules | Set the group rules | Admin |
-| `/setwarnlimit` | Warns | Set the warn limit before action | Admin |
-| `/setwarntime` | Warns | Set how long a warn counts | Admin |
-| `/setwarnmode` | Warns | Set the warn action mode | Admin |
-| `/settings` | Connections | Pick a group in PM and show all its settings | Admin |
-| `/setwelcome` | Greetings | Set the welcome message | Admin |
-| `/skick` | Bans | Silently kick a user and delete the command | Admin |
-| `/smute` | Mutes | Silently mute a user | Admin |
-| `/start` | Help | Show welcome message with navigation menu | Everyone |
-| `/stat` | Misc | Show message count for the chat | Everyone |
-| `/stats` | Devs | Display bot statistics and system info | Dev/Owner |
-| `/stickerid` | Misc | Get a replied sticker's file ID | Everyone |
-| `/stop` | Filters | Remove a keyword filter | Admin |
-| `/stopall` | Filters | Remove all filters | Owner |
-| `/subfed` | Federations | Subscribe to another federation's bans (max 5) | Fed owner |
-| `/swarn` | Warns | Warn a user and delete your command | Admin |
-| `/tban` | Bans | Temporarily ban a user | Admin |
-| `/teamusers` | Devs | List all team members | Team |
-| `/tell` | Misc | Echo a message via the bot | Admin |
-| `/timezone` | Admin | Show or set the chat's timezone | Admin |
-| `/title` | Admin | Set a custom admin title | Admin |
-| `/tmute` | Mutes | Temporarily mute a user | Admin |
-| `/tr` | Misc | Translate text to another language | Everyone |
-| `/ud` | Misc | Look up a term on Urban Dictionary | Everyone |
-| `/unapprove` | Approvals | Remove a user from approved list | Admin |
-| `/unapproveall` | Approvals | Remove all approved users | Owner |
-| `/unban` | Bans | Unban a user | Admin |
-| `/unbanall` | Bans | Unban all known users in the chat | Owner |
-| `/unblacklist` | Blacklists | Alias of `/rmblacklist` | Admin |
-| `/unfban` | Federations | Lift a federation ban | Fed admin |
-| `/unlock` | Locks | Unlock a permission type | Admin |
-| `/unmute` | Mutes | Unmute a user | Admin |
-| `/unpin` | Pins | Unpin the current pinned message | Admin |
-| `/unpinall` | Pins | Unpin all pinned messages | Admin |
-| `/unrestrict` | Bans | Remove restrictions from a user | Admin |
-| `/unsetfedlog` | Federations | Clear the federation log chat | Fed owner |
-| `/unsetlog` | LogChannels | Remove the log channel | Admin |
-| `/unsubfed` | Federations | Unsubscribe from another federation | Fed owner |
-| `/unwarn` | Warns | Remove a warning from a user | Admin |
-| `/warn` | Warns | Warn a user | Admin |
-| `/warnings` | Warns | Get the chat's warning settings | Admin |
-| `/warns` | Warns | Show warning count for a user | Everyone |
-| `/welcome` | Greetings | Show current welcome settings | Admin |
-| `/wiki` | Misc | Search English Wikipedia | Everyone |
-| `/zombies` | Misc | Kick deleted accounts from the group | Admin |
+Every command the bot registers, with who can use it and the admin rights the bot needs. The tables are generated from the code: each module page holds its own table, and this page collects them.
+
+<!-- generated:commands all (make generate-docs writes this block) -->
+
+202 commands (234 names with aliases) in 34 modules.
+
+**Group in PM**: in a private chat with the bot, the command takes the group as its first argument. **Disableable**: admins can turn the command off for members with `/disable`.
+
+## [Admin](/commands/admin/)
+
+| Command | What it does | Who can use it | Bot needs | Group in PM | Disableable |
+|---|---|---|---|---|---|
+| `/adminlist` | list the chat's admins | Everyone | Admin | ✅ | ✅ |
+| `/promote` | promote a user to admin | Admins with Add New Admins | Add New Admins | ❌ | ❌ |
+| `/demote` | demote an admin | Admins with Add New Admins | Add New Admins | ❌ | ❌ |
+| `/title` | set an admin's custom title | Admins with Add New Admins | Add New Admins | ❌ | ❌ |
+| `/invitelink` | get the chat's invite link | Everyone in public groups; elsewhere admins with Invite Users via Link | Invite Users via Link (private groups) | ✅ | ❌ |
+| `/anonadmin` | trust anonymous admins (on) or make them confirm with a button (off) | Everyone can view; the group owner changes it | Admin | ✅ | ❌ |
+| `/admincache` | reload the admin list | Admins | Admin | ✅ | ❌ |
+| `/clearadmincache` | clear the cached admin list | Admins | Admin | ✅ | ❌ |
+| `/setgtitle`, `/setgrouptitle` | change the group title | Admins with Change Group Info | Change Group Info | ✅ | ❌ |
+| `/setgpic`, `/setgrouppic` | set the replied photo as the group picture | Admins with Change Group Info | Change Group Info | ❌ | ❌ |
+| `/setgdesc`, `/setgroupdesc`, `/setdescription` | change the group description | Admins with Change Group Info | Change Group Info | ✅ | ❌ |
+| `/timezone` | show or set the chat's timezone | Admins with Change Group Info | — | ✅ | ❌ |
+| `/ephemeral` | show private answers only to the asker, in the group | Admins | Admin | ✅ | ❌ |
+
+## [AISpam](/commands/aispam/)
+
+| Command | What it does | Who can use it | Bot needs | Group in PM | Disableable |
+|---|---|---|---|---|---|
+| `/aispam` | show or toggle the AI spam filter | Admins | — | ✅ | ✅ |
+
+## [Antiflood](/commands/antiflood/)
+
+| Command | What it does | Who can use it | Bot needs | Group in PM | Disableable |
+|---|---|---|---|---|---|
+| `/flood` | show the antiflood settings | Everyone | Admin | ✅ | ✅ |
+| `/setflood` | messages allowed (no gap over 60 s) before action (off to disable) | Admins | Admin | ✅ | ❌ |
+| `/setfloodmode` | action on flooders: ban, kick, mute, or tban/tmute with a required duration (e.g. tmute 10m) | Admins | Admin | ✅ | ❌ |
+| `/delflood`, `/clearflood` | delete flooded messages too | Admins | Admin | ✅ | ❌ |
+
+## [AntiRaid](/commands/antiraid/)
+
+| Command | What it does | Who can use it | Bot needs | Group in PM | Disableable |
+|---|---|---|---|---|---|
+| `/antiraid` | show, enable or disable raid mode | Admins | Admin | ✅ | ✅ |
+| `/raidtime` | set how long raid mode lasts | Admins | Admin | ✅ | ❌ |
+| `/raidactiontime` | set the temp-ban length during a raid | Admins | Admin | ✅ | ❌ |
+| `/autoantiraid` | auto-enable raid mode after N joins per minute | Admins | Admin | ✅ | ❌ |
+
+## [Approvals](/commands/approvals/)
+
+| Command | What it does | Who can use it | Bot needs | Group in PM | Disableable |
+|---|---|---|---|---|---|
+| `/approve` | exempt a user from antiflood, antiraid, blacklists, locks, captcha and the AI spam filter | Admins | Admin | ✅ | ❌ |
+| `/unapprove` | remove a user's approval | Admins | Admin | ✅ | ❌ |
+| `/approval` | check whether a user is approved | Admins | Admin | ✅ | ❌ |
+| `/approved` | list approved users | Admins | Admin | ✅ | ❌ |
+| `/unapproveall` | remove all approvals (creator only) | Group owner | — | ✅ | ❌ |
+
+## [Backup](/commands/backup/)
+
+| Command | What it does | Who can use it | Bot needs | Group in PM | Disableable |
+|---|---|---|---|---|---|
+| `/export` | export chat settings to a JSON file | Admins | Admin | ❌ | ❌ |
+| `/import` | restore settings from a replied backup file | Group owner | Admin | ❌ | ❌ |
+| `/reset` | reset settings to defaults | Group owner | Admin | ❌ | ❌ |
+
+## [Bans](/commands/bans/)
+
+| Command | What it does | Who can use it | Bot needs | Group in PM | Disableable |
+|---|---|---|---|---|---|
+| `/ban` | ban a user | Admins with Ban Users | Ban Users | ✅ | ❌ |
+| `/sban` | ban silently and delete your command | Admins with Ban Users and Delete Messages | Ban Users, Delete Messages | ✅ | ❌ |
+| `/dban` | ban and delete the replied message | Admins with Ban Users and Delete Messages | Ban Users, Delete Messages | ❌ | ❌ |
+| `/tban` | ban for a time (m/h/d/w) | Admins with Ban Users | Ban Users | ✅ | ❌ |
+| `/unban` | unban a user | Admins with Ban Users | Ban Users | ✅ | ❌ |
+| `/kick` | kick a user | Admins with Ban Users | Ban Users | ✅ | ❌ |
+| `/skick` | kick silently and delete your command | Admins with Ban Users and Delete Messages | Ban Users, Delete Messages | ✅ | ❌ |
+| `/dkick` | kick and delete the replied message | Admins with Ban Users and Delete Messages | Ban Users, Delete Messages | ❌ | ❌ |
+| `/kickme` | kick yourself | Everyone | Ban Users | ❌ | ✅ |
+| `/banme` | ban yourself | Everyone | Ban Users | ❌ | ✅ |
+| `/restrict` | pick kick, ban or mute from buttons | Admins with Ban Users | Ban Users | ✅ | ❌ |
+| `/unrestrict` | pick unmute or unban from buttons | Admins with Ban Users | Ban Users | ✅ | ❌ |
+| `/unbanall` | unban all known users (owner only) | Group owner | Ban Users | ✅ | ❌ |
+| `/baninfo` | show a user's ban record | Admins with Ban Users | — | ✅ | ❌ |
+| `/banlist` | list the open bans | Admins with Ban Users | — | ✅ | ❌ |
+
+## [Blacklists](/commands/blacklists/)
+
+| Command | What it does | Who can use it | Bot needs | Group in PM | Disableable |
+|---|---|---|---|---|---|
+| `/blacklists`, `/blocklists` | list blacklisted words | Everyone | Admin | ✅ | ✅ |
+| `/addblacklist`, `/blacklist`, `/addblocklist`, `/blocklist` | blacklist a word | Admins with Ban Users | Ban Users | ✅ | ❌ |
+| `/rmblacklist`, `/rmblocklist`, `/unblacklist` | remove a word from the blacklist | Admins with Ban Users | Ban Users | ✅ | ❌ |
+| `/blaction`, `/blacklistaction` | action on a blacklisted word: mute, kick, ban, warn, none, or tban/tmute with a required duration (e.g. tban 1d) | Admins with Ban Users | Ban Users | ✅ | ❌ |
+| `/remallbl`, `/rmallbl`, `/rmblocklistall`, `/rmallblocklist` | remove all blacklisted words | Group owner | — | ✅ | ❌ |
+
+## [Captcha](/commands/captcha/)
+
+| Command | What it does | Who can use it | Bot needs | Group in PM | Disableable |
+|---|---|---|---|---|---|
+| `/captcha` | turn captcha for new members on or off | Admins | Admin | ✅ | ❌ |
+| `/captchajoin` | turn private captcha for join requests on or off | Admins | — | ✅ | ❌ |
+| `/captchamode` | captcha type: math or text | Admins | — | ✅ | ❌ |
+| `/captchatime` | minutes to solve the captcha | Admins | — | ✅ | ❌ |
+| `/captchaaction` | action on failure: kick, ban or mute | Admins | — | ✅ | ❌ |
+| `/captchamaxattempts` | attempts allowed per captcha | Admins | Admin | ✅ | ❌ |
+| `/captchapending` | show a pending user's stored messages | Admins | — | ✅ | ❌ |
+| `/captchaclear` | clear a pending user's stored messages | Admins | — | ✅ | ❌ |
+
+## [Connections](/commands/connections/)
+
+| Command | What it does | Who can use it | Bot needs | Group in PM | Disableable |
+|---|---|---|---|---|---|
+| `/connect` | manage a group from PM | Everyone | — | ❌ | ❌ |
+| `/disconnect` | disconnect from the group | Everyone | — | ❌ | ❌ |
+| `/reconnect` | reconnect to the last group | Everyone | — | ❌ | ❌ |
+| `/connection` | show the connected group | Everyone | — | ❌ | ❌ |
+| `/settings` | see a group's settings from PM | Admins | — | ❌ | ❌ |
+| `/allowconnect` | allow members to connect to this group | Admins | — | ✅ | ❌ |
+
+## [Dev](/commands/devs/)
+
+| Command | What it does | Who can use it | Bot needs | Group in PM | Disableable |
+|---|---|---|---|---|---|
+| `/adddev` | Grant developer permissions to a user. | Bot owner | — | ❌ | ❌ |
+| `/addsudo` | Grant sudo permissions to a user. | Bot owner | — | ❌ | ❌ |
+| `/chatinfo` | Display detailed information about a chat. | Bot owner and developers | — | ❌ | ❌ |
+| `/chatlist` | Generate and send a list of all active chats. | Bot owner and developers | — | ❌ | ❌ |
+| `/leavechat` | Force the bot to leave a specified chat. | Bot owner and developers | — | ❌ | ❌ |
+| `/remdev` | Revoke developer permissions from a user. | Bot owner | — | ❌ | ❌ |
+| `/remsudo` | Revoke sudo permissions from a user. | Bot owner | — | ❌ | ❌ |
+| `/stats` | Display bot statistics and system info. | Bot owner and developers | — | ❌ | ❌ |
+| `/teamusers` | List all team members. | Bot owner, developers and sudo users | — | ❌ | ❌ |
+
+## [Digest](/commands/digest/)
+
+| Command | What it does | Who can use it | Bot needs | Group in PM | Disableable |
+|---|---|---|---|---|---|
+| `/digest` | show the weekly digest state, turn it on or off, choose its destination, or preview it | Admins | Admin | ❌ | ❌ |
+
+## [Disabling](/commands/disabling/)
+
+| Command | What it does | Who can use it | Bot needs | Group in PM | Disableable |
+|---|---|---|---|---|---|
+| `/disable` | disable a command for members | Admins | Admin | ✅ | ❌ |
+| `/enable` | re-enable a command | Admins | Admin | ✅ | ❌ |
+| `/disableable` | list commands that can be disabled | Everyone | — | ❌ | ❌ |
+| `/disabled` | list disabled commands | Everyone | Admin | ✅ | ✅ |
+| `/disabledel` | delete disabled commands sent by members | Admins | Admin | ✅ | ❌ |
+
+## [Federations](/commands/federations/)
+
+| Command | What it does | Who can use it | Bot needs | Group in PM | Disableable |
+|---|---|---|---|---|---|
+| `/newfed` | create a federation | Everyone | — | ❌ | ❌ |
+| `/renamefed` | rename your federation | Everyone | — | ❌ | ❌ |
+| `/delfed` | delete your federation | Federation owner | — | ❌ | ❌ |
+| `/fedinfo` | show federation info | Everyone | — | ❌ | ✅ |
+| `/fedadmins` | list federation admins | Everyone | — | ❌ | ✅ |
+| `/fedpromote` | make a user a federation admin | Federation owner | — | ❌ | ❌ |
+| `/feddemote` | remove a federation admin | Federation owner | — | ❌ | ❌ |
+| `/feddemoteme` | step down as federation admin | Everyone | — | ❌ | ❌ |
+| `/joinfed` | join this chat to a federation | Group owner | — | ❌ | ❌ |
+| `/leavefed` | leave the federation | Group owner | — | ❌ | ❌ |
+| `/chatfed` | show this chat's federation | Everyone | — | ❌ | ✅ |
+| `/myfeds` | list your federations | Everyone | — | ❌ | ❌ |
+| `/fban` | ban a user across the federation | Federation owner and admins | — | ❌ | ❌ |
+| `/unfban`, `/funban` | lift a federation ban | Federation owner and admins | — | ❌ | ❌ |
+| `/fedstat`, `/fbanstat` | check a user's federation bans | Everyone | — | ❌ | ✅ |
+| `/fedreason` | require a reason for fbans | Federation owner | — | ❌ | ❌ |
+| `/fednotif` | notify the owner of fbans in PM | Federation owner | — | ❌ | ❌ |
+| `/quietfed` | hide passive fban notices in this chat | Admins | — | ❌ | ❌ |
+| `/subfed` | subscribe to another federation's bans | Federation owner | — | ❌ | ❌ |
+| `/unsubfed` | unsubscribe from a federation | Federation owner | — | ❌ | ❌ |
+| `/fedsubs` | list subscribed federations | Federation owner | — | ❌ | ✅ |
+| `/fbanlist` | export the fban list | Federation owner | — | ❌ | ❌ |
+| `/importfbans` | import fbans from a replied file | Federation owner | — | ❌ | ❌ |
+| `/setfedlog` | set the federation log chat | Federation owner | — | ❌ | ❌ |
+| `/unsetfedlog` | remove the federation log chat | Federation owner | — | ❌ | ❌ |
+
+## [Filters](/commands/filters/)
+
+| Command | What it does | Who can use it | Bot needs | Group in PM | Disableable |
+|---|---|---|---|---|---|
+| `/filter`, `/addfilter` | auto-reply to a trigger word | Admins with Change Group Info | — | ❌ | ❌ |
+| `/filters` | list filters | Everyone | Admin | ✅ | ✅ |
+| `/stop`, `/rmfilter`, `/removefilter` | remove a filter | Admins with Change Group Info | — | ❌ | ❌ |
+| `/stopall` | remove all filters | Group owner | — | ✅ | ❌ |
+
+## [Formatting](/commands/formatting/)
+
+| Command | What it does | Who can use it | Bot needs | Group in PM | Disableable |
+|---|---|---|---|---|---|
+| `/markdownhelp`, `/formatting` | show the formatting guide | Everyone | — | ❌ | ❌ |
+
+## [Greetings](/commands/greetings/)
+
+| Command | What it does | Who can use it | Bot needs | Group in PM | Disableable |
+|---|---|---|---|---|---|
+| `/welcome` | show the welcome message or turn it on or off | Admins | — | ✅ | ❌ |
+| `/setwelcome` | set the welcome message | Admins with Change Group Info | — | ✅ | ❌ |
+| `/resetwelcome` | reset the welcome message | Admins with Change Group Info | — | ✅ | ❌ |
+| `/goodbye` | show the goodbye message or turn it on or off | Admins | — | ✅ | ❌ |
+| `/setgoodbye` | set the goodbye message | Admins with Change Group Info | — | ✅ | ❌ |
+| `/resetgoodbye` | reset the goodbye message | Admins with Change Group Info | — | ✅ | ❌ |
+| `/cleanwelcome` | delete the previous welcome message | Admins with Change Group Info | — | ✅ | ❌ |
+| `/cleangoodbye` | delete the previous goodbye message | Admins with Change Group Info | — | ✅ | ❌ |
+| `/cleanservice` | delete join and leave service messages | Admins with Change Group Info | Admin | ✅ | ❌ |
+| `/autoapprove` | auto-approve join requests | Admins with Change Group Info | Admin | ✅ | ❌ |
+
+## [Help](/commands/help/)
+
+| Command | What it does | Who can use it | Bot needs | Group in PM | Disableable |
+|---|---|---|---|---|---|
+| `/about` | Show bot information, version, and useful links. | Everyone | — | ❌ | ❌ |
+| `/commands` | Show the commands by section, only those you can use; in groups, sends a button to open the menu in PM. | Everyone | — | ❌ | ❌ |
+| `/donate` | Show donation information for supporting the project. | Everyone | — | ❌ | ❌ |
+| `/extend` | Send every command of every module in one list; in groups, sends a button to get it in PM. | Everyone | — | ❌ | ❌ |
+| `/help` | Show help menu with module list; use /help &lt;module&gt; for details. | Everyone | — | ❌ | ❌ |
+| `/start` | Show the welcome message with navigation menu. | Everyone | — | ❌ | ❌ |
+
+## [Languages](/commands/languages/)
+
+| Command | What it does | Who can use it | Bot needs | Group in PM | Disableable |
+|---|---|---|---|---|---|
+| `/lang` | change the bot language for you or the group | Everyone | — | ❌ | ❌ |
+
+## [Locks](/commands/locks/)
+
+| Command | What it does | Who can use it | Bot needs | Group in PM | Disableable |
+|---|---|---|---|---|---|
+| `/lock` | lock a message type | Admins | Admin | ✅ | ❌ |
+| `/unlock` | unlock a message type | Admins | Admin | ✅ | ❌ |
+| `/locks` | show current locks | Admins | Admin | ✅ | ✅ |
+| `/locktypes` | list lockable types | Everyone | Admin | ✅ | ✅ |
+| `/nightmode` | extra locks on a daily schedule | Admins | Admin | ✅ | ❌ |
+
+## [LogChannels](/commands/logchannels/)
+
+| Command | What it does | Who can use it | Bot needs | Group in PM | Disableable |
+|---|---|---|---|---|---|
+| `/setlog` | set a log channel (send it in the channel) | Admins | — | ✅ | ❌ |
+| `/unsetlog` | remove the log channel | Admins | — | ✅ | ❌ |
+| `/logchannel` | show the log channel | Everyone | — | ✅ | ❌ |
+| `/logcategories` | list log categories | Everyone | — | ❌ | ❌ |
+| `/log` | enable a log category | Admins | — | ✅ | ❌ |
+| `/nolog` | disable a log category | Admins | — | ✅ | ❌ |
+
+## [Misc](/commands/misc/)
+
+| Command | What it does | Who can use it | Bot needs | Group in PM | Disableable |
+|---|---|---|---|---|---|
+| `/info` | show user info | Everyone | — | ❌ | ✅ |
+| `/id` | show chat or user ID | Everyone | — | ❌ | ✅ |
+| `/ping` | check the bot's response time | Everyone | — | ❌ | ✅ |
+| `/stat` | count messages in the chat | Everyone | — | ❌ | ✅ |
+| `/tell` | make the bot reply to a message with your text | Admins | — | ❌ | ❌ |
+| `/tr` | translate a message | Everyone | — | ❌ | ✅ |
+| `/removebotkeyboard` | remove a stuck bot keyboard | Everyone | — | ❌ | ❌ |
+| `/stickerid` | get a sticker's file ID | Everyone | — | ❌ | ✅ |
+| `/zombies` | kick deleted accounts | Admins | Ban Users | ❌ | ❌ |
+| `/github` | look up a GitHub user or repo | Everyone | — | ❌ | ✅ |
+| `/wiki` | search Wikipedia | Everyone | — | ❌ | ✅ |
+| `/ud` | look up Urban Dictionary | Everyone | — | ❌ | ✅ |
+| `/runs` | a random quip | Everyone | — | ❌ | ✅ |
+
+## [Mutes](/commands/mutes/)
+
+| Command | What it does | Who can use it | Bot needs | Group in PM | Disableable |
+|---|---|---|---|---|---|
+| `/mute` | mute a user | Admins with Ban Users | Ban Users | ✅ | ❌ |
+| `/smute` | mute silently and delete your command | Admins with Ban Users and Delete Messages | Ban Users, Delete Messages | ✅ | ❌ |
+| `/dmute` | mute and delete the replied message | Admins with Ban Users and Delete Messages | Ban Users, Delete Messages | ❌ | ❌ |
+| `/tmute` | mute for a time (m/h/d/w) | Admins with Ban Users | Ban Users | ✅ | ❌ |
+| `/unmute` | unmute a user | Admins with Ban Users | Ban Users | ✅ | ❌ |
+
+## [Notes](/commands/notes/)
+
+| Command | What it does | Who can use it | Bot needs | Group in PM | Disableable |
+|---|---|---|---|---|---|
+| `/save`, `/addnote` | save a note | Admins with Change Group Info | Admin | ❌ | ❌ |
+| `/get` | get a note (or #name) | Everyone | — | ❌ | ✅ |
+| `/notes`, `/saved` | list notes | Everyone | Admin | ✅ | ✅ |
+| `/clear`, `/rmnote` | delete a note | Admins with Change Group Info | Admin | ❌ | ❌ |
+| `/clearall` | delete all notes (owner only) | Group owner | — | ✅ | ❌ |
+| `/privnote`, `/privatenotes` | send notes in PM | Admins | — | ✅ | ❌ |
+
+## [Pins](/commands/pins/)
+
+| Command | What it does | Who can use it | Bot needs | Group in PM | Disableable |
+|---|---|---|---|---|---|
+| `/pin` | pin the replied message | Admins with Pin Messages | Pin Messages | ❌ | ❌ |
+| `/unpin` | unpin a message | Admins with Pin Messages | Pin Messages | ❌ | ❌ |
+| `/unpinall` | unpin all messages | Admins with Pin Messages | Pin Messages | ❌ | ❌ |
+| `/pinned` | show the pinned message | Everyone | Admin | ❌ | ❌ |
+| `/permapin` | pin a custom message from the bot | Admins with Pin Messages | Pin Messages | ❌ | ❌ |
+| `/antichannelpin` | stop auto-pins from the linked channel | Admins | Admin | ✅ | ❌ |
+| `/cleanlinked` | delete linked channel posts | Admins | Admin | ✅ | ❌ |
+
+## [Probation](/commands/probation/)
+
+| Command | What it does | Who can use it | Bot needs | Group in PM | Disableable |
+|---|---|---|---|---|---|
+| `/probation` | show or toggle new-member probation, or set its time, messages, length, blocked content and notice | Admins with Ban Users | Admin | ✅ | ❌ |
+
+## [Purges](/commands/purges/)
+
+| Command | What it does | Who can use it | Bot needs | Group in PM | Disableable |
+|---|---|---|---|---|---|
+| `/del` | delete the replied message | Admins with Delete Messages | Delete Messages | ❌ | ❌ |
+| `/purge` | delete everything from the replied message on | Admins with Delete Messages | Delete Messages | ❌ | ❌ |
+| `/purgefrom` | mark where a range delete starts | Admins with Delete Messages | Delete Messages | ❌ | ❌ |
+| `/purgeto` | delete up to the replied message | Admins with Delete Messages | Delete Messages | ❌ | ❌ |
+
+## [Reactions](/commands/reactions/)
+
+| Command | What it does | Who can use it | Bot needs | Group in PM | Disableable |
+|---|---|---|---|---|---|
+| `/addreaction` | react to a keyword with an emoji | Admins with Change Group Info | — | ✅ | ❌ |
+| `/removereaction` | remove a keyword reaction | Admins with Change Group Info | — | ✅ | ❌ |
+| `/reactions` | list reactions | Everyone | — | ✅ | ❌ |
+| `/resetreactions` | remove all reactions | Admins with Change Group Info | — | ✅ | ❌ |
+
+## [Recurring](/commands/recurring/)
+
+| Command | What it does | Who can use it | Bot needs | Group in PM | Disableable |
+|---|---|---|---|---|---|
+| `/recurring` | add, list or remove messages the bot posts on a schedule | Admins with Change Group Info | — | ❌ | ❌ |
+
+## [Reports](/commands/reports/)
+
+| Command | What it does | Who can use it | Bot needs | Group in PM | Disableable |
+|---|---|---|---|---|---|
+| `/report` | report the replied message to admins (or @admin) | Everyone | — | ❌ | ✅ |
+| `/reports` | reports on or off, block or unblock reporters, auto-mute | Admins | Admin | ❌ | ❌ |
+
+## [Rules](/commands/rules/)
+
+| Command | What it does | Who can use it | Bot needs | Group in PM | Disableable |
+|---|---|---|---|---|---|
+| `/rules` | show the rules | Everyone | Admin | ✅ | ✅ |
+| `/setrules` | set the rules | Admins | Admin | ✅ | ❌ |
+| `/resetrules`, `/clearrules` | reset the rules | Admins | Admin | ✅ | ❌ |
+| `/privaterules` | send the rules in PM | Admins | Admin | ✅ | ❌ |
+| `/rulesbtn`, `/rulesbutton` | set the rules button text | Admins | Admin | ✅ | ❌ |
+| `/resetrulesbutton`, `/clearrulesbutton`, `/clearrulesbtn`, `/resetrulesbtn` | reset the rules button text | Admins | Admin | ✅ | ❌ |
+
+## [SpamDB](/commands/spamdb/)
+
+| Command | What it does | Who can use it | Bot needs | Group in PM | Disableable |
+|---|---|---|---|---|---|
+| `/spamdb` | show or toggle the spam database join check, choose its databases, or set its action | Admins | — | ✅ | ✅ |
+
+## [SpamFilter](/commands/spamfilter/)
+
+| Command | What it does | Who can use it | Bot needs | Group in PM | Disableable |
+|---|---|---|---|---|---|
+| `/spam` | delete the replied spam, ban its sender and save it as a sample | Admins with Ban Users and Delete Messages | Ban Users, Delete Messages | ❌ | ❌ |
+| `/spamfilter` | show or switch the spam filter, or set its threshold | Admins | Admin | ❌ | ❌ |
+| `/spamsamples` | list the chat's spam samples | Admins | Admin | ❌ | ❌ |
+| `/forgetspam` | delete a spam sample | Admins | Admin | ❌ | ❌ |
+
+## [Warns](/commands/warns/)
+
+| Command | What it does | Who can use it | Bot needs | Group in PM | Disableable |
+|---|---|---|---|---|---|
+| `/warn` | warn a user | Admins with Ban Users | Ban Users | ✅ | ❌ |
+| `/swarn` | warn and delete your command | Admins with Ban Users and Delete Messages | Ban Users, Delete Messages | ✅ | ❌ |
+| `/dwarn` | warn and delete the replied message | Admins with Ban Users and Delete Messages | Ban Users, Delete Messages | ❌ | ❌ |
+| `/warns` | show a user's warnings | Everyone | — | ✅ | ✅ |
+| `/rmwarn`, `/unwarn` | remove a user's last warning | Admins | Admin | ✅ | ❌ |
+| `/resetwarns`, `/resetwarn` | reset a user's warnings | Admins | Admin | ✅ | ❌ |
+| `/resetallwarns` | reset all warnings in the chat | Group owner | — | ✅ | ❌ |
+| `/warnings` | show warn settings | Admins | Admin | ✅ | ❌ |
+| `/setwarnlimit` | warnings before punishment | Admins | Admin | ✅ | ❌ |
+| `/setwarntime` | how long a warn counts | Admins | Admin | ✅ | ❌ |
+| `/setwarnmode` | punishment: ban, kick, mute, tban or tmute | Admins | Admin | ✅ | ❌ |
+
+<!-- /generated:commands -->
 
 ## Command Registration System
 

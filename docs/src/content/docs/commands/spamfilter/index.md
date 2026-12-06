@@ -13,7 +13,6 @@ A text also counts in every chat that uses the filter once two unrelated chats (
 
 Turning the filter on starts a 7-day dry run: matches are only reported to the log channel, each with a Not spam button, and nothing is deleted. Admins, approved users and members solving a captcha are never checked.
 
-
 **Admin commands:**
 
 - `/spam`: Reply to a message to delete it, ban its sender and save the text as a spam sample.
@@ -25,32 +24,26 @@ Use /spamfilter threshold `0.5-1` to set how similar a message must be to a samp
 
 - `/forgetspam ID`: Delete a spam sample.
 
-
 Samples are kept for 90 days, at most 200 per chat. Unbanning a user banned with /spam, or pressing Not spam in the log channel, marks the text as not spam in this chat.
 
+<!-- generated:commands SpamFilter (make generate-docs writes this block) -->
 
-## Available Commands
+## Commands
 
-| Command | Description | Disableable |
-|---------|-------------|-------------|
-| `/forgetspam` | Delete a spam sample. | ❌ |
-| `/spam` | Reply to a message to delete it, ban its sender and save the text as a spam sample. | ❌ |
-| `/spamfilter` | Turn the filter on (matches are deleted once the 7-day dry run is over), off, or to dry run only (matches are reported, never deleted). Without an option, show the filter's state. | ❌ |
-| `/spamsamples` | List the newest spam samples with their IDs. | ❌ |
+| Command | What it does | Who can use it | Bot needs | Group in PM | Disableable |
+|---|---|---|---|---|---|
+| `/spam` | delete the replied spam, ban its sender and save it as a sample | Admins with Ban Users and Delete Messages | Ban Users, Delete Messages | ❌ | ❌ |
+| `/spamfilter` | show or switch the spam filter, or set its threshold | Admins | Admin | ❌ | ❌ |
+| `/spamsamples` | list the chat's spam samples | Admins | Admin | ❌ | ❌ |
+| `/forgetspam` | delete a spam sample | Admins | Admin | ❌ | ❌ |
 
-## Usage Examples
+**Group in PM**: in a private chat with the bot, the command takes the group as its first argument. **Disableable**: admins can turn the command off for members with `/disable`.
 
-### Basic Usage
+### Examples
 
 ```text
-/forgetspam
-/spam
-/spamfilter
+/spamfilter dryrun
+/forgetspam 12
 ```
 
-For detailed command usage, refer to the commands table above.
-
-## Required Permissions
-
-Commands in this module are available to all users unless otherwise specified.
-
+<!-- /generated:commands -->

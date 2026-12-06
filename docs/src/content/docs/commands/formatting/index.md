@@ -7,21 +7,19 @@ description: Complete guide to Formatting module commands and features
 
 Alita supports a large number of formatting options to make your messages more expressive. In a private chat with the bot, `/markdownhelp` (or `/formatting`) opens the guide with three sections: Markdown Formatting, Fillings and Random Content. In a group, the command replies with a **Markdown Help** button that opens the guide in the bot's PM; if you send it as a reply, the bot posts that button as a reply to that message.
 
-## Module Aliases
+<!-- generated:commands Formatting (make generate-docs writes this block) -->
 
-> These are help-menu module names, not command aliases.
+## Commands
 
-This module can be accessed using the following aliases:
+| Command | What it does | Who can use it | Bot needs | Group in PM | Disableable |
+|---|---|---|---|---|---|
+| `/markdownhelp`, `/formatting` | show the formatting guide | Everyone | — | ❌ | ❌ |
 
-- `markdownhelp`
-- `mdhelp`
+**Group in PM**: in a private chat with the bot, the command takes the group as its first argument. **Disableable**: admins can turn the command off for members with `/disable`.
 
-## Available Commands
+`/help` also finds this module as: `markdownhelp`, `mdhelp`.
 
-| Command | Description | Disableable |
-|---------|-------------|-------------|
-| `/markdownhelp` | Open the formatting guide (in a group, replies with a button that opens it in PM) | ❌ |
-| `/formatting` | Alias of `/markdownhelp` | ❌ |
+<!-- /generated:commands -->
 
 ## Markdown Formatting
 
@@ -77,18 +75,3 @@ Ooooh, {first} how are you?
 %%%
 Sup? {first}
 ```
-
-## Usage Examples
-
-### Basic Usage
-
-```
-/formatting
-/markdownhelp
-```
-
-For detailed command usage, refer to the commands table above.
-
-## Required Permissions
-
-Commands in this module are available to all users unless otherwise specified.

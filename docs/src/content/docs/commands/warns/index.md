@@ -43,59 +43,44 @@ If you're looking for automated warnings, read about the blacklist module!
 - `/swarn` - Delete your command; the warning is still posted
 - `/dwarn` - Delete the user's message and warn them
 
+<!-- generated:commands Warns (make generate-docs writes this block) -->
 
-## Module Aliases
+## Commands
 
-> These are help-menu module names, not command aliases.
+| Command | What it does | Who can use it | Bot needs | Group in PM | Disableable |
+|---|---|---|---|---|---|
+| `/warn` | warn a user | Admins with Ban Users | Ban Users | ✅ | ❌ |
+| `/swarn` | warn and delete your command | Admins with Ban Users and Delete Messages | Ban Users, Delete Messages | ✅ | ❌ |
+| `/dwarn` | warn and delete the replied message | Admins with Ban Users and Delete Messages | Ban Users, Delete Messages | ❌ | ❌ |
+| `/warns` | show a user's warnings | Everyone | — | ✅ | ✅ |
+| `/rmwarn`, `/unwarn` | remove a user's last warning | Admins | Admin | ✅ | ❌ |
+| `/resetwarns`, `/resetwarn` | reset a user's warnings | Admins | Admin | ✅ | ❌ |
+| `/resetallwarns` | reset all warnings in the chat | Group owner | — | ✅ | ❌ |
+| `/warnings` | show warn settings | Admins | Admin | ✅ | ❌ |
+| `/setwarnlimit` | warnings before punishment | Admins | Admin | ✅ | ❌ |
+| `/setwarntime` | how long a warn counts | Admins | Admin | ✅ | ❌ |
+| `/setwarnmode` | punishment: ban, kick, mute, tban or tmute | Admins | Admin | ✅ | ❌ |
 
-This module can be accessed using the following aliases:
+**Group in PM**: in a private chat with the bot, the command takes the group as its first argument. **Disableable**: admins can turn the command off for members with `/disable`.
 
-- `warn`
-- `warning`
-- `warnings`
+### Examples
 
-## Available Commands
-
-| Command | Description | Disableable |
-|---------|-------------|-------------|
-| `/dwarn` | Warn a user and delete the replied message | ❌ |
-| `/resetallwarns` | Reset all warnings for all users in the chat (chat owner only) | ❌ |
-| `/resetwarn` | Alias of `/resetwarns` - reset all warnings for a user | ❌ |
-| `/resetwarns` | Reset all warnings for a user | ❌ |
-| `/rmwarn` | Remove the last warning from a user | ❌ |
-| `/setwarnlimit` | Set maximum warnings before action (range: 1–100) | ❌ |
-| `/setwarnmode` | Set action taken when warn limit is reached | ❌ |
-| `/setwarntime` | Set how long a warn counts before it expires | ❌ |
-| `/swarn` | Warn a user and delete your command (the warning is still posted) | ❌ |
-| `/unwarn` | Alias of `/rmwarn` - remove the last warning from a user | ❌ |
-| `/warn` | Warn a user | ❌ |
-| `/warnings` | Get the chat's warning settings | ❌ |
-| `/warns` | Show warning count for a user | ✅ |
-
-## Usage Examples
-
-### Basic Usage
-
-```
-/dwarn
-/resetallwarns
-/resetwarn
+```text
+/warn @username spam
+/swarn @username spam
+/warns @username
+/rmwarn @username
+/resetwarns @username
+/resetallwarns @mygroup
+/warnings @mygroup
+/setwarnlimit @mygroup 5
+/setwarntime @mygroup 30d
+/setwarnmode @mygroup mute
 ```
 
-For detailed command usage, refer to the commands table above.
+`/help` also finds this module as: `warn`, `warning`, `warnings`.
 
-## Required Permissions
-
-**Permission Requirements:**
-- `/warn`: Bot admin + User admin with restrict
-- `/dwarn`, `/swarn`: Bot admin + User admin, both with restrict and delete rights
-- `/rmwarn`, `/unwarn`: Bot admin + User admin
-- `/resetwarn`, `/resetwarns`: Bot admin + User admin
-- `/resetallwarns`: Chat owner only
-- `/setwarnmode`, `/setwarnlimit`, `/setwarntime`: Bot admin + User admin
-- `/warnings`: Bot admin + User admin
-- `/warns`: Any user (disableable)
-
+<!-- /generated:commands -->
 
 ## Technical Notes
 

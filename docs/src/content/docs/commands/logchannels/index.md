@@ -25,25 +25,34 @@ Categories: settings (log channel and raid mode changes), admin (bans, kicks, mu
 
 From PM, name the group first in /setlog, /unsetlog, /log, /nolog and /logchannel: its title, @username or ID.
 
+<!-- generated:commands LogChannels (make generate-docs writes this block) -->
 
-## Module Aliases
+## Commands
 
-This module can be accessed using the following aliases:
+| Command | What it does | Who can use it | Bot needs | Group in PM | Disableable |
+|---|---|---|---|---|---|
+| `/setlog` | set a log channel (send it in the channel) | Admins | — | ✅ | ❌ |
+| `/unsetlog` | remove the log channel | Admins | — | ✅ | ❌ |
+| `/logchannel` | show the log channel | Everyone | — | ✅ | ❌ |
+| `/logcategories` | list log categories | Everyone | — | ❌ | ❌ |
+| `/log` | enable a log category | Admins | — | ✅ | ❌ |
+| `/nolog` | disable a log category | Admins | — | ✅ | ❌ |
 
-- `setlog`
-- `logchannel`
-- `logcategories`
+**Group in PM**: in a private chat with the bot, the command takes the group as its first argument. **Disableable**: admins can turn the command off for members with `/disable`.
 
-## Available Commands
+### Examples
 
-| Command | Description | Disableable |
-|---------|-------------|-------------|
-| `/log` | Enable a category. | ❌ |
-| `/logcategories` | List categories. | ❌ |
-| `/logchannel` | Show the current log channel. | ❌ |
-| `/nolog` | Disable a category. | ❌ |
-| `/setlog` | Set the log channel (send it in the channel, then forward the message to the group). In PM, name the group and then the channel, if you are an admin of both and the bot can post in the channel. | ❌ |
-| `/unsetlog` | Remove the log channel. | ❌ |
+```text
+/setlog @mygroup @mychannel
+/unsetlog "My Group"
+/logchannel "My Group"
+/log @mygroup admin
+/nolog @mygroup settings
+```
+
+`/help` also finds this module as: `setlog`, `logchannel`, `logcategories`.
+
+<!-- /generated:commands -->
 
 ## Usage Examples
 
@@ -67,7 +76,6 @@ You must be an admin of the group and either own the channel or be its admin wit
 - `/log admin user` - turn on two categories
 - `/nolog settings` - turn off one category
 
-
 ## Required Permissions
 
 **User Permissions:**
@@ -78,5 +86,3 @@ You must be an admin of the group and either own the channel or be its admin wit
 
 **Bot Permissions:**
 - The bot must be an admin of the log channel with permission to post messages, both to see `/setlog` and to send log entries. Entries it cannot send are dropped without an error.
-
-

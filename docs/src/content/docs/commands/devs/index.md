@@ -36,20 +36,25 @@ The Devs module provides bot management and diagnostic commands restricted to th
 
 **Important:** These commands are not visible in the public help menu and silently ignore unauthorized users.
 
+<!-- generated:commands Dev (make generate-docs writes this block) -->
 
-## Available Commands
+## Commands
 
-| Command | Description | Disableable |
-|---------|-------------|-------------|
-| `/adddev` | Grant developer permissions to a user. | ❌ |
-| `/addsudo` | Grant sudo permissions to a user. | ❌ |
-| `/chatinfo` | Display detailed information about a chat. | ❌ |
-| `/chatlist` | Generate and send a list of all active chats. | ❌ |
-| `/leavechat` | Force the bot to leave a specified chat. | ❌ |
-| `/remdev` | Revoke developer permissions from a user. | ❌ |
-| `/remsudo` | Revoke sudo permissions from a user. | ❌ |
-| `/stats` | Display bot statistics and system info. | ❌ |
-| `/teamusers` | List all team members. | ❌ |
+| Command | What it does | Who can use it | Bot needs | Group in PM | Disableable |
+|---|---|---|---|---|---|
+| `/adddev` | Grant developer permissions to a user. | Bot owner | — | ❌ | ❌ |
+| `/addsudo` | Grant sudo permissions to a user. | Bot owner | — | ❌ | ❌ |
+| `/chatinfo` | Display detailed information about a chat. | Bot owner and developers | — | ❌ | ❌ |
+| `/chatlist` | Generate and send a list of all active chats. | Bot owner and developers | — | ❌ | ❌ |
+| `/leavechat` | Force the bot to leave a specified chat. | Bot owner and developers | — | ❌ | ❌ |
+| `/remdev` | Revoke developer permissions from a user. | Bot owner | — | ❌ | ❌ |
+| `/remsudo` | Revoke sudo permissions from a user. | Bot owner | — | ❌ | ❌ |
+| `/stats` | Display bot statistics and system info. | Bot owner and developers | — | ❌ | ❌ |
+| `/teamusers` | List all team members. | Bot owner, developers and sudo users | — | ❌ | ❌ |
+
+**Group in PM**: in a private chat with the bot, the command takes the group as its first argument. **Disableable**: admins can turn the command off for members with `/disable`.
+
+<!-- /generated:commands -->
 
 ## Usage Examples
 
@@ -64,11 +69,5 @@ The Devs module provides bot management and diagnostic commands restricted to th
 For detailed command usage, refer to the commands table above.
 
 ## Required Permissions
-
-| Command | Permissions |
-|---------|-------------|
-| `/addsudo`, `/adddev`, `/remsudo`, `/remdev` | **Owner only** — verified `user.Id == ownerId` |
-| `/stats`, `/chatinfo`, `/chatlist`, `/leavechat` | **Owner or Dev** — checked via `ownerId OR isDev`; sudo excluded |
-| `/teamusers` | **Any team member** — owner, dev, or sudo |
 
 Unauthorized users are silently ignored: the bot does not reply. These commands are not visible in the public help menu.

@@ -19,24 +19,33 @@ Grant trusted members immunity from automated anti-spam measures without making 
 
 Approved users are exempt from: antiflood, antiraid, blacklists, locks, CAPTCHA, and the AI spam filter.
 
+<!-- generated:commands Approvals (make generate-docs writes this block) -->
 
-## Module Aliases
+## Commands
 
-This module can be accessed using the following aliases:
+| Command | What it does | Who can use it | Bot needs | Group in PM | Disableable |
+|---|---|---|---|---|---|
+| `/approve` | exempt a user from antiflood, antiraid, blacklists, locks, captcha and the AI spam filter | Admins | Admin | ✅ | ❌ |
+| `/unapprove` | remove a user's approval | Admins | Admin | ✅ | ❌ |
+| `/approval` | check whether a user is approved | Admins | Admin | ✅ | ❌ |
+| `/approved` | list approved users | Admins | Admin | ✅ | ❌ |
+| `/unapproveall` | remove all approvals (creator only) | Group owner | — | ✅ | ❌ |
 
-- `approval`
-- `approve`
-- `unapprove`
+**Group in PM**: in a private chat with the bot, the command takes the group as its first argument. **Disableable**: admins can turn the command off for members with `/disable`.
 
-## Available Commands
+### Examples
 
-| Command | Description | Disableable |
-|---------|-------------|-------------|
-| `/approval` | Check a user's approval status | ❌ |
-| `/approve` | Approve a user | ❌ |
-| `/approved` | List all approved users | ❌ |
-| `/unapprove` | Remove approval for a specified user | ❌ |
-| `/unapproveall` | Remove all approvals (creator only) | ❌ |
+```text
+/approve -1001234567890 @username
+/unapprove -1001234567890 @username
+/approval -1001234567890 @username
+/approved "My Group"
+/unapproveall -1001234567890
+```
+
+`/help` also finds this module as: `approval`, `approve`, `unapprove`.
+
+<!-- /generated:commands -->
 
 ## Usage Examples
 
@@ -49,8 +58,3 @@ This module can be accessed using the following aliases:
 ```
 
 For detailed command usage, refer to the commands table above.
-
-## Required Permissions
-
-Commands in this module require administrator or admin-level permissions.
-
