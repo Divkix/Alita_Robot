@@ -661,7 +661,7 @@ func importAntiraid(tx *gorm.DB, chatID int64, payload any) ([]string, error) {
 	return antiraid.ChatKeys(chatID), nil
 }
 
-func importApprovals(tx *gorm.DB, chatID int64, payload any) ([]string, error) {
+func importApprovals(tx *gorm.DB, chatID int64, payload any) ([]string, error) { //nolint:dupl // module-specific schema
 	var data ApprovalsBackup
 	if err := decodeModuleData(payload, BackupModuleApprovals, &data); err != nil {
 		return nil, err
@@ -916,22 +916,8 @@ func importWarns(tx *gorm.DB, chatID int64, payload any, preserveLegacyOmissions
 	}
 	if data.WarnSettings != nil {
 		data.WarnSettings.ChatId = chatID
-		if data.WarnSettings.WarnLimit <= 0 {
-			return nil, fmt.Errorf("invalid warn limit %d", data.WarnSettings.WarnLimit)
-		}
-		// An unusable duration becomes "not set" so the bot's one-hour
-		// fallback applies, instead of failing the whole import on the column.
-		if !models.ValidActionTime(data.WarnSettings.WarnActionTime) {
-			data.WarnSettings.WarnActionTime = 0
-		}
-		// Likewise an unusable expiry turns expiry off.
-		if !models.ValidWarnExpiry(data.WarnSettings.WarnExpiry) {
-			data.WarnSettings.WarnExpiry = 0
-		}
-		// Exports omit an empty mode, and Postgres rejects '' or any value
-		// outside the CHECK, which would abort the import: use the default.
-		if !models.ValidWarnMode(data.WarnSettings.WarnMode) {
-			data.WarnSettings.WarnMode = "mute"
+		if err := normalizeImportedWarnSettings(data.WarnSettings); err != nil {
+			return nil, err
 		}
 	}
 	for i := range data.Warns {
@@ -944,17 +930,8 @@ func importWarns(tx *gorm.DB, chatID int64, payload any, preserveLegacyOmissions
 	if err != nil {
 		return nil, err
 	}
-	if len(data.Warns) > 0 {
-		users := make([]models.User, len(data.Warns))
-		for i := range data.Warns {
-			users[i].UserId = data.Warns[i].UserId
-		}
-		if err := tx.Clauses(clause.OnConflict{
-			Columns:   []clause.Column{{Name: "user_id"}},
-			DoNothing: true,
-		}).Create(&users).Error; err != nil {
-			return nil, fmt.Errorf("ensure warned users: %w", err)
-		}
+	if err := ensureWarnedUsers(tx, data.Warns); err != nil {
+		return nil, err
 	}
 
 	var oldUserIDs []int64
@@ -967,16 +944,8 @@ func importWarns(tx *gorm.DB, chatID int64, payload any, preserveLegacyOmissions
 		return nil, err
 	}
 	if restoreWarns {
-		if err := replaceChatRows(tx, chatID, data.Warns); err != nil {
+		if err := replaceWarnRows(tx, chatID, data.Warns, entries); err != nil {
 			return nil, err
-		}
-		if err := tx.Where("chat_id = ?", chatID).Delete(&models.WarnEntry{}).Error; err != nil {
-			return nil, err
-		}
-		if len(entries) > 0 {
-			if err := tx.Create(&entries).Error; err != nil {
-				return nil, fmt.Errorf("restore warn entries: %w", err)
-			}
 		}
 	}
 
@@ -988,6 +957,67 @@ func importWarns(tx *gorm.DB, chatID int64, payload any, preserveLegacyOmissions
 		}
 	}
 	return warns.ChatKeys(chatID, append(oldUserIDs, newUserIDs...)...), nil
+}
+
+// normalizeImportedWarnSettings rejects an unusable warn limit and replaces
+// the other values the columns' CHECKs would refuse, so one bad value does not
+// abort the whole import.
+func normalizeImportedWarnSettings(settings *models.WarnSettings) error {
+	if settings.WarnLimit <= 0 {
+		return fmt.Errorf("invalid warn limit %d", settings.WarnLimit)
+	}
+	// An unusable duration becomes "not set" so the bot's one-hour
+	// fallback applies, instead of failing the whole import on the column.
+	if !models.ValidActionTime(settings.WarnActionTime) {
+		settings.WarnActionTime = 0
+	}
+	// Likewise an unusable expiry turns expiry off.
+	if !models.ValidWarnExpiry(settings.WarnExpiry) {
+		settings.WarnExpiry = 0
+	}
+	// Exports omit an empty mode, and Postgres rejects '' or any value
+	// outside the CHECK, which would abort the import: use the default.
+	if !models.ValidWarnMode(settings.WarnMode) {
+		settings.WarnMode = "mute"
+	}
+	return nil
+}
+
+// ensureWarnedUsers creates the users rows the imported warns reference,
+// leaving existing users untouched.
+func ensureWarnedUsers(tx *gorm.DB, rows []models.Warns) error {
+	if len(rows) == 0 {
+		return nil
+	}
+	users := make([]models.User, len(rows))
+	for i := range rows {
+		users[i].UserId = rows[i].UserId
+	}
+	if err := tx.Clauses(clause.OnConflict{
+		Columns:   []clause.Column{{Name: "user_id"}},
+		DoNothing: true,
+	}).Create(&users).Error; err != nil {
+		return fmt.Errorf("ensure warned users: %w", err)
+	}
+	return nil
+}
+
+// replaceWarnRows replaces the chat's warns with rows and its warn entries
+// with entries.
+func replaceWarnRows(tx *gorm.DB, chatID int64, rows []models.Warns, entries []models.WarnEntry) error {
+	if err := replaceChatRows(tx, chatID, rows); err != nil {
+		return err
+	}
+	if err := tx.Where("chat_id = ?", chatID).Delete(&models.WarnEntry{}).Error; err != nil {
+		return err
+	}
+	if len(entries) == 0 {
+		return nil
+	}
+	if err := tx.Create(&entries).Error; err != nil {
+		return fmt.Errorf("restore warn entries: %w", err)
+	}
+	return nil
 }
 
 // restoredWarnEntries returns the entries to store for an imported warns
