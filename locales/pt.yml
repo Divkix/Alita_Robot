@@ -684,7 +684,9 @@ help_help_msg:
 
   × /donate: Mostrar informações de doação para apoiar o projeto.
 
-  × /extend: Envia todos os comandos de todos os módulos em uma só lista; em grupos, envia um botão para recebê-la no privado."
+  × /extend: Envia todos os comandos de todos os módulos em uma só lista; em grupos, envia um botão para recebê-la no privado.
+
+  × /commands: Mostra os comandos por seção, apenas os que você pode usar; em grupos, envia um botão para abrir o menu no privado."
 languages_help_msg: "Não consegue mudar o idioma do bot?
 
   Mude facilmente usando este módulo!

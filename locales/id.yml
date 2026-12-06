@@ -713,7 +713,9 @@ help_help_msg:
 
   × /donate: Tampilkan informasi donasi untuk mendukung proyek.
 
-  × /extend: Kirim semua perintah dari semua modul dalam satu daftar; di grup, mengirim tombol untuk mendapatkannya di PM."
+  × /extend: Kirim semua perintah dari semua modul dalam satu daftar; di grup, mengirim tombol untuk mendapatkannya di PM.
+
+  × /commands: Tampilkan perintah per bagian, hanya yang dapat Anda gunakan; di grup, mengirim tombol untuk membuka menu di PM."
 languages_help_msg: "Tidak dapat mengubah bahasa bot?
 
   Ubah dengan mudah menggunakan modul ini!
