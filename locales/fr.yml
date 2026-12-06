@@ -1446,7 +1446,9 @@ help_help_msg:
 
   × /donate: Afficher les informations de don pour soutenir le projet.
 
-  × /extend: Envoyer toutes les commandes de tous les modules en une seule liste ; dans les groupes, envoie un bouton pour la recevoir en MP."
+  × /extend: Envoyer toutes les commandes de tous les modules en une seule liste ; dans les groupes, envoie un bouton pour la recevoir en MP.
+
+  × /commands: Afficher les commandes par section, uniquement celles que vous pouvez utiliser ; dans les groupes, envoie un bouton pour ouvrir le menu en MP."
 languages_help_msg: "Vous n'arrivez pas à changer la langue du bot ?
 
   Changez facilement en utilisant ce module !
