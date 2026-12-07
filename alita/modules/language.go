@@ -177,7 +177,10 @@ func (moduleStruct) langBtnHandler(b *gotgbot.Bot, ctx *ext.Context) error {
 			IsDisabled: true,
 		}})
 	if err != nil {
-		return err
+		if !strings.Contains(err.Error(), "message is not modified") {
+			return err
+		}
+		log.Debug(err)
 	}
 
 	return ext.EndGroups

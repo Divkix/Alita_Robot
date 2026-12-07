@@ -384,7 +384,10 @@ func (*helpRegistry) helpButtonHandler(b *gotgbot.Bot, ctx *ext.Context) error {
 		},
 	})
 	if err != nil {
-		return err
+		if !strings.Contains(err.Error(), "message is not modified") {
+			return err
+		}
+		log.Debug(err)
 	}
 
 	_, err = query.Answer(b, nil)
