@@ -478,7 +478,7 @@ jobs:
         run: make check-docs
       - name: Set up Bun
         uses: oven-sh/setup-bun@v2
-      - name: Check hand-written docs links
+      - name: Check docs links
         working-directory: docs
         run: bun run check:links
       - name: Save Go module and build cache
