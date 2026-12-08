@@ -646,7 +646,7 @@ intercept traffic to Redis can impersonate it.
 ## 📂 Local cache layer
 
 Read-through lookups keep a short-lived copy in process memory in front of
-Redis. See [Caching Architecture](/architecture/caching/#local-layer).
+Redis.
 
 ### `CACHE_LOCAL_TTL`
 
