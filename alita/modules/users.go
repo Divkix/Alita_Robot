@@ -24,6 +24,9 @@ import (
 	"github.com/divkix/Alita_Robot/alita/utils/stats"
 )
 
+// spawnAsyncUpdate runs a fire-and-forget user, chat or channel write. Start
+// every such write here, so DrainUsersAsyncWrites waits for it before the
+// database closes.
 func spawnAsyncUpdate(fn func()) {
 	usersAsyncWG.Add(1)
 	go func() {

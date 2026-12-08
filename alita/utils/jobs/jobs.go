@@ -18,7 +18,8 @@ import (
 // child spans. It logs and records an error fn returns, and recovers a panic
 // as error_handling.RecoverFromPanic does, and counts the tick in the
 // alita_job_* metrics. name must come from a fixed, bounded set: it names the
-// span and labels the metrics.
+// span and labels the metrics. fn logs through log.WithContext(ctx), so its
+// lines carry the trace_id.
 func Run(ctx context.Context, name string, fn func(context.Context) error) {
 	ctx, span := tracing.StartSpan(ctx, "job "+name,
 		trace.WithNewRoot(),
