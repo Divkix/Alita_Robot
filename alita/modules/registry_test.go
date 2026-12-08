@@ -1,7 +1,12 @@
 package modules
 
 import (
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
@@ -37,6 +42,42 @@ func TestLoadAllModulesUsesStablePriorityOrder(t *testing.T) {
 	want := []string{"first", "second", "third"}
 	if !reflect.DeepEqual(loaded, want) {
 		t.Fatalf("LoadAllModules load order = %v, want %v", loaded, want)
+	}
+}
+
+// RegisterLegacyModule drops a second registration of a name without a word,
+// so a module that reuses a name would never load. Every module registers
+// from init(), so the registry this test binary started with has one entry
+// per call in the package's source.
+func TestEveryModuleRegistrationKeepsItsName(t *testing.T) {
+	files, err := filepath.Glob("*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	calls := 0
+	for _, file := range files {
+		if strings.HasSuffix(file, "_test.go") {
+			continue
+		}
+		parsed, err := parser.ParseFile(token.NewFileSet(), file, nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ast.Inspect(parsed, func(n ast.Node) bool {
+			if call, ok := n.(*ast.CallExpr); ok {
+				if fn, ok := call.Fun.(*ast.Ident); ok && fn.Name == "RegisterLegacyModule" {
+					calls++
+				}
+			}
+			return true
+		})
+	}
+	if calls == 0 || len(registry) != calls {
+		names := make([]string, len(registry))
+		for i, m := range registry {
+			names[i] = m.name
+		}
+		t.Fatalf("%d RegisterLegacyModule calls registered %d modules %v: two calls share a name", calls, len(registry), names)
 	}
 }
 
