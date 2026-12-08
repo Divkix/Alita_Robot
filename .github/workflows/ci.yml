@@ -110,6 +110,9 @@ jobs:
       - name: Run nilaway
         run: make nilaway
 
+      - name: Check migrations are append-only
+        run: scripts/check_migrations.sh origin/${{ github.base_ref || 'main' }}
+
       - name: Technical Debt Tracking
         run: |
           # Count TODO, FIXME, HACK, XXX comments in Go files. grep -c exits 1
