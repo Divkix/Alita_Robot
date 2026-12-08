@@ -12,8 +12,8 @@ run:
 linters:
   enable:
     - godox      # Detects TODO, FIXME, and other keywords
-    - forbidigo  # Calls AGENTS.md forbids in production code or the panel
-    - depguard   # Imports AGENTS.md forbids
+    - forbidigo  # Calls this repository forbids outside their owners (messages below)
+    - depguard   # Imports this repository forbids
     - exhaustive # Switches over enum-like constants must name every case
     - errorlint  # errors.Is/As instead of ==/type assertions on errors
   settings:
@@ -41,6 +41,12 @@ linters:
           msg: "automigrate: migrations/*.sql is the schema; AutoMigrate belongs in tests only"
         - pattern: '^chat_status\.(Can\w+|IsUserConnected|UserHasPermissionForUpdate)$'
           msg: "panel-chat-status: never call chat_status Can* or reply-sending helpers from the panel"
+        - pattern: '^time\.(NewTicker|Tick)$'
+          msg: "own-ticker: periodic work registers a job with jobs.Register, whose ticks run through jobs.Run and stop on shutdown"
+        - pattern: '^handlers\.NewCommand$'
+          msg: "wrap-command: register a user command with helpers.WrapCommand(dispatcher, helpers.CommandDescriptor{...}, handler), which derives aliases, rights checks, disabling and anonymous-admin replay"
+        - pattern: '^os\.Exit$'
+          msg: "os-exit: exit through log.Fatal* or log.StandardLogger().Exit, whose exit handler flushes telemetry"
     dupl:
       threshold: 100
     gocyclo:
@@ -66,6 +72,23 @@ linters:
         linters:
           - forbidigo
         text: "automigrate:"
+      # The job runner owns the only ticker.
+      - path: (_test\.go$|^alita/utils/jobs/)
+        linters:
+          - forbidigo
+        text: "own-ticker:"
+      # WrapCommand itself, and /setlog, which a channel sends and so cannot
+      # pass a user's rights checks.
+      - path: (_test\.go$|^alita/utils/helpers/command_pipeline\.go$|^alita/modules/logchannels\.go$)
+        linters:
+          - forbidigo
+        text: "wrap-command:"
+      # main.go's --health and --version exit before telemetry starts; scripts
+      # are standalone tools.
+      - path: (_test\.go$|^main\.go$|^scripts/)
+        linters:
+          - forbidigo
+        text: "os-exit:"
       # The chat_status reply ban applies to the admin panel only
       - path-except: ^alita/panel/
         linters:
@@ -85,7 +108,7 @@ issues:
   max-issues-per-linter: 0
   max-same-issues: 0
 
-# Imports: stdlib, third-party, internal, separated by blank lines (AGENTS.md)
+# Imports: stdlib, third-party, internal, separated by blank lines
 formatters:
   enable:
     - gci

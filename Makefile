@@ -1,4 +1,4 @@
-.PHONY: run tidy vendor build bump-version lint nilaway test test-postgres-integrity check-translations check-formal check-duplicates psql-migrate psql-status psql-reset generate-docs check-docs docs-dev validate-db backup-db
+.PHONY: run tidy vendor build bump-version lint nilaway test test-postgres-integrity check-translations check-migrations check-formal check-duplicates psql-migrate psql-status psql-reset generate-docs check-docs docs-dev validate-db backup-db
 
 GO_CMD = go
 GORELEASER_CMD = goreleaser
@@ -72,6 +72,9 @@ test-postgres-integrity:
 check-translations:
 	@echo "🔍 Checking for missing translations..."
 	@cd scripts/check_translations && $(GO_CMD) mod tidy -diff && $(GO_CMD) run main.go
+
+check-migrations:
+	@scripts/check_migrations.sh $(BASE)
 
 check-formal:
 	@echo "🔍 Model-checking formal specs..."
