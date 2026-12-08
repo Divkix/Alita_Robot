@@ -65,5 +65,3 @@ This module has no user-facing commands. All functionality is automatic or trigg
 ## Related Pages
 
 - [Admin Commands](/commands/admin/) - Commands that support anonymous admin verification
-- [Handler Group Precedence](/architecture/handler-groups) - Where this module fits in the handler pipeline
-- [Anonymous Admin](/architecture/anonymous-admin) - Deep dive into anonymous admin handling
