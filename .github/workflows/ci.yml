@@ -113,6 +113,10 @@ jobs:
       - name: Check migrations are append-only
         run: scripts/check_migrations.sh origin/${{ github.base_ref || 'main' }}
 
+      # make test runs this too, but CI runs the test shards directly.
+      - name: Check cache keys use declared projections
+        run: go run ./scripts/check_cache_projections
+
       - name: Technical Debt Tracking
         run: |
           # Count TODO, FIXME, HACK, XXX comments in Go files. grep -c exits 1
@@ -474,7 +478,7 @@ jobs:
         run: make check-docs
       - name: Set up Bun
         uses: oven-sh/setup-bun@v2
-      - name: Check hand-written docs links
+      - name: Check docs links
         working-directory: docs
         run: bun run check:links
       - name: Save Go module and build cache

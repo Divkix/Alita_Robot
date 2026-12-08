@@ -1,9 +1,9 @@
-// Link check for hand-written docs pages: fails when a relative link escapes the
-// content tree or points at a route/asset that does not exist.
+// Link check for docs pages: fails when a relative link escapes the content tree
+// or points at a route/asset that does not exist.
 //
-// Blume has no link validator, so this script covers the pages the docs generator
-// does not own. Run from docs/: `bun run check:links` (or pass page paths).
-import { existsSync, readFileSync, statSync } from "node:fs";
+// Blume has no link validator, so this script checks every page under
+// src/content/docs. Run from docs/: `bun run check:links` (or pass page paths).
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -12,16 +12,16 @@ const contentRoot = join(docsRoot, "src", "content", "docs");
 const publicRoot = join(docsRoot, "public");
 const pagesRoot = join(docsRoot, "pages");
 
-const defaultPages = [
-	"src/content/docs/add-to-group.mdx",
-	"src/content/docs/getting-started/quick-start.mdx",
-];
+const defaultPages = readdirSync(contentRoot, { recursive: true })
+	.filter((path) => /\.mdx?$/.test(path))
+	.map((path) => join("src", "content", "docs", path));
 const pages = process.argv.length > 2 ? process.argv.slice(2) : defaultPages;
 
 const schemes = /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i;
 
-/** Every link a page can emit: Markdown inline, Markdown reference, and HTML. */
-const extractLinks = (source) => {
+/** Every link a page can emit: Markdown inline, Markdown reference, and HTML. Code renders as text. */
+const extractLinks = (page) => {
+	const source = page.replace(/^(```|~~~)[^\n]*\n[\s\S]*?^\1[^\n]*$/gm, "").replace(/`[^`\n]+`/g, "");
 	const links = [];
 	for (const match of source.matchAll(/\]\(([^)\s]+)\)/g)) {
 		links.push(match[1]);
