@@ -113,6 +113,10 @@ jobs:
       - name: Check migrations are append-only
         run: scripts/check_migrations.sh origin/${{ github.base_ref || 'main' }}
 
+      # make test runs this too, but CI runs the test shards directly.
+      - name: Check cache keys use declared projections
+        run: go run ./scripts/check_cache_projections
+
       - name: Technical Debt Tracking
         run: |
           # Count TODO, FIXME, HACK, XXX comments in Go files. grep -c exits 1
