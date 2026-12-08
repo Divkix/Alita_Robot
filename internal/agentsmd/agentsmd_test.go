@@ -13,9 +13,10 @@ import (
 	"testing"
 )
 
-// maxLines is the AGENTS.md budget. Past it, move a rule into the doc comment
-// of the code it governs instead of raising the number.
-const maxLines = 175
+// maxLines is the AGENTS.md budget. Past it, turn a rule into a check
+// (internal/conventions, .golangci.yml) or move it into the doc comment of the
+// code it governs instead of raising the number.
+const maxLines = 110
 
 const root = "../.."
 
