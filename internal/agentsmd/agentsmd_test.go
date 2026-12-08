@@ -13,10 +13,11 @@ import (
 	"testing"
 )
 
-// maxLines is the AGENTS.md budget. Past it, turn a rule into a check
-// (internal/conventions, .golangci.yml) or move it into the doc comment of the
-// code it governs instead of raising the number.
-const maxLines = 110
+// maxLines is the AGENTS.md budget. A blinded ablation (3 replicates per
+// condition, two tasks) found the 105-line version no better than four lines,
+// so a recurring agent mistake becomes a check (internal/conventions,
+// .golangci.yml) or a doc comment on the code it governs, not a new line here.
+const maxLines = 10
 
 const root = "../.."
 

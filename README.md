@@ -29,8 +29,8 @@ PostgreSQL and Redis are included in the Compose stack.
 ## Documentation
 
 For setup, configuration, deployment, and command references, see
-[alita-docs.divkix.me](https://alita-docs.divkix.me). For contributor and
-architecture guidance, see [AGENTS.md](AGENTS.md).
+[alita-docs.divkix.me](https://alita-docs.divkix.me). Coding rules are checked by
+`make lint` and `make test`.
 
 ## Development
 
