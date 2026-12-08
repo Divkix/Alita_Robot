@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -12,6 +13,31 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 )
+
+// TestRepositoryMigrationsFitOneTransaction fails on a statement that cannot
+// run inside the one transaction each migration file gets, in the bot's runner
+// and in scripts/migrate_psql.sh alike. A top-level BEGIN or COMMIT is
+// harmless: both appliers drop them.
+func TestRepositoryMigrationsFitOneTransaction(t *testing.T) {
+	files, err := filepath.Glob(filepath.Join("..", "..", "..", "migrations", "*.sql"))
+	if err != nil || len(files) == 0 {
+		t.Fatalf("list repository migrations: %v (found %d)", err, len(files))
+	}
+	runner := &MigrationRunner{}
+	comments := regexp.MustCompile(`(?s)--[^\n]*|/\*.*?\*/`)
+	for _, file := range files {
+		content, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatalf("read %s: %v", file, err)
+		}
+		for _, stmt := range runner.splitSQLStatements(string(content)) {
+			code := strings.ToUpper(strings.TrimSpace(comments.ReplaceAllString(stmt, "")))
+			if strings.HasPrefix(code, "ROLLBACK") || strings.Contains(code, "CONCURRENTLY") {
+				t.Errorf("%s: %q cannot run inside the file's transaction", filepath.Base(file), stmt)
+			}
+		}
+	}
+}
 
 func TestRepositoryMigrationChain(t *testing.T) {
 	if !strings.EqualFold(strings.TrimSpace(os.Getenv("ALITA_TEST_MIGRATION_CHAIN")), "true") {
