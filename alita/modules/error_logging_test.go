@@ -2,18 +2,29 @@ package modules
 
 import (
 	"errors"
+	"net/http"
 	"testing"
 
+	"github.com/PaulSonOfLars/gotgbot/v2"
 	log "github.com/sirupsen/logrus"
 	logrustest "github.com/sirupsen/logrus/hooks/test"
+
+	alitaerrors "github.com/divkix/Alita_Robot/alita/utils/errors"
 )
 
-// Expected Telegram conditions on a join, bare or wrapped, are logged at
-// debug; anything else stays at error level, and a nil error logs nothing.
+// Expected Telegram conditions log at debug, rate limits at warn, and other
+// errors at error level. A nil error logs nothing.
 func TestLogJoinOperationErrorLevel(t *testing.T) {
 	previous := log.GetLevel()
 	log.SetLevel(log.DebugLevel)
 	t.Cleanup(func() { log.SetLevel(previous) })
+
+	rateLimit := &gotgbot.TelegramError{
+		Method:         "sendMessage",
+		Code:           http.StatusTooManyRequests,
+		Description:    "Too Many Requests: retry after 5",
+		ResponseParams: &gotgbot.ResponseParameters{RetryAfter: 5},
+	}
 
 	for _, tc := range []struct {
 		err  error
@@ -24,6 +35,8 @@ func TestLogJoinOperationErrorLevel(t *testing.T) {
 		{errors.New("bot lacks permission to send messages"), log.DebugLevel},
 		{errors.New("join welcome failed: bot lacks permission to send messages"), log.DebugLevel},
 		{errors.New("unable to sendPhoto: Forbidden: bot was kicked from the group chat"), log.DebugLevel},
+		{rateLimit, log.WarnLevel},
+		{alitaerrors.Wrapf(rateLimit, "failed to send %s to chat %d", "text", -1001), log.WarnLevel},
 		{errors.New("connection reset by peer"), log.ErrorLevel},
 		{err: nil},
 	} {
