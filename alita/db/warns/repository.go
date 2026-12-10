@@ -40,24 +40,7 @@ func checkWarnsContext(ctx context.Context, userId, chatId int64) (warnrc *model
 	warnrc = &models.Warns{}
 	err := db.DB.WithContext(ctx).Where("user_id = ? AND chat_id = ?", userId, chatId).First(warnrc).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		if !db.ChatExistsContext(ctx, chatId) {
-			log.Debugf("[Database][checkWarns]: Chat %d doesn't exist, returning default settings", chatId)
-			return defaultWarnSrc
-		}
-
-		warnrc = defaultWarnSrc
-		result := db.DB.WithContext(ctx).Clauses(clause.OnConflict{
-			Columns:   []clause.Column{{Name: "user_id"}, {Name: "chat_id"}},
-			DoNothing: true,
-		}).Create(warnrc)
-		if result.Error != nil {
-			log.Errorf("[Database] checkWarns: %v", result.Error)
-		} else if result.RowsAffected == 0 {
-			if err := db.DB.WithContext(ctx).Where("user_id = ? AND chat_id = ?", userId, chatId).First(warnrc).Error; err != nil {
-				log.Errorf("[Database] checkWarns reload: %v", err)
-				warnrc = defaultWarnSrc
-			}
-		}
+		return defaultWarnSrc
 	} else if err != nil {
 		log.Errorf("[Database][checkUserWarns]: %d - %v", userId, err)
 		warnrc = defaultWarnSrc
