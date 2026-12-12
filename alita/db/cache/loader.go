@@ -213,4 +213,8 @@ func DeleteCache(key string) {
 			log.Debugf("[Cache] Failed to delete cache for key %s: %v", key, err2)
 		}
 	}
+	// A reader between the bump and the Redis delete read the old value from
+	// Redis and may have copied it locally under the new generation.
+	generationFor(key).Add(1)
+	localDelete(key)
 }

@@ -184,6 +184,59 @@ func TestDeleteDuringLoadDoesNotPopulateLocal(t *testing.T) {
 	}
 }
 
+// redisHook runs before ahead of every Redis command and fails the command
+// with the error before returns.
+type redisHook struct{ before func(cmd redis.Cmder) error }
+
+func (h redisHook) DialHook(next redis.DialHook) redis.DialHook { return next }
+
+func (h redisHook) ProcessHook(next redis.ProcessHook) redis.ProcessHook {
+	return func(ctx context.Context, cmd redis.Cmder) error {
+		if err := h.before(cmd); err != nil {
+			cmd.SetErr(err)
+			return err
+		}
+		return next(ctx, cmd)
+	}
+}
+
+func (h redisHook) ProcessPipelineHook(next redis.ProcessPipelineHook) redis.ProcessPipelineHook {
+	return next
+}
+
+// A read between DeleteCache's generation bump and its Redis DEL still finds
+// the old value in Redis. That value must not stay in the local layer, where
+// reads after DeleteCache returned would get it for CACHE_LOCAL_TTL.
+func TestReadBeforeRedisDeleteKeepsNoLocalCopy(t *testing.T) {
+	setupLocalRedis(t, 10)
+	ctx := context.Background()
+	key := CacheKey("local_test_race_del", int64(1))
+	var calls atomic.Int32
+	if _, err := GetFromCacheOrLoad(ctx, key, time.Minute, countingLoader(&calls, "old")); err != nil {
+		t.Fatal(err)
+	}
+	_, _, client := utilsCache.GetCacheState()
+	var fired atomic.Bool
+	client.AddHook(redisHook{before: func(cmd redis.Cmder) error {
+		if cmd.Name() == "del" && fired.CompareAndSwap(false, true) {
+			got, err := GetFromCacheOrLoad(ctx, key, time.Minute, countingLoader(&calls, "unexpected"))
+			if err != nil || got != "old" {
+				t.Errorf("read before the Redis DEL = %q, %v; want old", got, err)
+			}
+		}
+		return nil
+	}})
+
+	DeleteCache(key)
+	if !fired.Load() {
+		t.Fatal("test hook did not run; the race was not staged")
+	}
+	got, err := GetFromCacheOrLoad(ctx, key, time.Minute, countingLoader(&calls, "new"))
+	if err != nil || got != "new" {
+		t.Fatalf("read after DeleteCache = %q, %v; want new", got, err)
+	}
+}
+
 func TestLocalEntryExpiresAfterTTL(t *testing.T) {
 	setupLocalRedis(t, 1)
 	// The LRU times entries with the wall clock and CACHE_LOCAL_TTL has whole
