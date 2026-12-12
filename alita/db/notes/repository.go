@@ -227,8 +227,12 @@ func ensureNotesSettingsRecord(chatID int64) error {
 	if err := chats.EnsureChatInDb(chatID, ""); err != nil {
 		return err
 	}
+	// A concurrent setter can create the row first; its row stands.
 	settings := models.DefaultNotesSettings(chatID)
-	return db.CreateRecord(&settings)
+	return db.DB.Clauses(clause.OnConflict{
+		Columns:   []clause.Column{{Name: "chat_id"}},
+		DoNothing: true,
+	}).Create(&settings).Error
 }
 
 func TooglePrivateNote(chatID int64, pref bool) error {

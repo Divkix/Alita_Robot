@@ -20,7 +20,7 @@ func SetChatReportMuteThreshold(chatID int64, threshold int) error {
 	if threshold != 0 && (threshold < models.ReportMuteThresholdMin || threshold > models.ReportMuteThresholdMax) {
 		return fmt.Errorf("set report mute threshold: %d out of range", threshold)
 	}
-	if _, err := checkChatReportSettings(chatID); err != nil {
+	if err := ensureChatReportSettings(chatID); err != nil {
 		return fmt.Errorf("set report mute threshold: ensure settings for %d: %w", chatID, err)
 	}
 	err := db.UpdateRecordWithZeroValues(&models.ReportChatSettings{}, models.ReportChatSettings{ChatId: chatID}, map[string]any{

@@ -4,6 +4,7 @@ package notes
 
 import (
 	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -535,4 +536,27 @@ func TestNotesSettingsCacheDefaultsForMissingChat(t *testing.T) {
 	if settings.ChatId != chatID {
 		t.Fatalf("expected ChatId=%d, got %d", chatID, settings.ChatId)
 	}
+}
+
+// A fresh chat's first settings commands, sent at once, all save: each may
+// try to create the settings row, and the ones another beat keep its row.
+func TestConcurrentFirstPrivateNoteTogglesAllSave(t *testing.T) {
+	skipIfNoDb(t)
+	chatID := -time.Now().UnixNano()
+	t.Cleanup(func() {
+		_ = db.DB.Where("chat_id = ?", chatID).Delete(&models.NotesSettings{}).Error
+		_ = db.DB.Where("chat_id = ?", chatID).Delete(&models.Chat{}).Error
+	})
+	if err := chats.EnsureChatInDb(chatID, ""); err != nil {
+		t.Fatal(err)
+	}
+	var wg sync.WaitGroup
+	for i := range 8 {
+		wg.Go(func() {
+			if err := TooglePrivateNote(chatID, i%2 == 0); err != nil {
+				t.Errorf("TooglePrivateNote: %v", err)
+			}
+		})
+	}
+	wg.Wait()
 }
