@@ -2,12 +2,26 @@
 
 package jobs
 
+import "context"
+
 // Registered reports whether the job name is registered on the process
 // registry, so other packages' tests can check what they register.
 func Registered(name string) bool {
 	std.mu.Lock()
 	defer std.mu.Unlock()
 	_, ok := std.jobs[name]
+	return ok
+}
+
+// TickForTest runs one tick of the registered job name now, through Run as
+// its ticker would, and reports whether name is registered.
+func TickForTest(ctx context.Context, name string) bool {
+	std.mu.Lock()
+	j, ok := std.jobs[name]
+	std.mu.Unlock()
+	if ok {
+		Run(ctx, j.name, j.tick)
+	}
 	return ok
 }
 
