@@ -8,6 +8,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/eko/gocache/lib/v4/marshaler"
 	"github.com/eko/gocache/lib/v4/store"
 	"github.com/hashicorp/golang-lru/v2/expirable"
 	log "github.com/sirupsen/logrus"
@@ -15,6 +16,7 @@ import (
 
 	"github.com/divkix/Alita_Robot/alita/config"
 	"github.com/divkix/Alita_Robot/alita/utils/cache"
+	"github.com/divkix/Alita_Robot/alita/utils/jobs"
 )
 
 const generationStripes = 4096
@@ -80,9 +82,15 @@ func GetFromCacheOrLoad[T any](ctx context.Context, key string, ttl time.Duratio
 	// load budget, and a hit then allocates one timer instead of two.
 	readCtx, readCancel := context.WithTimeout(ctx, 5*time.Second)
 	var cached T
-	_, err := m.Get(readCtx, key, &cached)
+	hit := false
+	// Until a DeleteCache that failed reaches Redis, Redis may hold the value
+	// from before the write: load from the database instead.
+	if seq, pending := pendingDeletes.Load(key); !pending || deletePending(readCtx, m, key, seq) == nil {
+		_, err := m.Get(readCtx, key, &cached)
+		hit = err == nil
+	}
 	readCancel()
-	if err == nil {
+	if hit {
 		if lru != nil {
 			if raw, encErr := msgpack.Marshal(cached); encErr == nil {
 				localSet(lru, key, raw, gen)
@@ -207,14 +215,60 @@ func DeleteCache(key string) {
 	cancel()
 	if err != nil {
 		ctx2, cancel2 := cache.ContextWithTimeout()
-		err2 := m.Delete(ctx2, key)
+		err = m.Delete(ctx2, key)
 		cancel2()
-		if err2 != nil {
-			log.Debugf("[Cache] Failed to delete cache for key %s: %v", key, err2)
-		}
+	}
+	if err != nil {
+		log.Debugf("[Cache] Failed to delete cache for key %s: %v", key, err)
+		pendingDeletes.Store(key, pendingSeq.Add(1))
 	}
 	// A reader between the bump and the Redis delete read the old value from
 	// Redis and may have copied it locally under the new generation.
 	generationFor(key).Add(1)
 	localDelete(key)
+}
+
+// pendingDeletes holds, with a sequence number, each key whose DeleteCache
+// did not reach Redis: Redis may hold the value from before the write for the
+// rest of its TTL. A read of the key on this replica deletes it before
+// trusting Redis, and pendingDeletesJob deletes the rest, so other replicas
+// stop reading the old value soon after Redis answers again.
+var (
+	pendingDeletes sync.Map
+	pendingSeq     atomic.Uint64
+)
+
+const pendingDeletesJob = "cachePendingDeletes"
+
+func init() {
+	jobs.Register(pendingDeletesJob, 10*time.Second, retryPendingDeletes)
+}
+
+// retryPendingDeletes deletes the pending keys from Redis. It stops at the
+// first failure, as Redis is still failing; the next tick tries again.
+func retryPendingDeletes(ctx context.Context) error {
+	m := cache.GetMarshal()
+	if m == nil {
+		return nil
+	}
+	pendingDeletes.Range(func(key, seq any) bool {
+		if err := deletePending(ctx, m, key.(string), seq); err != nil {
+			log.Debugf("[Cache] Retrying the delete of key %s failed: %v", key, err)
+			return false
+		}
+		return true
+	})
+	return nil
+}
+
+// deletePending deletes key from Redis, then forgets it unless another
+// DeleteCache failed on it since seq.
+func deletePending(ctx context.Context, m *marshaler.Marshaler, key string, seq any) error {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	if err := m.Delete(ctx, key); err != nil {
+		return err
+	}
+	pendingDeletes.CompareAndDelete(key, seq)
+	return nil
 }

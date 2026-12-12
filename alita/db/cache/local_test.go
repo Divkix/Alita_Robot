@@ -4,6 +4,7 @@ package cache
 
 import (
 	"context"
+	"errors"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -17,6 +18,7 @@ import (
 
 	"github.com/divkix/Alita_Robot/alita/config"
 	utilsCache "github.com/divkix/Alita_Robot/alita/utils/cache"
+	"github.com/divkix/Alita_Robot/alita/utils/jobs"
 )
 
 // setupLocalRedis wires the real gocache -> Redis -> msgpack stack against
@@ -234,6 +236,49 @@ func TestReadBeforeRedisDeleteKeepsNoLocalCopy(t *testing.T) {
 	got, err := GetFromCacheOrLoad(ctx, key, time.Minute, countingLoader(&calls, "new"))
 	if err != nil || got != "new" {
 		t.Fatalf("read after DeleteCache = %q, %v; want new", got, err)
+	}
+}
+
+// A DeleteCache that cannot reach Redis leaves the old value there. Once
+// Redis answers again, a read on this replica must not return it, and the
+// retry job deletes it for the replicas that never saw the write.
+func TestDeleteThatMissedRedisIsRetried(t *testing.T) {
+	mr := setupLocalRedis(t, 10)
+	ctx := context.Background()
+	read := CacheKey("local_test_missed_del", int64(1))
+	retried := CacheKey("local_test_missed_del", int64(2))
+	var calls atomic.Int32
+	for _, key := range []string{read, retried} {
+		if _, err := GetFromCacheOrLoad(ctx, key, time.Minute, countingLoader(&calls, "old")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, _, client := utilsCache.GetCacheState()
+	var down atomic.Bool
+	client.AddHook(redisHook{before: func(redis.Cmder) error {
+		if down.Load() {
+			return errors.New("redis is down")
+		}
+		return nil
+	}})
+
+	down.Store(true)
+	DeleteCache(read)
+	DeleteCache(retried)
+	down.Store(false)
+
+	got, err := GetFromCacheOrLoad(ctx, read, time.Minute, countingLoader(&calls, "new"))
+	if err != nil || got != "new" {
+		t.Fatalf("read after Redis recovered = %q, %v; want new", got, err)
+	}
+	if !jobs.Registered(pendingDeletesJob) {
+		t.Fatalf("job %q is not registered", pendingDeletesJob)
+	}
+	if err := retryPendingDeletes(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if mr.Exists(retried) {
+		t.Fatalf("Redis still holds %s after the retry job ran", retried)
 	}
 }
 
