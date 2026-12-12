@@ -284,6 +284,47 @@ func TestResetWarns_NoWarns(t *testing.T) {
 	}
 }
 
+// A user whose warns were all removed, or who was only looked up, is not
+// warned: /resetallwarns finds no one to reset and /resetwarns reports that
+// it removed nothing.
+func TestUsersWithoutWarnsAreNotWarned(t *testing.T) {
+	skipIfNoDb(t)
+
+	base := time.Now().UnixNano()
+	chatID, removed, lookedUp := base, base+1, base+2
+	if err := chats.EnsureChatInDb(chatID, "test-users-without-warns"); err != nil {
+		t.Fatalf("EnsureChatInDb() error = %v", err)
+	}
+	if err := user.EnsureUserInDb(lookedUp, "", ""); err != nil {
+		t.Fatalf("EnsureUserInDb() error = %v", err)
+	}
+	t.Cleanup(func() {
+		_ = db.DB.Where("chat_id = ?", chatID).Delete(&models.WarnEntry{}).Error
+		_ = db.DB.Where("chat_id = ?", chatID).Delete(&models.Warns{}).Error
+		_ = db.DB.Where("chat_id = ?", chatID).Delete(&models.WarnSettings{}).Error
+		_ = db.DB.Where("chat_id = ?", chatID).Delete(&models.Chat{}).Error
+	})
+
+	if _, _, err := WarnUser(removed, chatID, models.WarnEntry{Reason: "a"}); err != nil {
+		t.Fatalf("WarnUser() error = %v", err)
+	}
+	if ok, err := RemoveWarn(removed, chatID); err != nil || !ok {
+		t.Fatalf("RemoveWarn() = %v, %v; want true, nil", ok, err)
+	}
+	if n, _ := GetWarnsContext(t.Context(), lookedUp, chatID); n != 0 {
+		t.Fatalf("GetWarnsContext() = %d warns, want 0", n)
+	}
+
+	if count := GetAllChatWarns(chatID); count != 0 {
+		t.Fatalf("GetAllChatWarns() = %d, want 0 warned users", count)
+	}
+	for _, userID := range []int64{removed, lookedUp} {
+		if ok, err := ResetUserWarns(userID, chatID); err != nil || ok {
+			t.Fatalf("ResetUserWarns(%d) = %v, %v; want false, nil", userID, ok, err)
+		}
+	}
+}
+
 func TestSequentialMultipleWarns(t *testing.T) {
 	skipIfNoDb(t)
 
