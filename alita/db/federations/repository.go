@@ -622,17 +622,34 @@ func SubscribeFed(subscriberFedID, targetFedID string) error {
 	if GetFed(subscriberFedID) == nil || GetFed(targetFedID) == nil {
 		return gorm.ErrRecordNotFound
 	}
-	subs := ListSubscribedFedIDs(subscriberFedID)
-	if slices.Contains(subs, targetFedID) {
-		return ErrAlreadySub
+	// The subscriber's row lock serializes its subscriptions: two that
+	// counted the table at once could both pass the cap.
+	err := db.DB.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("fed_id = ?", subscriberFedID).
+			Take(&models.Federation{}).Error; err != nil {
+			return err
+		}
+		var subs []string
+		if err := tx.Model(&models.FederationSub{}).
+			Where("fed_id = ?", subscriberFedID).
+			Pluck("subscribed_fed_id", &subs).Error; err != nil {
+			return err
+		}
+		if slices.Contains(subs, targetFedID) {
+			return ErrAlreadySub
+		}
+		if len(subs) >= maxFedSubs {
+			return ErrSubLimit
+		}
+		return tx.Clauses(clause.OnConflict{
+			Columns:   []clause.Column{{Name: "fed_id"}, {Name: "subscribed_fed_id"}},
+			DoNothing: true,
+		}).Create(&models.FederationSub{FedID: subscriberFedID, SubscribedFedID: targetFedID}).Error
+	})
+	if errors.Is(err, ErrAlreadySub) || errors.Is(err, ErrSubLimit) || errors.Is(err, gorm.ErrRecordNotFound) {
+		return err
 	}
-	if len(subs) >= maxFedSubs {
-		return ErrSubLimit
-	}
-	err := db.DB.Clauses(clause.OnConflict{
-		Columns:   []clause.Column{{Name: "fed_id"}, {Name: "subscribed_fed_id"}},
-		DoNothing: true,
-	}).Create(&models.FederationSub{FedID: subscriberFedID, SubscribedFedID: targetFedID}).Error
 	if err != nil {
 		log.Errorf("[Federations] SubscribeFed: %v", err)
 		return err

@@ -4,6 +4,8 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -142,6 +144,49 @@ func TestFederationSubscriptions(t *testing.T) {
 	found, _ = FindBanInFedTree(a.FedID, 4242)
 	if found != nil {
 		t.Fatal("ban still visible after unsubscribe")
+	}
+}
+
+// Subscriptions of one federation made at once stop at the cap.
+func TestConcurrentSubscriptionsStopAtTheCap(t *testing.T) {
+	if db.DB == nil {
+		t.Fatal("test database was not initialized")
+	}
+	owner := time.Now().UnixNano()
+	subscriber, err := CreateFederation(owner, "subscriber")
+	if err != nil {
+		t.Fatalf("create subscriber: %v", err)
+	}
+	t.Cleanup(func() { _ = DeleteFederation(subscriber.FedID) })
+	targets := make([]string, maxFedSubs+3)
+	for i := range targets {
+		target, err := CreateFederation(owner+1+int64(i), "target")
+		if err != nil {
+			t.Fatalf("create target %d: %v", i, err)
+		}
+		t.Cleanup(func() { _ = DeleteFederation(target.FedID) })
+		targets[i] = target.FedID
+	}
+
+	var wg sync.WaitGroup
+	var subscribed atomic.Int32
+	for _, target := range targets {
+		wg.Go(func() {
+			switch err := SubscribeFed(subscriber.FedID, target); {
+			case err == nil:
+				subscribed.Add(1)
+			case !errors.Is(err, ErrSubLimit):
+				t.Errorf("SubscribeFed: %v", err)
+			}
+		})
+	}
+	wg.Wait()
+	var stored int64
+	if err := db.DB.Model(&models.FederationSub{}).Where("fed_id = ?", subscriber.FedID).Count(&stored).Error; err != nil {
+		t.Fatal(err)
+	}
+	if stored != maxFedSubs || subscribed.Load() != maxFedSubs {
+		t.Fatalf("%d subscriptions stored, %d reported; want the cap, %d", stored, subscribed.Load(), maxFedSubs)
 	}
 }
 
