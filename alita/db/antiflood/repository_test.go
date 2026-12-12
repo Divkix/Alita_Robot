@@ -123,6 +123,51 @@ func TestSetFloodMsgDelZeroValueBoolean(t *testing.T) {
 	}
 }
 
+// A write on another replica leaves this replica's cached settings stale. A
+// setter whose value matches the stale copy must still write it, or it
+// reports a value as saved that the table does not hold.
+func TestFloodSettersWriteOverAStaleCachedCopy(t *testing.T) {
+	skipIfNoDb(t)
+	utilsCache.SetupTestMemoryMarshaler(t)
+	chatID := time.Now().UnixNano()
+	t.Cleanup(func() {
+		if err := db.DB.Where("chat_id = ?", chatID).Delete(&models.AntifloodSettings{}).Error; err != nil {
+			t.Fatalf("cleanup failed: %v", err)
+		}
+	})
+	if err := SetFloodContext(t.Context(), chatID, 5); err != nil {
+		t.Fatalf("SetFlood(5) failed: %v", err)
+	}
+	cached, err := GetAntifloodSettingsCachedContext(t.Context(), chatID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The other replica's write, which this replica's cache does not see.
+	if err := db.DB.Model(&models.AntifloodSettings{}).Where("chat_id = ?", chatID).Updates(map[string]any{
+		"flood_limit": 0, "action": "ban", "delete_antiflood_message": !cached.DeleteAntifloodMessage,
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	if err := SetFloodContext(t.Context(), chatID, cached.Limit); err != nil {
+		t.Fatal(err)
+	}
+	if err := SetFloodModeContext(t.Context(), chatID, cached.Action, cached.FloodActionTime); err != nil {
+		t.Fatal(err)
+	}
+	if err := SetFloodMsgDelContext(t.Context(), chatID, cached.DeleteAntifloodMessage); err != nil {
+		t.Fatal(err)
+	}
+	var stored models.AntifloodSettings
+	if err := db.DB.Where("chat_id = ?", chatID).First(&stored).Error; err != nil {
+		t.Fatal(err)
+	}
+	if stored.Limit != cached.Limit || stored.Action != cached.Action || stored.DeleteAntifloodMessage != cached.DeleteAntifloodMessage {
+		t.Fatalf("stored limit %d, action %q, delete %v; want the saved %d, %q, %v",
+			stored.Limit, stored.Action, stored.DeleteAntifloodMessage, cached.Limit, cached.Action, cached.DeleteAntifloodMessage)
+	}
+}
+
 func TestSetFloodZeroValueLimit(t *testing.T) {
 	skipIfNoDb(t)
 
