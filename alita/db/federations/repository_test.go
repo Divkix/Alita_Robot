@@ -190,6 +190,46 @@ func TestConcurrentSubscriptionsStopAtTheCap(t *testing.T) {
 	}
 }
 
+// Fbans of one user sent at once report one new ban; the rest find it.
+func TestConcurrentFbansReportOneNewBan(t *testing.T) {
+	if db.DB == nil {
+		t.Fatal("test database was not initialized")
+	}
+	owner := time.Now().UnixNano()
+	fed, err := CreateFederation(owner, "fban")
+	if err != nil {
+		t.Fatalf("create federation: %v", err)
+	}
+	t.Cleanup(func() { _ = DeleteFederation(fed.FedID) })
+
+	var wg sync.WaitGroup
+	var created atomic.Int32
+	start := make(chan struct{})
+	for range 8 {
+		wg.Go(func() {
+			<-start
+			_, isNew, err := Fban(fed.FedID, owner+1, owner, "spam")
+			if err != nil {
+				t.Errorf("Fban: %v", err)
+			}
+			if isNew {
+				created.Add(1)
+			}
+		})
+	}
+	close(start)
+	wg.Wait()
+	if n := created.Load(); n != 1 {
+		t.Fatalf("%d fbans reported a new ban, want 1", n)
+	}
+	if _, isNew, err := Fban(fed.FedID, owner+1, owner, "flood"); err != nil || isNew {
+		t.Fatalf("Fban of a banned user = new %v, %v; want false, nil", isNew, err)
+	}
+	if ban := GetFedBan(fed.FedID, owner+1); ban == nil || ban.Reason != "flood" {
+		t.Fatalf("ban after the second fban = %+v, want reason flood", ban)
+	}
+}
+
 func TestFederationAdminFlagsAndImport(t *testing.T) {
 	if db.DB == nil {
 		t.Fatal("test database was not initialized")

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	log "github.com/sirupsen/logrus"
@@ -485,23 +486,30 @@ func Fban(fedID string, userID, bannedBy int64, reason string) (*models.Federati
 		return nil, false, err
 	}
 	reason = strings.TrimSpace(reason)
-	existing := GetFedBan(fedID, userID)
 	row := models.FederationBan{
 		FedID:    fedID,
 		UserID:   userID,
 		Reason:   reason,
 		BannedBy: bannedBy,
 	}
-	err := db.DB.Clauses(clause.OnConflict{
+	// The insert decides created: of two fbans at once only one inserts, and
+	// a cached read could be stale or miss the other.
+	result := db.DB.Clauses(clause.OnConflict{
 		Columns:   []clause.Column{{Name: "fed_id"}, {Name: "user_id"}},
-		DoUpdates: clause.AssignmentColumns([]string{"reason", "banned_by", "updated_at"}),
-	}).Create(&row).Error
+		DoNothing: true,
+	}).Create(&row)
+	err := result.Error
+	created := err == nil && result.RowsAffected > 0
+	if err == nil && !created {
+		err = db.DB.Model(&models.FederationBan{}).
+			Where("fed_id = ? AND user_id = ?", fedID, userID).
+			Updates(map[string]any{"reason": reason, "banned_by": bannedBy, "updated_at": time.Now()}).Error
+	}
 	if err != nil {
 		log.Errorf("[Federations] Fban: %v", err)
 		return nil, false, err
 	}
 	invalidateBan(fedID, userID)
-	created := existing == nil
 	return &row, created, nil
 }
 
