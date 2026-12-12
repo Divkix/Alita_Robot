@@ -183,6 +183,40 @@ func TestClaimAtFencesEpisodes(t *testing.T) {
 	}
 }
 
+// A leave fenced while Redis was down still ends the episode Redis holds:
+// once Redis answers again, the member's next join wins its claim and a copy
+// of the old join still loses.
+func TestClaimAtHonoursFenceRedisMissed(t *testing.T) {
+	mr := miniredis.RunT(t)
+	client := redis.NewClient(&redis.Options{
+		Addr:               mr.Addr(),
+		MaxRetries:         -1,
+		DialerRetries:      1,
+		DialerRetryTimeout: time.Millisecond,
+	})
+	t.Cleanup(func() { _ = client.Close() })
+	cache.SetRedisClientForTest(t, client)
+	key := Key("test", "claim-at-missed-fence", t.Name())
+
+	if got := ClaimAt(key, 10, time.Minute); got != ClaimShared {
+		t.Fatalf("ClaimAt(10) = %v, want ClaimShared", got)
+	}
+	mr.Close()
+	FenceAt(key, 20, time.Minute)
+	if err := mr.Restart(); err != nil {
+		t.Fatalf("miniredis Restart() error = %v", err)
+	}
+	if got := ClaimAt(key, 10, time.Minute); got != ClaimLost {
+		t.Fatalf("copy ClaimAt(10) after Redis recovered = %v, want ClaimLost", got)
+	}
+	if got := ClaimAt(key, 30, time.Minute); got != ClaimShared {
+		t.Fatalf("rejoin ClaimAt(30) after Redis recovered = %v, want ClaimShared", got)
+	}
+	if got := ClaimAt(key, 30, time.Minute); got != ClaimLost {
+		t.Fatalf("copy ClaimAt(30) = %v, want ClaimLost", got)
+	}
+}
+
 func TestAcquireIsAtomicUnderRace(t *testing.T) {
 	withRedis(t)
 	key := Key("test", "claim-race", t.Name())
