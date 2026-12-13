@@ -9,6 +9,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"gorm.io/gorm"
+
 	"github.com/divkix/Alita_Robot/alita/db"
 	"github.com/divkix/Alita_Robot/alita/db/chats"
 	"github.com/divkix/Alita_Robot/alita/db/models"
@@ -104,6 +106,44 @@ func TestWarnUserCreatesMissingParentRows(t *testing.T) {
 	}
 	if err := db.DB.Where("user_id = ?", userID).First(&models.User{}).Error; err != nil {
 		t.Fatalf("user parent row missing: %v", err)
+	}
+}
+
+func TestGetWarnsDoesNotInsertForMissingUser(t *testing.T) {
+	skipIfNoDb(t)
+
+	chatID := time.Now().UnixNano()
+	userID := chatID + 1
+	if err := chats.EnsureChatInDb(chatID, "test-warns-missing-user"); err != nil {
+		t.Fatalf("EnsureChatInDb() error = %v", err)
+	}
+	t.Cleanup(func() {
+		InvalidateWarnCaches(userID, chatID)
+		_ = db.DB.Where("user_id = ? AND chat_id = ?", userID, chatID).Delete(&models.Warns{}).Error
+		_ = db.DB.Where("chat_id = ?", chatID).Delete(&models.Chat{}).Error
+	})
+
+	// A failed insert also leaves no row, and GetWarnsContext does not return its error.
+	const callback = "test_get_warns_unexpected_insert"
+	create := db.DB.Callback().Create()
+	if err := create.After("gorm:create").Register(callback, func(tx *gorm.DB) {
+		if tx.Statement.Table == (models.Warns{}).TableName() {
+			t.Errorf("GetWarnsContext() attempted to insert into warns_users (error: %v)", tx.Error)
+		}
+	}); err != nil {
+		t.Fatalf("register create callback: %v", err)
+	}
+	t.Cleanup(func() { _ = create.Remove(callback) })
+
+	if count, entries := GetWarnsContext(t.Context(), userID, chatID); count != 0 || len(entries) != 0 {
+		t.Errorf("GetWarnsContext() = (%d, %v), want zero warnings and no entries", count, entries)
+	}
+	var rows int64
+	if err := db.DB.Model(&models.Warns{}).Where("user_id = ? AND chat_id = ?", userID, chatID).Count(&rows).Error; err != nil {
+		t.Fatalf("count warning rows: %v", err)
+	}
+	if rows != 0 {
+		t.Errorf("found %d warning rows after reading, want 0", rows)
 	}
 }
 
