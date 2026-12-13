@@ -186,6 +186,7 @@ that fails without its fix.
 | opstate | Once Redis recovered, a duplicate `Acquire` on the replica that claimed during the outage won again. | That local claim keeps excluding until it expires or is released. | `TestClaimLocalStillExcludesAfterRedisRecovers` |
 | Join claim | A leave cleared the join claim, so a copy of the join handled after the leave got a second welcome, captcha and join count. | The claim is stamped with the join's date and a leave fences it with its own (`opstate.ClaimAt`, `opstate.FenceAt`). | `TestMembershipIntakeLeaveEndsOnlyTheJoinBeforeIt`, `TestClaimAtFencesEpisodes` |
 | Join claim | During a Redis outage a join ran only the guards, skipping the challenge and probation, because either could be sent twice. Telegram sends both updates of a join within milliseconds, so captcha was off for every newcomer for the whole outage. | The degraded claim (`ClaimLocal`) runs probation and the challenge and skips only the welcome. On one replica it still lets one update through, also after Redis recovers. Two replicas can each challenge the newcomer; the second attempt replaces the first. | `TestMembershipIntakeGivesEveryJoinOneVerdict` (the "Redis failing" cases), `TestMembershipIntakeChallengesAnOutageJoinOnce`; model: `MemberHoldOutage*` |
+| Join claim | Found by the Tear model `join-claims`. A leave fenced while Redis was failing was kept only on the replica, and `ClaimAt` asked Redis alone once it answered again, so a rejoin lost its claim and skipped the challenge. | A fence Redis missed is sent to Redis before that replica's next `ClaimAt` on the key. | `TestClaimAtHonoursFenceRedisMissed`; Tear: `tear/opstate.tear.ts` |
 | Captcha | Found while fixing the `Acquire` row. A Redis error during the missing-right notice's claim held the notice back for its 6 h cooldown after Redis recovered. | That claim is released at once. | `TestCaptchaRightsNoticeComesBackAfterRedisRecovers` |
 
 ## Still open
@@ -195,6 +196,9 @@ These need a decision or an operator's action; none is fixed in code.
 - **Two replicas during a Redis outage** can each send a challenge for one join. The second
   replaces the first, but the first's prompt can stay in the chat with a dead button. No welcome is
   sent for a join claimed during an outage.
+- **A leave fenced during a Redis outage reaches Redis only from the replica that handled it**, on
+  that replica's next join claim for the member. A rejoin handled first by another replica loses
+  its claim until the claim's 60 s TTL ends.
 - **Joins in the same second.** Dates have one-second resolution. When a join, its leave and a
   rejoin share a second, the rejoin wins at the risk of a duplicate welcome or challenge.
 - **Rolling deploys.** The join claim moved from `alita:recentJoinProcessing:*` to

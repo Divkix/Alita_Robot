@@ -2,6 +2,7 @@ package reports
 
 import (
 	"os"
+	"sync"
 	"testing"
 	"time"
 
@@ -246,4 +247,28 @@ func TestBlockReportUser_IdempotentAdd(t *testing.T) {
 	if count != 1 {
 		t.Fatalf("expected userID to appear exactly once in blocked list, got %d occurrences", count)
 	}
+}
+
+// A fresh chat's first report settings commands, sent at once, all save:
+// each may try to create the settings row, and the ones another beat keep
+// its row.
+func TestConcurrentFirstReportSettingsAllSave(t *testing.T) {
+	skipIfNoDb(t)
+	chatID := time.Now().UnixNano()
+	t.Cleanup(func() {
+		_ = db.DB.Where("chat_id = ?", chatID).Delete(&models.ReportChatSettings{}).Error
+		_ = db.DB.Where("chat_id = ?", chatID).Delete(&models.Chat{}).Error
+	})
+	if err := chats.EnsureChatInDb(chatID, ""); err != nil {
+		t.Fatal(err)
+	}
+	var wg sync.WaitGroup
+	for i := range 8 {
+		wg.Go(func() {
+			if err := SetChatReportStatus(chatID, i%2 == 0); err != nil {
+				t.Errorf("SetChatReportStatus: %v", err)
+			}
+		})
+	}
+	wg.Wait()
 }

@@ -1,4 +1,4 @@
-.PHONY: run tidy vendor build bump-version lint nilaway test test-postgres-integrity check-translations check-migrations check-formal check-duplicates psql-migrate psql-status psql-reset generate-docs check-docs docs-dev validate-db backup-db
+.PHONY: run tidy vendor build bump-version lint nilaway test test-postgres-integrity test-tear check-translations check-migrations check-formal check-duplicates psql-migrate psql-status psql-reset generate-docs check-docs docs-dev validate-db backup-db
 
 GO_CMD = go
 GORELEASER_CMD = goreleaser
@@ -53,9 +53,10 @@ test:
 # go test runs each binary in its package directory, where the root .env is not loaded, and config
 # without BOT_TOKEN, OWNER_ID and MESSAGE_DUMP falls back to empty and drops AUTO_MIGRATE: the
 # target sets CI's dummy values so the bot's migrations build the schema.
-POSTGRES_INTEGRITY_TESTS = TestAllModulesRoundTripEveryMeaningfulField|TestImportChatDataRollsBackEarlierModules|TestImportChatDataSkipsMissingFederation|TestImportWarnsCreatesMissingParents|TestLegacyBackupPreservesFieldsThatVersionDidNotExport|TestDeleteCaptchaAttemptByIDAtomicSingleClaim|TestCreateMutedUserUpdatesExistingSchedule|TestCreateCaptchaAttemptReplacesExistingChallenge|TestCreateCaptchaAttemptIfEnabledRejectsDisabledChat|TestCaptchaSettersCreateMissingChat|TestCaptchaAttemptClaimsSchedulePermissionRestore|TestCaptchaAttemptCreationWaitsForTheMemberLock|TestIncrementCaptchaAttemptsRejectsRefreshedChallenge|TestUpdateChannelClearsAndReassignsNormalizedUsername|TestConnectChat|TestAddAndGetFiltersList|TestAddNotePreservesExistingUntilExplicitUpdate|TestReportSettingsCRUD|TestCreateDedupesSameReporterOnSameMessage|TestCreateRejectsUnknownStatus|TestDeleteExpiredBeforeDropsOldReports|TestConcurrentResolveHasOneWinner|TestConcurrentResolveAndSetAdminMessage|TestWarnUserCreatesMissingParentRows|TestGetWarnsDoesNotInsertForMissingUser|TestWarnUserDropsExpiredWarns|TestConcurrentWarnAndRemovePreserveCount|TestWarnsImportAndClearWaitForTheChatLock|TestResetsWaitForTheChatLock|TestUpdateChat|TestListChatsWithUser|TestTableRowCountSurvivesStatsReset|TestPreparedSelectSurvivesAddedColumn|TestChatMembersBackfillFromLegacyJSONB|TestMigrationLockHeldByTheApplyingTransaction|TestRunMigrationsSerializesConcurrentRunners|TestMigrationLockReleasedAfterFailedMigration|TestMigrateScriptConcurrentRunsApplyEachFileOnce|TestMigrateScriptStoresTheBotsChecksum
+POSTGRES_INTEGRITY_TESTS = TestAllModulesRoundTripEveryMeaningfulField|TestImportChatDataRollsBackEarlierModules|TestImportChatDataSkipsMissingFederation|TestImportWarnsCreatesMissingParents|TestLegacyBackupPreservesFieldsThatVersionDidNotExport|TestDeleteCaptchaAttemptByIDAtomicSingleClaim|TestCreateMutedUserUpdatesExistingSchedule|TestCreateCaptchaAttemptReplacesExistingChallenge|TestCreateCaptchaAttemptIfEnabledRejectsDisabledChat|TestCaptchaSettersCreateMissingChat|TestCaptchaAttemptClaimsSchedulePermissionRestore|TestCaptchaAttemptCreationWaitsForTheMemberLock|TestIncrementCaptchaAttemptsRejectsRefreshedChallenge|TestUpdateChannelClearsAndReassignsNormalizedUsername|TestConnectChat|TestAddAndGetFiltersList|TestAddNotePreservesExistingUntilExplicitUpdate|TestReportSettingsCRUD|TestCreateDedupesSameReporterOnSameMessage|TestCreateRejectsUnknownStatus|TestDeleteExpiredBeforeDropsOldReports|TestConcurrentResolveHasOneWinner|TestConcurrentResolveAndSetAdminMessage|TestConcurrentSubscriptionsStopAtTheCap|TestConcurrentFbansReportOneNewBan|TestBlacklistWritesOfOneChatRunOneAtATime|TestWarnUserCreatesMissingParentRows|TestGetWarnsDoesNotInsertForMissingUser|TestWarnUserDropsExpiredWarns|TestConcurrentWarnAndRemovePreserveCount|TestWarnsImportAndClearWaitForTheChatLock|TestResetsWaitForTheChatLock|TestUpdateChat|TestListChatsWithUser|TestTableRowCountSurvivesStatsReset|TestPreparedSelectSurvivesAddedColumn|TestChatMembersBackfillFromLegacyJSONB|TestMigrationLockHeldByTheApplyingTransaction|TestRunMigrationsSerializesConcurrentRunners|TestMigrationLockReleasedAfterFailedMigration|TestMigrateScriptConcurrentRunsApplyEachFileOnce|TestMigrateScriptStoresTheBotsChecksum
 POSTGRES_INTEGRITY_PKGS = ./alita/db ./alita/db/backup ./alita/db/captcha ./alita/db/channels ./alita/db/connections \
-	./alita/db/filters ./alita/db/notes ./alita/db/reports ./alita/db/warns ./alita/db/chats ./alita/db/migrations
+	./alita/db/blacklists ./alita/db/federations ./alita/db/filters ./alita/db/notes ./alita/db/reports ./alita/db/warns ./alita/db/chats \
+	./alita/db/migrations
 
 test-postgres-integrity: SHELL := /bin/bash
 test-postgres-integrity: .SHELLFLAGS := -o pipefail -c
@@ -68,6 +69,13 @@ test-postgres-integrity:
 	BOT_TOKEN=test-token OWNER_ID=1 MESSAGE_DUMP=1 MIGRATIONS_PATH=$(CURDIR)/migrations AUTO_MIGRATE=true \
 		$(GO_CMD) test -tags testtools -v -race -p 1 -count=1 -timeout 10m \
 		-run '^($(POSTGRES_INTEGRITY_TESTS))$$' $(POSTGRES_INTEGRITY_PKGS)
+
+# Tear model tests (tear/*.tear.ts): seeded sequences of bot operations, some overlapping, run
+# against the repository code through internal/tearbridge, a test binary built with -race. Needs
+# Bun, Redis (TEAR_REDIS_ADDRESS, default localhost:6379, DB 13) and a disposable PostgreSQL
+# database (TEAR_DATABASE_URL, default alita_tear on localhost). A failure prints its replay command.
+test-tear:
+	cd tear && bun install --frozen-lockfile && bun run test:tear
 
 check-translations:
 	@echo "🔍 Checking for missing translations..."

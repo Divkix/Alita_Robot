@@ -4,6 +4,8 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -142,6 +144,89 @@ func TestFederationSubscriptions(t *testing.T) {
 	found, _ = FindBanInFedTree(a.FedID, 4242)
 	if found != nil {
 		t.Fatal("ban still visible after unsubscribe")
+	}
+}
+
+// Subscriptions of one federation made at once stop at the cap.
+func TestConcurrentSubscriptionsStopAtTheCap(t *testing.T) {
+	if db.DB == nil {
+		t.Fatal("test database was not initialized")
+	}
+	owner := time.Now().UnixNano()
+	subscriber, err := CreateFederation(owner, "subscriber")
+	if err != nil {
+		t.Fatalf("create subscriber: %v", err)
+	}
+	t.Cleanup(func() { _ = DeleteFederation(subscriber.FedID) })
+	targets := make([]string, maxFedSubs+3)
+	for i := range targets {
+		target, err := CreateFederation(owner+1+int64(i), "target")
+		if err != nil {
+			t.Fatalf("create target %d: %v", i, err)
+		}
+		t.Cleanup(func() { _ = DeleteFederation(target.FedID) })
+		targets[i] = target.FedID
+	}
+
+	var wg sync.WaitGroup
+	var subscribed atomic.Int32
+	for _, target := range targets {
+		wg.Go(func() {
+			switch err := SubscribeFed(subscriber.FedID, target); {
+			case err == nil:
+				subscribed.Add(1)
+			case !errors.Is(err, ErrSubLimit):
+				t.Errorf("SubscribeFed: %v", err)
+			}
+		})
+	}
+	wg.Wait()
+	var stored int64
+	if err := db.DB.Model(&models.FederationSub{}).Where("fed_id = ?", subscriber.FedID).Count(&stored).Error; err != nil {
+		t.Fatal(err)
+	}
+	if stored != maxFedSubs || subscribed.Load() != maxFedSubs {
+		t.Fatalf("%d subscriptions stored, %d reported; want the cap, %d", stored, subscribed.Load(), maxFedSubs)
+	}
+}
+
+// Fbans of one user sent at once report one new ban; the rest find it.
+func TestConcurrentFbansReportOneNewBan(t *testing.T) {
+	if db.DB == nil {
+		t.Fatal("test database was not initialized")
+	}
+	owner := time.Now().UnixNano()
+	fed, err := CreateFederation(owner, "fban")
+	if err != nil {
+		t.Fatalf("create federation: %v", err)
+	}
+	t.Cleanup(func() { _ = DeleteFederation(fed.FedID) })
+
+	var wg sync.WaitGroup
+	var created atomic.Int32
+	start := make(chan struct{})
+	for range 8 {
+		wg.Go(func() {
+			<-start
+			_, isNew, err := Fban(fed.FedID, owner+1, owner, "spam")
+			if err != nil {
+				t.Errorf("Fban: %v", err)
+			}
+			if isNew {
+				created.Add(1)
+			}
+		})
+	}
+	close(start)
+	wg.Wait()
+	if n := created.Load(); n != 1 {
+		t.Fatalf("%d fbans reported a new ban, want 1", n)
+	}
+	if _, isNew, err := Fban(fed.FedID, owner+1, owner, "flood"); err != nil || isNew {
+		t.Fatalf("Fban of a banned user = new %v, %v; want false, nil", isNew, err)
+	}
+	if ban := GetFedBan(fed.FedID, owner+1); ban == nil || ban.Reason != "flood" {
+		t.Fatalf("ban after the second fban = %+v, want reason flood", ban)
 	}
 }
 

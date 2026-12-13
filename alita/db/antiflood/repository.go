@@ -55,8 +55,12 @@ func upsertChatFields(ctx context.Context, chatID int64, fields map[string]any) 
 	return nil
 }
 
+// SetFloodContext saves the flood limit. Like the other setters, it compares
+// with the table, not the cached settings: a write on another replica leaves
+// this replica's cached copy stale for up to CACHE_LOCAL_TTL, and a setter
+// that matched the stale copy would report a value as saved without writing it.
 func SetFloodContext(ctx context.Context, chatID int64, limit int) error {
-	floodSrc, err := GetAntifloodSettingsCachedContext(ctx, chatID)
+	floodSrc, err := GetAntifloodSettingsContext(ctx, chatID)
 	if err != nil {
 		return err
 	}
@@ -74,7 +78,7 @@ func SetFloodModeContext(ctx context.Context, chatID int64, mode string, actionT
 	if mode != "tban" && mode != "tmute" {
 		actionTime = 0
 	}
-	floodSrc, err := GetAntifloodSettingsCachedContext(ctx, chatID)
+	floodSrc, err := GetAntifloodSettingsContext(ctx, chatID)
 	if err != nil {
 		return err
 	}
@@ -85,7 +89,7 @@ func SetFloodModeContext(ctx context.Context, chatID int64, mode string, actionT
 }
 
 func SetFloodMsgDelContext(ctx context.Context, chatID int64, val bool) error {
-	floodSrc, err := GetAntifloodSettingsCachedContext(ctx, chatID)
+	floodSrc, err := GetAntifloodSettingsContext(ctx, chatID)
 	if err != nil {
 		return err
 	}

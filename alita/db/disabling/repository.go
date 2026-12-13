@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"time"
 
 	log "github.com/sirupsen/logrus"
 	"gorm.io/gorm"
@@ -107,14 +108,13 @@ func invalidateDisabledCommandsCache(chatID int64) {
 	cache.DeleteCache(DisabledCommandsProjection.Key(chatID))
 }
 
+// ToggleDel upserts the chat's settings row: two first toggles of a chat
+// would each find no row and both insert one.
 func ToggleDel(chatId int64, pref bool) error {
-	updates := map[string]any{
-		"chat_id":         chatId,
-		"delete_commands": pref,
-	}
-	err := db.DB.Where("chat_id = ?", chatId).
-		Assign(updates).
-		FirstOrCreate(&models.DisableChatSettings{}).Error
+	err := db.DB.Clauses(clause.OnConflict{
+		Columns:   []clause.Column{{Name: "chat_id"}},
+		DoUpdates: clause.Assignments(map[string]any{"delete_commands": pref, "updated_at": time.Now()}),
+	}).Create(&models.DisableChatSettings{ChatId: chatId, DeleteCommands: pref}).Error
 	if err != nil {
 		log.Errorf("[Database] ToggleDel: %v", err)
 		return err

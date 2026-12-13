@@ -23,27 +23,28 @@ func DefaultReportChatSettings(chatID int64) *models.ReportChatSettings {
 	return &models.ReportChatSettings{ChatId: chatID, Enabled: true, Status: true, BlockedList: models.Int64Array{}}
 }
 
-func checkChatReportSettings(chatID int64) (*models.ReportChatSettings, error) {
-	reportsrc := &models.ReportChatSettings{}
-	err := db.GetRecord(reportsrc, models.ReportChatSettings{ChatId: chatID})
+// ensureChatReportSettings creates the chat's settings row with the defaults
+// when it has none. A concurrent setter can create it first; its row stands.
+func ensureChatReportSettings(chatID int64) error {
+	err := db.GetRecord(&models.ReportChatSettings{}, models.ReportChatSettings{ChatId: chatID})
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		if err := chats.EnsureChatInDb(chatID, ""); err != nil {
 			log.Errorf("[Database] GetChatReportSettings: Failed to ensure chat exists for %d: %v", chatID, err)
-			return DefaultReportChatSettings(chatID), err
+			return err
 		}
-
-		reportsrc = DefaultReportChatSettings(chatID)
-		if err := db.CreateRecord(reportsrc); err != nil {
+		if err := db.DB.Clauses(clause.OnConflict{
+			Columns:   []clause.Column{{Name: "chat_id"}},
+			DoNothing: true,
+		}).Create(DefaultReportChatSettings(chatID)).Error; err != nil {
 			log.Error(err)
-			return reportsrc, err
+			return err
 		}
-		return reportsrc, nil
+		return nil
 	}
 	if err != nil {
 		log.Error(err)
-		return DefaultReportChatSettings(chatID), err
 	}
-	return reportsrc, nil
+	return err
 }
 
 // Reading preferences never creates a settings row or its parent chat.
@@ -77,7 +78,7 @@ func GetChatReportSettings(chatID int64) *models.ReportChatSettings {
 }
 
 func SetChatReportStatus(chatID int64, pref bool) error {
-	if _, err := checkChatReportSettings(chatID); err != nil {
+	if err := ensureChatReportSettings(chatID); err != nil {
 		log.Errorf("[Database] SetChatReportStatus: ensure settings for %d: %v", chatID, err)
 		return err
 	}
@@ -110,7 +111,7 @@ func UnblockReportUser(chatId, userId int64) error {
 }
 
 func updateReportBlockList(chatId, userId int64, block bool) error {
-	if _, err := checkChatReportSettings(chatId); err != nil {
+	if err := ensureChatReportSettings(chatId); err != nil {
 		log.Errorf("[Database] updateReportBlockList: ensure settings for %d: %v", chatId, err)
 		return err
 	}

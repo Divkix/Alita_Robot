@@ -6,23 +6,39 @@ import (
 	"strings"
 
 	log "github.com/sirupsen/logrus"
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"github.com/divkix/Alita_Robot/alita/db"
 	"github.com/divkix/Alita_Robot/alita/db/cache"
 	"github.com/divkix/Alita_Robot/alita/db/models"
 )
 
+// lockChat takes the chats row lock that every write of a chat's words and
+// their action holds, so an add copies an action no /blaction is changing. A
+// word row references its chats row, so a chat without one has no words.
+func lockChat(tx *gorm.DB, chatId int64) error {
+	err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+		Select("id").
+		Where("chat_id = ?", chatId).
+		Take(&models.Chat{}).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil
+	}
+	return err
+}
+
 // chatBlacklistAction returns the action and duration a new word inherits:
 // /blaction writes both into every word row, so they are copied from the oldest
-// existing row; a chat without words starts at "warn" with no duration.
-func chatBlacklistAction(chatId int64) (string, int, error) {
+// existing row; a chat without words starts at "warn" with no duration. The
+// caller holds lockChat.
+func chatBlacklistAction(tx *gorm.DB, chatId int64) (string, int, error) {
 	var settings models.BlacklistSettings
-	if err := db.DB.Select("action", "action_time").
+	if err := tx.Select("action", "action_time").
 		Where("chat_id = ?", chatId).
 		Order("id").
 		Limit(1).
 		Find(&settings).Error; err != nil {
-		log.Errorf("[Database] chatBlacklistAction: %v - %d", err, chatId)
 		return "", 0, err
 	}
 	if settings.Action != "" {
@@ -33,20 +49,22 @@ func chatBlacklistAction(chatId int64) (string, int, error) {
 
 // AddBlacklist stores a new word with the chat's current action and duration.
 func AddBlacklist(chatId int64, trigger string) error {
-	action, actionTime, err := chatBlacklistAction(chatId)
-	if err != nil {
-		return err
-	}
-
-	blacklist := &models.BlacklistSettings{
-		ChatId:     chatId,
-		Word:       strings.ToLower(trigger),
-		Action:     action,
-		ActionTime: actionTime,
-		Reason:     models.DefaultBlacklistReason,
-	}
-
-	err = db.CreateRecord(blacklist)
+	err := db.DB.Transaction(func(tx *gorm.DB) error {
+		if err := lockChat(tx, chatId); err != nil {
+			return err
+		}
+		action, actionTime, err := chatBlacklistAction(tx, chatId)
+		if err != nil {
+			return err
+		}
+		return tx.Create(&models.BlacklistSettings{
+			ChatId:     chatId,
+			Word:       strings.ToLower(trigger),
+			Action:     action,
+			ActionTime: actionTime,
+			Reason:     models.DefaultBlacklistReason,
+		}).Error
+	})
 	if err != nil {
 		log.Errorf("[Database] AddBlacklist: %v - %d", err, chatId)
 		return err
@@ -75,45 +93,40 @@ func AddBlacklistBulk(chatId int64, triggers []string) error {
 		return nil
 	}
 
-	action, actionTime, err := chatBlacklistAction(chatId)
-	if err != nil {
-		return err
-	}
-
-	var existing []string
-	if err := db.DB.Model(&models.BlacklistSettings{}).
-		Where("chat_id = ? AND word IN ?", chatId, words).
-		Pluck("word", &existing).Error; err != nil {
-		log.Errorf("[Database] AddBlacklistBulk: read existing words: %v - %d", err, chatId)
-		return err
-	}
-	present := make(map[string]struct{}, len(existing))
-	for _, word := range existing {
-		present[strings.ToLower(word)] = struct{}{}
-	}
-
-	rows := make([]models.BlacklistSettings, 0, len(words))
-	for _, word := range words {
-		if _, ok := present[word]; ok {
-			continue
+	var added int64
+	err := db.DB.Transaction(func(tx *gorm.DB) error {
+		if err := lockChat(tx, chatId); err != nil {
+			return err
 		}
-		rows = append(rows, models.BlacklistSettings{
-			ChatId:     chatId,
-			Word:       word,
-			Action:     action,
-			ActionTime: actionTime,
-			Reason:     models.DefaultBlacklistReason,
-		})
-	}
-	if len(rows) == 0 {
-		return nil
-	}
-	if err := db.CreateRecord(&rows); err != nil {
+		action, actionTime, err := chatBlacklistAction(tx, chatId)
+		if err != nil {
+			return err
+		}
+		rows := make([]models.BlacklistSettings, 0, len(words))
+		for _, word := range words {
+			rows = append(rows, models.BlacklistSettings{
+				ChatId:     chatId,
+				Word:       word,
+				Action:     action,
+				ActionTime: actionTime,
+				Reason:     models.DefaultBlacklistReason,
+			})
+		}
+		result := tx.Clauses(clause.OnConflict{
+			Columns:   []clause.Column{{Name: "chat_id"}, {Name: "word"}},
+			DoNothing: true,
+		}).Create(&rows)
+		added = result.RowsAffected
+		return result.Error
+	})
+	if err != nil {
 		log.Errorf("[Database] AddBlacklistBulk: %v - %d", err, chatId)
 		return err
 	}
 
-	cache.DeleteCache(BlacklistProjection.Key(chatId))
+	if added > 0 {
+		cache.DeleteCache(BlacklistProjection.Key(chatId))
+	}
 	return nil
 }
 
@@ -151,13 +164,21 @@ func SetBlacklistAction(chatId int64, action string, actionTime int) error {
 	if action != "tban" && action != "tmute" {
 		actionTime = 0
 	}
-	result := db.DB.Model(&models.BlacklistSettings{}).Where("chat_id = ?", chatId).
-		Updates(map[string]any{"action": action, "action_time": actionTime})
-	if result.Error != nil {
-		log.Errorf("[Database] SetBlacklistAction: %v - %d", result.Error, chatId)
+	var updated int64
+	err := db.DB.Transaction(func(tx *gorm.DB) error {
+		if err := lockChat(tx, chatId); err != nil {
+			return err
+		}
+		result := tx.Model(&models.BlacklistSettings{}).Where("chat_id = ?", chatId).
+			Updates(map[string]any{"action": action, "action_time": actionTime})
+		updated = result.RowsAffected
 		return result.Error
+	})
+	if err != nil {
+		log.Errorf("[Database] SetBlacklistAction: %v - %d", err, chatId)
+		return err
 	}
-	if result.RowsAffected == 0 {
+	if updated == 0 {
 		return ErrNoBlacklistWords
 	}
 

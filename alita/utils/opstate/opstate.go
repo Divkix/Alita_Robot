@@ -112,6 +112,8 @@ type localStamp struct {
 	exp   time.Time
 	// localOnly: this replica claimed without Redis, which never saw it.
 	localOnly bool
+	// missedFence is the latest fence Redis failed to record, 0 when none.
+	missedFence int64
 }
 
 var local = &localStore{
@@ -232,14 +234,41 @@ func (s *localStore) mirrorAt(key string, at int64, ttl time.Duration) bool {
 	return true
 }
 
-func (s *localStore) fenceAt(key string, at int64, ttl time.Duration) {
+// fenceAt records the fence at; missed marks one Redis failed to record.
+// Redis keeps the latest fence, so recording one at or after a missed fence
+// makes the missed one moot.
+func (s *localStore) fenceAt(key string, at int64, ttl time.Duration, missed bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now := time.Now()
 	st := s.liveStamp(key, now)
 	st.state.fenceAt(at)
+	switch {
+	case missed && at > st.missedFence:
+		st.missedFence = at
+	case !missed && at >= st.missedFence:
+		st.missedFence = 0
+	}
 	st.exp = now.Add(ttl)
 	s.stamps[key] = st
+}
+
+// missedFence returns the latest live fence at key Redis failed to record,
+// 0 when none.
+func (s *localStore) missedFence(key string) int64 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.liveStamp(key, time.Now()).missedFence
+}
+
+// fenceSent forgets the missed fence at key once Redis recorded at.
+func (s *localStore) fenceSent(key string, at int64) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if st, ok := s.stamps[key]; ok && st.missedFence != 0 && st.missedFence <= at {
+		st.missedFence = 0
+		s.stamps[key] = st
+	}
 }
 
 func (s *localStore) held(key string) bool {
@@ -466,6 +495,13 @@ func (s *stampState) fenceAt(at int64) {
 // ClaimLocal does not act twice when a copy comes after the outage.
 func ClaimAt(key string, at int64, ttl time.Duration) ClaimResult {
 	if rdb := cache.GetRedisClient(); rdb != nil {
+		// A fence Redis missed during an outage reaches it before the claim
+		// it may let win.
+		if fence := local.missedFence(key); fence != 0 {
+			if err := fenceAtScript.Run(cache.Context, rdb, []string{key}, fence, int64(ttl/time.Millisecond)).Err(); err == nil {
+				local.fenceSent(key, fence)
+			}
+		}
 		won, err := claimAtScript.Run(cache.Context, rdb, []string{key}, at, int64(ttl/time.Millisecond)).Int()
 		if err != nil {
 			log.WithError(err).Debugf("[opstate] claim %s failed, claiming locally", key)
@@ -488,14 +524,18 @@ func ClaimAt(key string, at int64, ttl time.Duration) ClaimResult {
 // FenceAt ends the episode at key at the stamp at (a leave), keeping the
 // latest fence: a later ClaimAt stamped at or after it wins past the claim,
 // and one before it still loses. It drops no claim. Each call sets ttl on
-// key. A Redis error is logged and the fence is still recorded locally.
+// key. A Redis error is logged and the fence is still recorded locally; this
+// replica's next ClaimAt on key sends it to Redis first, so the claim Redis
+// holds does not outlast the episode once Redis answers again.
 func FenceAt(key string, at int64, ttl time.Duration) {
+	missed := false
 	if rdb := cache.GetRedisClient(); rdb != nil {
 		if err := fenceAtScript.Run(cache.Context, rdb, []string{key}, at, int64(ttl/time.Millisecond)).Err(); err != nil {
 			log.WithError(err).Debugf("[opstate] fence %s failed", key)
+			missed = true
 		}
 	}
-	local.fenceAt(key, at, ttl)
+	local.fenceAt(key, at, ttl, missed)
 }
 
 var claimAtScript = redis.NewScript(`

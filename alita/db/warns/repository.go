@@ -40,6 +40,7 @@ func checkWarnsContext(ctx context.Context, userId, chatId int64) (warnrc *model
 	warnrc = &models.Warns{}
 	err := db.DB.WithContext(ctx).Where("user_id = ? AND chat_id = ?", userId, chatId).First(warnrc).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
+		// A read creates no row: WarnUser creates the row of a user it warns.
 		return defaultWarnSrc
 	} else if err != nil {
 		log.Errorf("[Database][checkUserWarns]: %d - %v", userId, err)
@@ -366,11 +367,17 @@ func ResetUserWarns(userId, chatId int64) (bool, error) {
 		if err := LockChatForReset(tx, chatId); err != nil {
 			return err
 		}
-		result := tx.Where("user_id = ? AND chat_id = ?", userId, chatId).Delete(&models.Warns{})
-		if result.Error != nil {
-			return result.Error
+		// A row left at zero warns goes too, but only one with warns is a reset.
+		var warned int64
+		if err := tx.Model(&models.Warns{}).
+			Where("user_id = ? AND chat_id = ? AND num_warns > 0", userId, chatId).
+			Count(&warned).Error; err != nil {
+			return err
 		}
-		reset = result.RowsAffected > 0
+		reset = warned > 0
+		if err := tx.Where("user_id = ? AND chat_id = ?", userId, chatId).Delete(&models.Warns{}).Error; err != nil {
+			return err
+		}
 		return deleteEntries(tx, "chat_id = ? AND user_id = ?", chatId, userId)
 	})
 	if err != nil {
@@ -501,8 +508,10 @@ func GetWarnSettingContext(ctx context.Context, chatId int64) *models.WarnSettin
 	return &cached
 }
 
+// GetAllChatWarns counts the chat's warned users. A row whose warns were
+// all removed stays at zero warns and counts as no one.
 func GetAllChatWarns(chatId int64) int {
-	return int(db.CountRows(&models.Warns{}, "chat_id = ?", chatId))
+	return int(db.CountRows(&models.Warns{}, "chat_id = ? AND num_warns > 0", chatId))
 }
 
 func ResetAllChatWarns(chatId int64) error {
@@ -533,8 +542,8 @@ func ResetAllChatWarns(chatId int64) error {
 }
 
 func LoadWarnsStats() (warnedUsers, warnChats int64) {
-	warnedUsers = db.CountRows(&models.Warns{}, "")
-	warnChats = db.CountDistinct(&models.Warns{}, "chat_id", "")
+	warnedUsers = db.CountRows(&models.Warns{}, "num_warns > 0")
+	warnChats = db.CountDistinct(&models.Warns{}, "chat_id", "num_warns > 0")
 	return
 }
 

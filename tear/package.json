@@ -1,0 +1,13 @@
+{
+	"name": "alita-robot-tear",
+	"private": true,
+	"type": "module",
+	"description": "Tear model tests that drive the bot's Go repository code through internal/tearbridge",
+	"scripts": {
+		"build:bridge": "cd .. && go test -c -race -tags testtools -o tear/.bin/tearbridge.test ./internal/tearbridge",
+		"test:tear": "bun run build:bridge && tear test --runs 100"
+	},
+	"devDependencies": {
+		"@anomaly/tear": "0.3.1"
+	}
+}

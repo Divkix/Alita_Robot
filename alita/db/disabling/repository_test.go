@@ -2,6 +2,7 @@ package disabling
 
 import (
 	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -158,5 +159,31 @@ func TestDisableSameCommandTwice(t *testing.T) {
 	}
 	if count != 1 {
 		t.Fatalf("DisableCMD() twice: command %q appears %d times, want 1; list: %v", cmd, count, cmds)
+	}
+}
+
+// A fresh chat's first /disabledel commands, sent at once, all save: each
+// found no settings row, and FirstOrCreate then inserted one for each.
+func TestConcurrentFirstToggleDelsAllSave(t *testing.T) {
+	skipIfNoDb(t)
+	chatID := -time.Now().UnixNano()
+	t.Cleanup(func() {
+		_ = db.DB.Where("chat_id = ?", chatID).Delete(&models.DisableChatSettings{}).Error
+		_ = db.DB.Where("chat_id = ?", chatID).Delete(&models.Chat{}).Error
+	})
+	if err := db.DB.Create(&models.Chat{ChatId: chatID}).Error; err != nil {
+		t.Fatal(err)
+	}
+	var wg sync.WaitGroup
+	for i := range 8 {
+		wg.Go(func() {
+			if err := ToggleDel(chatID, i%2 == 0); err != nil {
+				t.Errorf("ToggleDel: %v", err)
+			}
+		})
+	}
+	wg.Wait()
+	if err := ToggleDel(chatID, true); err != nil || !ShouldDel(chatID) {
+		t.Fatalf("ToggleDel(true) = %v, ShouldDel = %v; want nil, true", err, ShouldDel(chatID))
 	}
 }
