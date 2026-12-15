@@ -1,1 +1,1 @@
-web: bin/Alita_Robot
+web: ./alita_robot
