@@ -459,7 +459,7 @@ devs_help_msg:
   × /leavechat: Forzar al bot a salir de un chat especificado."
 filters_help_msg:
   "Los filtros no distinguen mayúsculas y minúsculas; cada vez que alguien diga tus palabras
-  disparadoras, ¡Alita responderá algo más! Esto se puede usar para crear tus comandos,
+  disparadoras, ¡Elo responderá algo más! Esto se puede usar para crear tus comandos,
   si lo deseas.
 
 
@@ -524,7 +524,7 @@ formatting_fillings: "<b>Rellenos</b>
   - <code>{preview}</code>: Habilita las vistas previas de enlaces (solo notas).
 
   - <code>{nonotif}</code>: Deshabilita la notificación para ese mensaje (solo notas)."
-formatting_help_msg: "Alita soporta un gran número de opciones de formato para hacer tus mensajes más expresivos. ¡Echa un vistazo haciendo clic en los botones de abajo!
+formatting_help_msg: "Elo soporta un gran número de opciones de formato para hacer tus mensajes más expresivos. ¡Echa un vistazo haciendo clic en los botones de abajo!
 
   *Comandos de usuario*:
 
@@ -589,7 +589,7 @@ formatting_random: |
   Esto elegirá aleatoriamente entre enviar el primer mensaje, "hola", o el segundo
   mensaje, "cómo estás".
 
-  ¡Usa esto para hacer que Alita se sienta un poco más personalizada! (solo funciona en filtros/notas)
+  ¡Usa esto para hacer que Elo se sienta un poco más personalizada! (solo funciona en filtros/notas)
 
   Ejemplo de filtro:
 
@@ -638,14 +638,14 @@ help_about:
   "@%s es uno de los administradores de grupos más rápidos y con más funciones.
 
 
-  Alita ✨ es desarrollado y mantenido activamente por @DivideProjects!
+  Elo ✨ es desarrollado y mantenido activamente por @DivideProjects!
 
 
-  ¡Alita ha estado en línea desde 2020 y ha servido a miles de grupos con cientos
+  ¡Elo ha estado en línea desde 2020 y ha servido a miles de grupos con cientos
   de miles de usuarios!
 
 
-  <b>Por qué Alita:</b>
+  <b>Por qué Elo:</b>
 
   - Simple: Uso fácil y compatible con muchos comandos de bot.
 
@@ -656,10 +656,10 @@ help_about:
 
 
   <b>Versión actual:</b> %s"
-help_configuration_step-1: "Bienvenido a la Configuración de Alita
+help_configuration_step-1: "Bienvenido a la Configuración de Elo
 
 
-  ¡Lo primero que debes hacer es añadir Alita ✨ a tu grupo! Para hacer eso, presiona el
+  ¡Lo primero que debes hacer es añadir Elo ✨ a tu grupo! Para hacer eso, presiona el
   botón de abajo y selecciona tu grupo, luego presiona Listo para continuar el tutorial."
 help_configuration_step-2: "¡Ok, bien hecho!
 
@@ -708,7 +708,7 @@ help_donatetext: "¿Así que quieres donar? ¡Increíble!
 language_flag: 🇪🇸
 language_name: Español
 help_help_msg:
-  "El punto de entrada principal y sistema de navegación de Alita Robot.
+  "El punto de entrada principal y sistema de navegación de Elo Robot.
 
   *Comandos de navegación:*
 
@@ -910,7 +910,7 @@ reports_help_msg:
   × /reports `mute <N>` / `mute off`: silenciar a un usuario cuando N (2-20) miembros distintos tengan reportes abiertos contra él, hasta que un administrador decida y durante 24 horas como máximo. Desactivado por defecto; nunca se aplica a administradores ni a usuarios aprobados.
 
 
-  Para reportar a un usuario, simplemente responde a su mensaje con @admin o /report; Alita
+  Para reportar a un usuario, simplemente responde a su mensaje con @admin o /report; Elo
   entonces responderá con un mensaje indicando que los administradores han sido notificados.
 
   DEBES responder a un mensaje para reportar a un usuario; ¡no puedes usar @admin para etiquetar
@@ -1481,7 +1481,7 @@ main_bot_command_start: "Inicia el Bot"
 main_bot_command_help: "Revisar sección de Ayuda del bot"
 
 # Help module strings
-help_info_about_header: "Información y Acerca de\n\nAquí están algunas de las preguntas frecuentes sobre Alita."
+help_info_about_header: "Información y Acerca de\n\nAquí están algunas de las preguntas frecuentes sobre Elo."
 help_news_channel_text: "Únete a mi <a href='https://t.me/AlitaRobotUpdates'>Canal de Noticias</a> para obtener información sobre todas las últimas actualizaciones."
 help_all_commands_usage: "Todos los comandos empiezan con /"
 help_button_about_me: "Acerca de mí 👨‍💻"
@@ -1490,9 +1490,9 @@ help_button_support_group: "Grupo de Soporte 👥"
 help_button_configuration: "Configuración ⚙️"
 help_button_about: "Acerca de ✨"
 help_button_add_to_chat: "➕ ¡Añádeme al chat!"
-help_button_add_alita: "➕ ¡Añadir Alita al chat!"
+help_button_add_alita: "➕ ¡Añadir Elo al chat!"
 help_button_share: "📤 Compartir"
-help_share_text: "Alita Robot: un bot gratuito y de código abierto para administrar grupos de Telegram."
+help_share_text: "Elo Robot: un bot gratuito y de código abierto para administrar grupos de Telegram."
 help_about_panel_hint: "\n\n📊 Administradores: abran el panel cuando quieran desde el botón de menú junto al cuadro de mensaje."
 help_button_commands_help: "📚 Comandos y Ayuda"
 help_button_language: "Idioma 🌏"
@@ -1629,13 +1629,13 @@ bot_updates_make_me_admin: "\n\n¡Hazme administrador para usar todas mis funcio
 
 # Formatting module additional strings
 formatting_press_button: "¡Presiona el botón de abajo para obtener Ayuda de Markdown!"
-formatting_large_options: "Alita soporta un gran número de opciones de formato para hacer tus mensajes más expresivos. ¡Echa un vistazo!"
+formatting_large_options: "Elo soporta un gran número de opciones de formato para hacer tus mensajes más expresivos. ¡Echa un vistazo!"
 
 # Help module additional strings
-help_bot_intro: "¡Hola! Mi nombre es Alita ✨.\n¡Estoy aquí para ayudarte a administrar tus grupos!\nPresiona /help para saber más sobre cómo usarme a mi máximo potencial.\n"
+help_bot_intro: "¡Hola! Mi nombre es Elo ✨.\n¡Estoy aquí para ayudarte a administrar tus grupos!\nPresiona /help para saber más sobre cómo usarme a mi máximo potencial.\n"
 help_pm_intro: |
   ¡Hola %s!
-  Mi nombre es Alita ✨.
+  Mi nombre es Elo ✨.
 
   Soy un bot de administración de grupos, ¡aquí para ayudarte a moverte y mantener el orden en tus grupos!
   Tengo muchas funciones útiles, como control de flood, un sistema de advertencias, un sistema de notas, e incluso respuestas predeterminadas en ciertas palabras clave.
