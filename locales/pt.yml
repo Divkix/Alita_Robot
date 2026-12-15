@@ -1,4 +1,4 @@
-# Portuguese (Brazilian) Translation for Alita Robot
+# Portuguese (Brazilian) Translation for Elo Robot
 
 language_flag: "🇵🇹"
 language_name: "Português"
@@ -445,7 +445,7 @@ devs_help_msg:
   × /leavechat: Forçar o bot a sair de um chat especificado."
 filters_help_msg:
   "Filtros não diferenciam maiúsculas de minúsculas; toda vez que alguém disser suas palavras
-  de gatilho, Alita responderá com algo diferente! Isso pode ser usado para criar seus comandos,
+  de gatilho, Elo responderá com algo diferente! Isso pode ser usado para criar seus comandos,
   se desejado.
 
 
@@ -510,7 +510,7 @@ formatting_fillings: "<b>Preenchedores</b>
   - <code>{preview}</code>: Ativa prévias de links (somente notas).
 
   - <code>{nonotif}</code>: Desativa a notificação para aquela mensagem (somente notas)."
-formatting_help_msg: "Alita suporta um grande número de opções de formatação para tornar suas mensagens mais expressivas. Dê uma olhada clicando nos botões abaixo!
+formatting_help_msg: "Elo suporta um grande número de opções de formatação para tornar suas mensagens mais expressivas. Dê uma olhada clicando nos botões abaixo!
 
   *Comandos de usuário*:
 
@@ -575,7 +575,7 @@ formatting_random: |
   Isso escolherá aleatoriamente entre enviar a primeira mensagem, "olá", ou a segunda
   mensagem, "como vai".
 
-  Use isso para deixar Alita um pouco mais personalizada! (só funciona em filtros/notas)
+  Use isso para deixar Elo um pouco mais personalizada! (só funciona em filtros/notas)
 
   Exemplo de filtro:
 
@@ -620,11 +620,11 @@ greetings_help_msg:
   × /cleangoodbye `<yes/no/on/off>`: Deleta a mensagem de despedida antiga, sempre que um membro sair.
 
   × /autoapprove `<yes/no/on/off>`: Aprova automaticamente pedidos de entrada."
-help_about: "@%s  é um dos gerenciadores de grupo mais rápidos e cheios de recursos.\n\nAlita ✨ é desenvolvido e ativamente mantido por @DivideProjects!\n\nAlita está online desde 2020 e serviu milhares de grupos com centenas de milhares de usuários!\n\n<b>Por que Alita:</b>\n- Simples: Uso fácil e compatível com muitos comandos de bot.\n- Completo: Muitos recursos que outros bots de gerenciamento de grupo não têm.\n- Rápido: Adivinhe? Não é feito usando Python, usamos <a href='https://go.dev/'>Go</a> como nossa linguagem de programação principal.\n\n<b>Versão Atual:</b> %s"
-help_configuration_step-1: "Bem-vindo à Configuração do Alita
+help_about: "@%s  é um dos gerenciadores de grupo mais rápidos e cheios de recursos.\n\nElo ✨ é desenvolvido e ativamente mantido por @DivideProjects!\n\nElo está online desde 2020 e serviu milhares de grupos com centenas de milhares de usuários!\n\n<b>Por que Elo:</b>\n- Simples: Uso fácil e compatível com muitos comandos de bot.\n- Completo: Muitos recursos que outros bots de gerenciamento de grupo não têm.\n- Rápido: Adivinhe? Não é feito usando Python, usamos <a href='https://go.dev/'>Go</a> como nossa linguagem de programação principal.\n\n<b>Versão Atual:</b> %s"
+help_configuration_step-1: "Bem-vindo à Configuração do Elo
 
 
-  A primeira coisa a fazer é adicionar Alita ✨ ao seu grupo! Para fazer isso, pressione o
+  A primeira coisa a fazer é adicionar Elo ✨ ao seu grupo! Para fazer isso, pressione o
   botão abaixo e selecione seu grupo, depois pressione Concluído para continuar o tutorial."
 help_configuration_step-2: "Ok, muito bem!
 
@@ -672,7 +672,7 @@ help_donatetext: "Então você quer doar? Incrível!
 
   Você pode doar contatando meu dono aqui: @DivideProjectsBot"
 help_help_msg:
-  "O ponto de entrada principal e sistema de navegação do Alita Robot.
+  "O ponto de entrada principal e sistema de navegação do Elo Robot.
 
   *Comandos de Navegação:*
 
@@ -873,7 +873,7 @@ reports_help_msg:
   × /reports `mute <N>` / `mute off`: silencia um usuário quando N (2-20) membros diferentes tiverem denúncias abertas contra ele, até que um admin decida e por no máximo 24 horas. Desativado por padrão; nunca se aplica a admins nem a usuários aprovados.
 
 
-  Para reportar um usuário, simplesmente responda à mensagem dele com @admin ou /report; Alita
+  Para reportar um usuário, simplesmente responda à mensagem dele com @admin ou /report; Elo
   responderá com uma mensagem afirmando que os admins foram notificados.
 
   Você DEVE responder a uma mensagem para reportar um usuário; não pode simplesmente usar @admin para marcar
@@ -1445,7 +1445,7 @@ main_bot_command_start: "Inicia o Bot"
 main_bot_command_help: "Ver seção de Ajuda do bot"
 
 # Help module strings
-help_info_about_header: "Info & Sobre\n\nAqui estão algumas FAQs sobre Alita."
+help_info_about_header: "Info & Sobre\n\nAqui estão algumas FAQs sobre Elo."
 help_news_channel_text: "Junte-se ao meu <a href='https://t.me/AlitaRobotUpdates'>Canal de Notícias</a> para obter informações sobre todas as últimas atualizações."
 help_all_commands_usage: "Todos os comandos começam com /"
 help_button_about_me: "Sobre mim 👨‍💻"
@@ -1454,9 +1454,9 @@ help_button_support_group: "Grupo de Suporte 👥"
 help_button_configuration: "Configuração ⚙️"
 help_button_about: "Sobre ✨"
 help_button_add_to_chat: "➕ Me adicione ao chat!"
-help_button_add_alita: "➕ Adicione Alita ao chat!"
+help_button_add_alita: "➕ Adicione Elo ao chat!"
 help_button_share: "📤 Compartilhar"
-help_share_text: "Alita Robot — um bot gratuito e de código aberto para administrar grupos no Telegram."
+help_share_text: "Elo Robot — um bot gratuito e de código aberto para administrar grupos no Telegram."
 help_about_panel_hint: "\n\n📊 Admins: abram o painel a qualquer momento pelo botão de menu ao lado da caixa de mensagem."
 help_button_commands_help: "📚 Comandos & Ajuda"
 help_button_language: "Idioma 🌏"
@@ -1591,13 +1591,13 @@ bot_updates_button_expired: "Este botão expirou, Por favor use o comando novame
 
 # Formatting module additional strings
 formatting_press_button: "Pressione o botão abaixo para obter Ajuda Markdown!"
-formatting_large_options: "Alita suporta um grande número de opções de formatação para tornar suas mensagens mais expressivas. Dê uma olhada!"
+formatting_large_options: "Elo suporta um grande número de opções de formatação para tornar suas mensagens mais expressivas. Dê uma olhada!"
 
 # Help module additional strings
-help_bot_intro: "Ei! Meu nome é Alita ✨.\nEstou aqui para ajudá-lo a gerenciar seus grupos!\nUse /help para saber mais sobre como me usar ao meu máximo potencial.\n"
+help_bot_intro: "Ei! Meu nome é Elo ✨.\nEstou aqui para ajudá-lo a gerenciar seus grupos!\nUse /help para saber mais sobre como me usar ao meu máximo potencial.\n"
 help_pm_intro: |
   Ei %s!
-  Meu nome é Alita ✨.
+  Meu nome é Elo ✨.
 
   Sou um bot de gerenciamento de grupo, aqui para ajudá-lo a se orientar e manter a ordem em seus grupos!
   Tenho muitas funcionalidades úteis, como controle de flood, um sistema de avisos, um sistema de guardar notas, e até respostas predeterminadas em certas palavras-chave.
