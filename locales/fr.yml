@@ -1,4 +1,4 @@
-# French locale for Alita Robot
+# French locale for Elo Robot
 # Language metadata
 language_flag: 🇫🇷
 language_name: Français
@@ -606,7 +606,7 @@ greetings_clean_service_not: "Je ne supprime actuellement pas les messages d'arr
 # Filters module strings
 filters_help_msg:
   "Les filtres ne sont pas sensibles à la casse ; chaque fois que quelqu'un dit vos mots
-  déclencheurs, Alita répondra autre chose ! Cela peut être utilisé pour créer vos propres commandes,
+  déclencheurs, Elo répondra autre chose ! Cela peut être utilisé pour créer vos propres commandes,
   si désiré.
 
 
@@ -1019,14 +1019,14 @@ extraction_invalid_time_format: "Format de temps invalide spécifié."
 help_about: "@%s est l'un des gestionnaires de groupe les plus rapides et les plus complets.
 
 
-  Alita ✨ est développé et activement maintenu par @DivideProjects !
+  Elo ✨ est développé et activement maintenu par @DivideProjects !
 
 
-  Alita est en ligne depuis 2020 et a servi des milliers de groupes avec des centaines
+  Elo est en ligne depuis 2020 et a servi des milliers de groupes avec des centaines
   de milliers d'utilisateurs !
 
 
-  <b>Pourquoi Alita :</b>
+  <b>Pourquoi Elo :</b>
 
   - Simple : Utilisation facile et compatible avec de nombreuses commandes de bot.
 
@@ -1037,10 +1037,10 @@ help_about: "@%s est l'un des gestionnaires de groupe les plus rapides et les pl
 
 
   <b>Version actuelle :</b> %s"
-help_configuration_step-1: "Bienvenue dans la configuration d'Alita
+help_configuration_step-1: "Bienvenue dans la configuration d'Elo
 
 
-  La première chose à faire est d'ajouter Alita ✨ à votre groupe ! Pour ce faire, appuyez sur le
+  La première chose à faire est d'ajouter Elo ✨ à votre groupe ! Pour ce faire, appuyez sur le
   bouton ci-dessous et sélectionnez votre groupe, puis appuyez sur Terminé pour continuer le tutoriel."
 help_configuration_step-2: "Ok, bien joué !
 
@@ -1089,7 +1089,7 @@ help_donatetext: "Vous voulez faire un don ? Incroyable !
   Vous pouvez faire un don en contactant mon propriétaire ici : @DivideProjectsBot"
 help_pm_questions: "Salut :) Envoyez-moi un MP si vous avez des questions sur mon utilisation !"
 help_config_private_only: La configuration ne fonctionne qu'en privé
-help_info_about_header: "Info & À propos\n\nVoici quelques FAQ sur Alita."
+help_info_about_header: "Info & À propos\n\nVoici quelques FAQ sur Elo."
 help_news_channel_text: "Rejoignez mon <a href='https://t.me/AlitaRobotUpdates'>canal d'actualités</a> pour obtenir des informations sur toutes les dernières mises à jour."
 help_all_commands_usage: "Toutes les commandes commencent par /"
 help_button_about_me: "À propos de moi 👨‍💻"
@@ -1098,9 +1098,9 @@ help_button_support_group: "Groupe de support 👥"
 help_button_configuration: "Configuration ⚙️"
 help_button_about: "À propos ✨"
 help_button_add_to_chat: "➕ Ajoute-moi au chat !"
-help_button_add_alita: "➕ Ajouter Alita au chat !"
+help_button_add_alita: "➕ Ajouter Elo au chat !"
 help_button_share: "📤 Partager"
-help_share_text: "Alita Robot — un bot libre et open source pour gérer les groupes Telegram."
+help_share_text: "Elo Robot — un bot libre et open source pour gérer les groupes Telegram."
 help_about_panel_hint: "\n\n📊 Admins : ouvrez le tableau de bord à tout moment depuis le bouton de menu à côté du champ de message."
 help_button_commands_help: "📚 Commandes & Aide"
 help_button_language: "Langue 🌏"
@@ -1112,10 +1112,10 @@ help_markdown_help_button: "Aide Markdown"
 help_markdown_formatting_button: "Formatage Markdown"
 help_fillings_button: "Remplissages"
 help_random_content_button: "Contenu aléatoire"
-help_bot_intro: "Salut ! Je m'appelle Alita ✨.\nJe suis là pour vous aider à gérer vos groupes !\nTapez /help pour en savoir plus sur comment m'utiliser au maximum.\n"
+help_bot_intro: "Salut ! Je m'appelle Elo ✨.\nJe suis là pour vous aider à gérer vos groupes !\nTapez /help pour en savoir plus sur comment m'utiliser au maximum.\n"
 help_pm_intro: |
   Salut %s !
-  Je m'appelle Alita ✨.
+  Je m'appelle Elo ✨.
 
   Je suis un bot de gestion de groupe, là pour vous aider à naviguer et maintenir l'ordre dans vos groupes !
   J'ai plein de fonctionnalités pratiques, comme le contrôle du flood, un système d'avertissements, un système de notes, et même des réponses prédéfinies sur certains mots-clés.
@@ -1299,7 +1299,7 @@ reports_help_msg:
   × /reports `mute <N>` / `mute off` : Rend muet un utilisateur dès que N (2-20) membres différents ont des signalements ouverts contre lui, jusqu'à la décision d'un admin et pour 24 heures au maximum. Désactivé par défaut ; ne s'applique jamais aux admins ni aux utilisateurs approuvés.
 
 
-  Pour signaler un utilisateur, répondez simplement à son message avec @admin ou /report ; Alita
+  Pour signaler un utilisateur, répondez simplement à son message avec @admin ou /report ; Elo
   répondra alors avec un message indiquant que les admins ont été notifiés.
 
   Vous DEVEZ répondre à un message pour signaler un utilisateur ; vous ne pouvez pas utiliser @admin
@@ -1430,11 +1430,11 @@ format_user_id: "ID utilisateur : %d"
 
 # Formatting module additional strings
 formatting_press_button: "Appuyez sur le bouton ci-dessous pour obtenir l'aide Markdown !"
-formatting_large_options: "Alita supporte un grand nombre d'options de formatage pour rendre vos messages plus expressifs. Jetez un œil !"
+formatting_large_options: "Elo supporte un grand nombre d'options de formatage pour rendre vos messages plus expressifs. Jetez un œil !"
 
 # Languages help module strings
 help_help_msg:
-  "Le point d'entrée principal et le système de navigation d'Alita Robot.
+  "Le point d'entrée principal et le système de navigation d'Elo Robot.
 
   *Commandes de navigation:*
 
@@ -1752,7 +1752,7 @@ recurring_not_found: "❌ Ce chat n'a pas de message récurrent #{id}."
 recurring_removed: "✅ Message récurrent #{id} supprimé."
 
 # Formatting module help message
-formatting_help_msg: "Alita supporte un grand nombre d'options de formatage pour rendre vos messages plus expressifs. Jetez un œil en cliquant sur les boutons ci-dessous !
+formatting_help_msg: "Elo supporte un grand nombre d'options de formatage pour rendre vos messages plus expressifs. Jetez un œil en cliquant sur les boutons ci-dessous !
 
   *Commandes utilisateur* :
 
@@ -1820,7 +1820,7 @@ formatting_random: |
   Cela choisira aléatoirement entre envoyer le premier message, "bonjour", ou le second
   message, "comment ça va".
 
-  Utilisez ceci pour rendre Alita un peu plus personnalisé ! (fonctionne uniquement dans les filtres/notes)
+  Utilisez ceci pour rendre Elo un peu plus personnalisé ! (fonctionne uniquement dans les filtres/notes)
 
   Exemple de filtre :
 
