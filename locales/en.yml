@@ -496,7 +496,7 @@ devs_help_msg:
   × /leavechat: Force the bot to leave a specified chat."
 filters_help_msg:
   "Filters are case insensitive; every time someone says your trigger
-  words, Alita will reply something else! This can be used to create your commands,
+  words, Elo will reply something else! This can be used to create your commands,
   if desired.
 
 
@@ -561,7 +561,7 @@ formatting_fillings: "<b>Fillings</b>
   - <code>{preview}</code>: Enables link previews (notes only).
 
   - <code>{nonotif}</code>: Disables the notification for that message (notes only)."
-formatting_help_msg: "Alita supports a large number of formatting options to make your messages more expressive. Take a look by clicking the buttons below!
+formatting_help_msg: "Elo supports a large number of formatting options to make your messages more expressive. Take a look by clicking the buttons below!
 
   *User commands*:
 
@@ -626,7 +626,7 @@ formatting_random: |
   This will randomly choose between sending the first message, "hello", or the second
   message, "how are you".
 
-  Use this to make Alita feel a bit more customised! (only works in filters/notes)
+  Use this to make Elo feel a bit more customised! (only works in filters/notes)
 
   Example filter:
 
@@ -674,14 +674,14 @@ greetings_help_msg:
 help_about: "@%s  is one of the fastest and most feature-filled group managers.
 
 
-  Alita ✨ is developed and actively maintained by @DivideProjects!
+  Elo ✨ is developed and actively maintained by @DivideProjects!
 
 
-  Alita has been online since 2020 and has served thousands of groups with hundreds
+  Elo has been online since 2020 and has served thousands of groups with hundreds
   of thousands of users!
 
 
-  <b>Why Alita:</b>
+  <b>Why Elo:</b>
 
   - Simple: Easy usage and compatible with many bot commands.
 
@@ -692,10 +692,10 @@ help_about: "@%s  is one of the fastest and most feature-filled group managers.
 
 
   <b>Current Version:</b> %s"
-help_configuration_step-1: "Welcome to the Alita Configuration
+help_configuration_step-1: "Welcome to the Elo Configuration
 
 
-  The first thing to do is to add Alita ✨ to your group! For doing that, press the
+  The first thing to do is to add Elo ✨ to your group! For doing that, press the
   under button and select your group, then press Done to continue the tutorial."
 help_configuration_step-2: "Ok, well done!
 
@@ -745,7 +745,7 @@ help_donatetext: "So you want to donate? Amazing!
 language_flag: 🇺🇸
 language_name: English
 help_help_msg:
-  "The main entry point and navigation system for Alita Robot.
+  "The main entry point and navigation system for Elo Robot.
 
   *Navigation Commands:*
 
@@ -947,7 +947,7 @@ reports_help_msg:
   × /reports `mute <N>` / `mute off`: mute a user once N (2-20) different members have open reports against them, until an admin decides and for at most 24 hours. Off by default; never applies to admins or approved users.
 
 
-  To report a user, simply reply to his message with @admin or /report; Alita will
+  To report a user, simply reply to his message with @admin or /report; Elo will
   then reply with a message stating that admins have been notified.
 
   You MUST reply to a message to report a user; you can't just use @admin to tag
@@ -1521,7 +1521,7 @@ main_bot_command_start: "Starts the Bot"
 main_bot_command_help: "Check Help section of bot"
 
 # Help module strings
-help_info_about_header: "Info & About\n\nHere are some of the FAQs about Alita."
+help_info_about_header: "Info & About\n\nHere are some of the FAQs about Elo."
 help_news_channel_text: "Join my <a href='https://t.me/AlitaRobotUpdates'>News Channel</a> to get information on all the latest updates."
 help_all_commands_usage: "All commands start with /"
 help_button_about_me: "About me 👨‍💻"
@@ -1530,9 +1530,9 @@ help_button_support_group: "Support Group 👥"
 help_button_configuration: "Configuration ⚙️"
 help_button_about: "About ✨"
 help_button_add_to_chat: "➕ Add me to chat!"
-help_button_add_alita: "➕ Add Alita to chat!"
+help_button_add_alita: "➕ Add Elo to chat!"
 help_button_share: "📤 Share"
-help_share_text: "Alita Robot — a free, open-source Telegram group management bot."
+help_share_text: "Elo Robot — a free, open-source Telegram group management bot."
 help_about_panel_hint: "\n\n📊 Admins: open the dashboard any time from the menu button next to the message box."
 help_button_commands_help: "📚 Commands & Help"
 help_button_language: "Language 🌏"
@@ -1667,13 +1667,13 @@ bot_updates_button_expired: "This button has expired, Please use the command aga
 
 # Formatting module additional strings
 formatting_press_button: "Press the button below to get Markdown Help!"
-formatting_large_options: "Alita supports a large number of formatting options to make your messages more expressive. Take a look!"
+formatting_large_options: "Elo supports a large number of formatting options to make your messages more expressive. Take a look!"
 
 # Help module additional strings
-help_bot_intro: "Hey there! My name is Alita ✨.\nI'm here to help you manage your groups!\nHit /help to find out more about how to use me to my full potential.\n"
+help_bot_intro: "Hey there! My name is Elo ✨.\nI'm here to help you manage your groups!\nHit /help to find out more about how to use me to my full potential.\n"
 help_pm_intro: |
   Hey %s!
-  My name is Alita ✨.
+  My name is Elo ✨.
 
   I am a group management bot, here to help you get around and keep the order in your groups!
   I have lots of handy features, such as flood control, a warning system, a note keeping system, and even predetermined replies on certain keywords.
