@@ -252,7 +252,7 @@ func (s *Server) RegisterWebhook(bot *gotgbot.Bot, dispatcher *ext.Dispatcher, s
 
 func (s *Server) webhookHandler(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		log.Error("[HTTPServer] Invalid request method: ", r.Method)
+		log.Warn("[HTTPServer] Invalid request method: ", r.Method)
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
@@ -381,7 +381,7 @@ func (s *Server) validateWebhook(r *http.Request) bool {
 
 	secretToken := r.Header.Get("X-Telegram-Bot-Api-Secret-Token")
 	if subtle.ConstantTimeCompare([]byte(secretToken), []byte(s.secret)) != 1 {
-		log.Error("[HTTPServer] Invalid secret token")
+		log.Warn("[HTTPServer] Invalid secret token")
 		return false
 	}
 

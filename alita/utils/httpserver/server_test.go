@@ -21,6 +21,8 @@ import (
 	gocache "github.com/eko/gocache/lib/v4/cache"
 	"github.com/eko/gocache/lib/v4/store"
 	"github.com/prometheus/client_golang/prometheus/testutil"
+	"github.com/sirupsen/logrus"
+	logtest "github.com/sirupsen/logrus/hooks/test"
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
@@ -287,6 +289,82 @@ func TestCheckRedisWithNilAndHealthyManagers(t *testing.T) {
 	cache.SetCacheState(cache.GetMarshal(), gocache.New[any](newHTTPServerMemoryStore()), prevClient)
 	if !checkRedis() {
 		t.Fatal("checkRedis() = false, want true with memory manager")
+	}
+}
+
+func TestWebhookRejectionLogLevels(t *testing.T) {
+	// Keep this test and its subtests serial while capturing the standard logger.
+	logger := logrus.StandardLogger()
+	hook := new(logtest.Hook)
+	hooks := make(logrus.LevelHooks)
+	hooks.Add(hook)
+	previousHooks := logger.ReplaceHooks(hooks)
+	previousLevel := logger.GetLevel()
+	t.Cleanup(func() {
+		logger.ReplaceHooks(previousHooks)
+		logger.SetLevel(previousLevel)
+	})
+	logger.SetLevel(logrus.WarnLevel)
+
+	const (
+		secret              = "test-secret"
+		invalidMethodPrefix = "[HTTPServer] Invalid request method: "
+		invalidSecretMsg    = "[HTTPServer] Invalid secret token"
+	)
+	for _, tc := range []struct {
+		name         string
+		method       string
+		serverSecret string
+		headerToken  string
+		wantStatus   int
+		wantLevel    logrus.Level
+		wantMsg      string
+	}{
+		{"GET", http.MethodGet, secret, "", http.StatusMethodNotAllowed, logrus.WarnLevel, invalidMethodPrefix + http.MethodGet},
+		{"PUT", http.MethodPut, secret, "", http.StatusMethodNotAllowed, logrus.WarnLevel, invalidMethodPrefix + http.MethodPut},
+		{"DELETE", http.MethodDelete, secret, "", http.StatusMethodNotAllowed, logrus.WarnLevel, invalidMethodPrefix + http.MethodDelete},
+		{"PATCH", http.MethodPatch, secret, "", http.StatusMethodNotAllowed, logrus.WarnLevel, invalidMethodPrefix + http.MethodPatch},
+		{"HEAD", http.MethodHead, secret, "", http.StatusMethodNotAllowed, logrus.WarnLevel, invalidMethodPrefix + http.MethodHead},
+		{"OPTIONS", http.MethodOptions, secret, "", http.StatusMethodNotAllowed, logrus.WarnLevel, invalidMethodPrefix + http.MethodOptions},
+		{"MissingSecretHeader", http.MethodPost, secret, "", http.StatusUnauthorized, logrus.WarnLevel, invalidSecretMsg},
+		{"InvalidSecretHeader", http.MethodPost, secret, "wrong-secret", http.StatusUnauthorized, logrus.WarnLevel, invalidSecretMsg},
+		{"InvalidSameLengthSecretHeader", http.MethodPost, secret, "test-secreX", http.StatusUnauthorized, logrus.WarnLevel, invalidSecretMsg},
+		{
+			"UnconfiguredServerSecret", http.MethodPost, "", "", http.StatusUnauthorized, logrus.ErrorLevel,
+			"[HTTPServer] Webhook secret is required but not configured - rejecting request",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := New(0, time.Now())
+			t.Cleanup(s.dispatchCancel)
+			bot := newHTTPServerTestBot(&httpServerBotClient{})
+			if err := s.RegisterWebhook(bot, nil, tc.serverSecret, "https://example.test"); err != nil {
+				t.Fatalf("RegisterWebhook() error = %v", err)
+			}
+
+			req := httptest.NewRequest(tc.method, "/webhook", nil)
+			if tc.headerToken != "" {
+				req.Header.Set("X-Telegram-Bot-Api-Secret-Token", tc.headerToken)
+			}
+			resp := httptest.NewRecorder()
+			hook.Reset()
+			s.mux.ServeHTTP(resp, req)
+
+			if resp.Code != tc.wantStatus {
+				t.Errorf("HTTP status = %d, want %d", resp.Code, tc.wantStatus)
+			}
+			entries := hook.AllEntries()
+			if len(entries) != 1 {
+				t.Fatalf("captured %d log entries, want 1", len(entries))
+			}
+			entry := entries[0]
+			if entry.Level != tc.wantLevel {
+				t.Errorf("log level = %s, want %s for %q", entry.Level, tc.wantLevel, entry.Message)
+			}
+			if entry.Message != tc.wantMsg {
+				t.Errorf("log message = %q, want %q", entry.Message, tc.wantMsg)
+			}
+		})
 	}
 }
 
