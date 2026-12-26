@@ -1500,7 +1500,7 @@ func reportCaptchaFailure(bot *gotgbot.Bot, chatID, userID int64, userName, acti
 	failureMsg := buildCaptchaFailureMessage(tr, action, userID, userName, storedMsgCount)
 	sent, err := helpers.SendMessageWithErrorHandling(bot, chatID, failureMsg, &gotgbot.SendMessageOpts{ParseMode: formatting.HTML})
 	if err != nil {
-		log.Errorf("Failed to send captcha failure message: %v", err)
+		logJoinOperationError("Failed to send captcha failure message", err)
 	}
 
 	if sent != nil {
@@ -1802,7 +1802,7 @@ func (moduleStruct) captchaVerifyCallback(bot *gotgbot.Bot, ctx *ext.Context) er
 		}
 
 		if err = SendWelcomeMessage(bot, ctx, user.Id, user.FirstName); err != nil {
-			log.Errorf("Failed to send welcome message after captcha verification: %v", err)
+			logJoinOperationError("Failed to send welcome message after captcha verification", err)
 		}
 
 		text := tr.String("captcha_verified_success_msg")
