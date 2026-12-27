@@ -718,6 +718,13 @@ func (moduleStruct) unrestrictButtonHandler(b *gotgbot.Bot, ctx *ext.Context) er
 		})
 		return ext.EndGroups
 	}
+	if action == "unmute" && chat_status.IsUserBanProtected(b, ctx, chat, userId) {
+		_, _ = query.Answer(b, &gotgbot.AnswerCallbackQueryOpts{
+			Text:      tr.String("common_cannot_target_admin"),
+			ShowAlert: true,
+		})
+		return ext.EndGroups
+	}
 
 	// A failed unrestrict still answers the query, or the button keeps spinning.
 	failAction := func(err error) error {
