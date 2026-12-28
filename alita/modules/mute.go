@@ -209,6 +209,12 @@ func moderationUnmute(m *moduleStruct) *moderationCommand {
 				}
 				return errTargetIsBot
 			}
+			if chat_status.IsUserBanProtected(c.Bot, c.Ctx, c.Chat, t.userID) {
+				if err := replyValidationError(c, c.Tr.String("common_cannot_target_admin")); err != nil {
+					return err
+				}
+				return errAdminTarget
+			}
 			return nil
 		},
 		execute: func(c *moderationCtx, t *target) error {

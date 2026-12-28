@@ -1,11 +1,15 @@
 package modules
 
 import (
+	"encoding/json"
 	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
 	"github.com/PaulSonOfLars/gotgbot/v2/ext"
+
+	"github.com/divkix/Alita_Robot/alita/i18n"
 )
 
 func newMuteReplyContext(
@@ -146,6 +150,56 @@ func TestUnmuteCommandRestoresPermissions(t *testing.T) {
 	assertParams(t, client.onlyCall(t, "restrictChatMember"), targetParams(chat.Id, 42))
 	if calls := client.callsFor("sendMessage"); len(calls) != 1 {
 		t.Fatalf("sendMessage calls = %d, want unmute confirmation", len(calls))
+	}
+}
+
+func TestUnmuteRejectsChatOwnerAndAdmin(t *testing.T) {
+	useRealLocales(t)
+	wantText := i18n.MustNewTranslator("en").String("common_cannot_target_admin")
+
+	for _, path := range []struct {
+		name     string
+		response string
+		run      func(adminChatFixture, string) error
+	}{
+		{"command", "sendMessage", func(f adminChatFixture, target string) error {
+			ctx := newModuleMessageContext(f.bot, f.chat, f.admin, "/unmute "+target)
+			return mutesModule.unmute(f.bot, ctx)
+		}},
+		{"button", "answerCallbackQuery", func(f adminChatFixture, target string) error {
+			data := encodeCallbackData("unrestrict", map[string]string{"a": "unmute", "u": target})
+			ctx := newModuleCallbackContext(f.bot, f.chat, f.admin, data)
+			return bansModule.unrestrictButtonHandler(f.bot, ctx)
+		}},
+	} {
+		t.Run(path.name, func(t *testing.T) {
+			for _, role := range []struct{ name, status, description string }{
+				{"owner", "creator", "Bad Request: can't remove chat owner"},
+				{"admin", "administrator", "Bad Request: user is an administrator of the chat"},
+			} {
+				t.Run(role.name, func(t *testing.T) {
+					f := newAdminChatFixture(t)
+					target := fmt.Sprint(f.member.Id)
+					member := fmt.Sprintf(`{"status":%q,"user":{"id":%s,"is_bot":false,"first_name":"Target"},%s}`,
+						role.status, target, fixtureAdminRights)
+					f.addAdmins(member)
+					f.client.membersByUser[target] = json.RawMessage(member)
+					f.client.errors["restrictChatMember"] = &gotgbot.TelegramError{
+						Method: "restrictChatMember", Code: 400, Description: role.description,
+					}
+
+					if err := path.run(f, target); err != ext.EndGroups {
+						t.Errorf("unmute error = %v, want EndGroups", err)
+					}
+					for _, method := range []string{"restrictChatMember", "editMessageText"} {
+						if calls := f.client.callsFor(method); len(calls) != 0 {
+							t.Errorf("%s calls = %d, want none for a protected target", method, len(calls))
+						}
+					}
+					assertParams(t, f.client.onlyCall(t, path.response), map[string]any{"text": wantText})
+				})
+			}
+		})
 	}
 }
 
