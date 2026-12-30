@@ -97,6 +97,29 @@ func TestBotJoinedChatActsByChatType(t *testing.T) {
 	}
 }
 
+func TestBotJoinedGroupSkipsChannelDirectMessages(t *testing.T) {
+	client := newModuleBotClient()
+	client.errors["sendMessage"] = &gotgbot.TelegramError{
+		Method:      "sendMessage",
+		Code:        400,
+		Description: "Bad Request: channel direct messages topic must be specified",
+	}
+	bot := newModuleTestBot(client)
+	ctx := ext.NewContext(bot, &gotgbot.Update{MyChatMember: &gotgbot.ChatMemberUpdated{
+		Chat:          gotgbot.Chat{Id: uniqueModuleChatID(), Type: "supergroup", IsDirectMessages: true},
+		From:          gotgbot.User{Id: 42, FirstName: "Member"},
+		OldChatMember: gotgbot.ChatMemberLeft{User: bot.User},
+		NewChatMember: gotgbot.ChatMemberMember{User: bot.User},
+	}}, nil)
+
+	if err := botJoinedGroup(bot, ctx); err != nil {
+		t.Errorf("botJoinedGroup() error = %v, want nil", err)
+	}
+	if calls := client.callsFor("sendMessage"); len(calls) != 0 {
+		t.Errorf("sendMessage calls = %d, want 0", len(calls))
+	}
+}
+
 func TestBotJoinedGroupLeavesBasicGroupAfterMigrationNotice(t *testing.T) {
 	useEnglishLocale(t)
 	client := newModuleBotClient()

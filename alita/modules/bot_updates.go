@@ -28,6 +28,11 @@ import (
 func botJoinedGroup(b *gotgbot.Bot, ctx *ext.Context) error {
 	chat := ctx.EffectiveChat
 
+	// Channel direct messages require a topic ID, which a join update does not provide.
+	if chat.IsDirectMessages {
+		return nil
+	}
+
 	// don't log if it's a private chat
 	if chat.Type == "private" {
 		return ext.EndGroups
